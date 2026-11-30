@@ -300,6 +300,7 @@ app.route('/api/img', imgRoute);
 // Public coming-soon release feed (G2b).
 app.route('/api/upcoming', upcomingRoute);
 import { seoRoute } from './routes/seo'; app.route('/api/seo', seoRoute);
+import { trainingPhotosRoute } from './routes/training-photos'; app.route('/api/training', trainingPhotosRoute);
 import { attestRoute } from './routes/attest'; app.route('/api/attest', attestRoute);
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
