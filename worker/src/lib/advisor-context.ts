@@ -15,7 +15,7 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
              ls.ebay_used_value, ls.retired, ls.retirement_risk_score,
              ls.valuation_method, ls.valuation_expires_at, ls.cached_at,
              ls.bl_new_value, ls.bl_new_qty, ls.bl_used_qty, ls.used_value,
-             ls.be_growth_12m, ls.blended_value,
+             ls.blended_value,
              ls.deal_signal, ls.deal_discount_pct, ls.deal_strong,
              ls.part_out_value, ls.part_out_coverage,
              ls.lego_availability, ls.lego_retiring_soon,
@@ -31,7 +31,7 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
       valuation_method: string | null; valuation_expires_at: string | null; cached_at: string | null;
       bl_new_value: number | null; bl_new_qty: number | null; bl_used_qty: number | null; used_value: number | null;
       retired: number; retirement_risk_score: number | null;
-      be_growth_12m: number | null; blended_value: number | null;
+      blended_value: number | null;
       deal_signal: string | null; deal_discount_pct: number | null; deal_strong: number | null;
       part_out_value: number | null; part_out_coverage: number | null;
       lego_availability: string | null; lego_retiring_soon: number | null;
@@ -80,7 +80,7 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
       SELECT set_num, name, COALESCE(NULLIF(blended_value, 0), current_value) AS current_value, retail_price, valuation_method
       FROM lego_sets
       WHERE valuation_expires_at > datetime('now', '-14 days')
-        AND valuation_method IN ('market', 'brickeconomy', 'ai', 'ebay_rss', 'ebay_sold')
+        AND valuation_method IN ('market', 'ai', 'ebay_rss', 'ebay_sold')
         AND set_num IN (
           SELECT set_num FROM user_collection WHERE user_id = ? AND deleted_at IS NULL
           UNION
@@ -203,6 +203,9 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
   lines.push('TOP OWNED SETS:');
   for (const s of topSets.results) {
     const market = enrichSetRecord(s as unknown as Record<string, unknown>);
+    // A number the app withholds (only BrickEconomy behind it, or an
+    // unreliable estimate) must not reach the assistant either.
+    const shown = (market as Record<string, unknown>).value_withheld ? null : s.current_value;
     const risk = s.retirement_risk_score != null && s.retirement_risk_score >= 70 ? ' [HIGH RETIRE RISK]' : '';
     const retiring = !s.retired && s.lego_retiring_soon ? ' [RETIRING SOON]' : '';
     const ret = s.retired ? ' [RETIRED]' : '';
@@ -217,14 +220,14 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
 
     // eBay vs BrickLink spread signal
     let spreadStr = '';
-    if (s.ebay_value && s.current_value) {
-      const spread = (s.ebay_value - s.current_value) / s.current_value;
+    if (s.ebay_value && shown) {
+      const spread = (s.ebay_value - shown) / shown;
       if (spread > 0.15) spreadStr = ` [resale HOT +${(spread * 100).toFixed(0)}%]`;
       else if (spread < -0.15) spreadStr = ` [resale WEAK -${(Math.abs(spread) * 100).toFixed(0)}%]`;
     }
 
     lines.push(
-      `- ${s.name} (${s.set_num}) | ${s.theme || 'Unknown'} | Value: ${fmt(s.current_value)}${pct(s.current_value, s.purchase_price)}${sourceStr} | Paid: ${fmt(s.purchase_price)} | Qty: ${s.quantity}${trendStr}${partOutStr}${spreadStr}${dealStr}${risk}${retiring}${ret}`
+      `- ${s.name} (${s.set_num}) | ${s.theme || 'Unknown'} | Value: ${fmt(shown)}${pct(shown, s.purchase_price)}${sourceStr} | Paid: ${fmt(s.purchase_price)} | Qty: ${s.quantity}${trendStr}${partOutStr}${spreadStr}${dealStr}${risk}${retiring}${ret}`
     );
   }
   lines.push('');
@@ -233,16 +236,17 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
     lines.push('WISHLIST:');
     for (const w of wishlist.results) {
       const market = enrichSetRecord(w as unknown as Record<string, unknown>);
+      const shownW = (market as Record<string, unknown>).value_withheld ? null : w.current_value;
       const gap = w.target_price ? ` | Target: ${fmt(w.target_price)}` : '';
       // resale spread on wishlist too
       let spreadStr = '';
-      if (w.ebay_value && w.current_value) {
-        const spread = (w.ebay_value - w.current_value) / w.current_value;
+      if (w.ebay_value && shownW) {
+        const spread = (w.ebay_value - shownW) / shownW;
         if (spread > 0.15) spreadStr = ` [resale HOT +${(spread * 100).toFixed(0)}%]`;
       }
       const dealStr = dealFlag(w.deal_signal, w.deal_discount_pct, w.deal_strong);
       const availStr = availFlag(w.lego_availability);
-      lines.push(`- ${w.name} (${w.set_num}) | Value: ${fmt(w.current_value)} | Conf: ${basisLabel(w.valuation_method)}/${market.confidence}/${market.freshness}${gap}${spreadStr}${dealStr}${availStr}`);
+      lines.push(`- ${w.name} (${w.set_num}) | Value: ${fmt(shownW)} | Conf: ${basisLabel(w.valuation_method)}/${market.confidence}/${market.freshness}${gap}${spreadStr}${dealStr}${availStr}`);
     }
     lines.push('');
   }

@@ -335,6 +335,7 @@ export const USER_SCOPED_TABLES = [
   'scan_quota_reservations',
   'training_scan_photos',
   'app_feedback',
+  'advisor_feedback',
   'user_prefs',
 ];
 

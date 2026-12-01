@@ -474,6 +474,19 @@ export const TABLE_DDL: Record<string, string> = {
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`,
 
+  advisor_feedback: `CREATE TABLE IF NOT EXISTS advisor_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  rating INTEGER NOT NULL,
+  provider TEXT,
+  model TEXT,
+  share_for_training INTEGER NOT NULL DEFAULT 0,
+  question TEXT,
+  answer TEXT,
+  lookups TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`,
+
   admin_audit_log: `CREATE TABLE IF NOT EXISTS admin_audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   occurred_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
