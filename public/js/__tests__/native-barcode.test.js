@@ -138,11 +138,12 @@ describe('Google code-scanner module download', () => {
 });
 
 describe('live native scanning', () => {
-  it('is on unless turned off, and needs the embedded scanner API', async () => {
+  it('is off unless opted in, and needs the embedded scanner API', async () => {
     const { liveScanEnabled, nativeLiveScanSupported } = await import('../lib/native-barcode.js');
-    assert.equal(liveScanEnabled({ getItem: () => null }), true);
+    assert.equal(liveScanEnabled({ getItem: () => null }), false);
+    assert.equal(liveScanEnabled({ getItem: (k) => (k === 'bv_scan_live' ? '1' : null) }), true);
     assert.equal(liveScanEnabled({ getItem: (k) => (k === 'bv_scan_live' ? '0' : null) }), false);
-    assert.equal(liveScanEnabled({ getItem: () => { throw new Error('blocked'); } }), true);
+    assert.equal(liveScanEnabled({ getItem: () => { throw new Error('blocked'); } }), false);
     const generic = { isSupported: async () => ({ supported: true }), scan: async () => ({ barcodes: [] }) };
     const embedded = { ...generic, startScan: async () => {}, stopScan: async () => {}, addListener: async () => ({ remove: async () => {} }) };
     assert.equal(await nativeLiveScanSupported(nativeWindow(generic)), false);

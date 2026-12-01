@@ -94,16 +94,19 @@ export async function scanBarcodeNative(win, { onDownloading, onDownloaded } = {
 export async function cancelBarcodeNative() {}
 
 // ---------------------------------------------------------------------------
-// Live in-app scanner (the default). ML Kit's startScan() renders CameraX
+// Live in-app scanner (opt-in since 2026-12-01). ML Kit's startScan() renders CameraX
 // BEHIND a transparent WebView so our own brackets, lock-on, counter and
 // result sheet stay on screen while the camera keeps running between boxes.
 // The page underneath must not paint over it (bv.css hides every layer but the
 // scanner while html.bv-scan-native-live is set). The Activity scanner above is
 // the fallback whenever startScan is unavailable or throws, and on request
-// ("Use the system scanner"). localStorage bv_scan_live = '0' turns it off.
+// ("Use the system scanner"). It never decoded a barcode in the field (zero
+// live hits since 2026-10-21) and failed to start on every open Nov 17-30, so
+// the app now scans in its own getUserMedia view (lib/barcode-detector.js).
+// localStorage bv_scan_live = '1' turns this CameraX path back on for testing.
 // ---------------------------------------------------------------------------
 export function liveScanEnabled(storage = globalThis.localStorage) {
-  try { return storage?.getItem?.('bv_scan_live') !== '0'; } catch { return true; }
+  try { return storage?.getItem?.('bv_scan_live') === '1'; } catch { return false; }
 }
 
 export async function nativeLiveScanSupported(win) {

@@ -1,5 +1,5 @@
 // Bump VERSION on every deploy that changes cached assets.
-const VERSION = "v664";
+const VERSION = "v665";
 const STATIC_CACHE = `brickvault-static-${VERSION}`;
 const API_CACHE = `brickvault-api-${VERSION}`;
 // Cross-origin product images live in their own UNVERSIONED, bounded cache:
@@ -83,6 +83,7 @@ const STATIC_ASSETS = [
   '/js/components/legal-sheet.js',
   '/js/components/empty-vault-brick-3d.js',
   '/js/vendor/three-0.185.1.min.js',
+  '/js/vendor/barcode-detector-3.2.5.js',
   '/js/vendor/three.core.min.js',
   '/js/lib/pure-core.js',
   '/js/lib/pure.js',
@@ -133,6 +134,7 @@ const STATIC_ASSETS = [
   '/js/lib/native-ocr.js',
   '/js/lib/native-back.js',
   '/js/lib/native-barcode.js',
+  '/js/lib/barcode-detector.js',
   '/js/lib/nav-history.js',
   '/js/lib/scroll-memory.js',
   '/js/lib/motion.js',
