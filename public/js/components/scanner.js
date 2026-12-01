@@ -3,6 +3,7 @@ import { icon as kitIcon, iconBtn as kitIconBtn, field as kitField, seg as kitSe
 import { quadToViewRect, screenQuadToViewRect, cornerOffsets, defaultFrame, normBoxToViewRect } from '../lib/scan-geometry.js';
 import { startSeek, focusFound, stopSeek, seekActive, clearSeekMarks } from './scan-seek.js';
 import { liveScanEnabled } from '../lib/native-barcode.js';
+import { createBarcodeDetector } from '../lib/barcode-detector.js';
 import { localMoneyToUsd } from '../lib/money-input.js';
 import { state, invalidatePortfolio } from '../state.js';
 import { api, outboxEnqueue, getSessionUserId, photoScanNeedsSetup, isGuestMode } from '../api.js';
@@ -40,7 +41,12 @@ const base64Chars = (dataUrl) => String(dataUrl || '').length - String(dataUrl |
 let _lastBarcode = null;     // last decoded / typed barcode (unknown-code card)
 let _moveCloserTimer = null; // "Move closer" + zoom step after 2.5 s
 let _liveStop = null;        // stop() for the native live scanner
-let _liveUnavailable = false; // live camera failed / declined this run → ML Kit Activity
+let _liveUnavailable = false; // native live camera failed / declined this run
+// Installed app: barcode scanning runs in our own camera view (getUserMedia +
+// BarcodeDetector or the ZXing ponyfill), so the mode tabs and Type number stay
+// on screen. Only when that can't run (no camera, decoder failed to load, or the
+// user asks for it) does ML Kit's full-screen Activity take over.
+let _webLiveUnavailable = false;
 let _systemScanTimer = null; // offers the Activity scanner if nothing locks on
 let _frameRect = null;       // current searching frame (CSS px)
 let _torchOn = false;
@@ -118,7 +124,7 @@ function paintCloseButton() {
 function scanOverlayHTML(mode, shelf = false) {
   // Installed app, barcode / blind-box: the live scanner runs CameraX behind a
   // transparent WebView; ML Kit's own Activity is the fallback (nativeHandoff).
-  const nativeHandoff = mode !== "image" && isNativeCapacitor() && !_liveNativeWanted;
+  const nativeHandoff = nativeActivityMode(mode);
   const segMode = mode === "image" ? (shelf ? "shelf" : "image") : mode;
   const modes = [["barcode", "bvAdd.modeBarcode"], ["image", "bvAdd.modePhoto"], ["shelf", "bvAdd.modeShelf"]];
   const corner = (c) => `<span class="bv-scan__corner" data-c="${c}"></span>`;
@@ -149,6 +155,12 @@ function scanOverlayHTML(mode, shelf = false) {
       <div class="bv-scan__fly" id="scanFly" aria-hidden="true"></div>
       <div class="bv-scan__sheet" id="scanResult" role="status" aria-live="polite"></div>
     </div>`;
+}
+
+// Barcode / blind-box on the installed app with neither live camera available:
+// hand off to ML Kit's full-screen Activity.
+function nativeActivityMode(mode) {
+  return mode !== "image" && isNativeCapacitor() && !_liveNativeWanted && _webLiveUnavailable;
 }
 
 // --- Searching / lock choreography -----------------------------------------
@@ -658,17 +670,17 @@ export async function startCamera() {
   // On the installed app, barcode / blind-box modes use the native ML Kit
   // scanner — NEVER the getUserMedia path. The live scanner keeps our chrome
   // on screen; ML Kit's own Activity is the fallback.
-  if (state.camera.mode !== "image" && isNativeCapacitor()) {
+  const generation = _scanGeneration;
+  const stale = () => generation !== _scanGeneration;
+  if (state.camera.mode !== "image" && isNativeCapacitor() && (_liveNativeWanted || _webLiveUnavailable)) {
     // Switching mode or closing while these checks run reopens the scanner
     // (new generation): this start must not launch ML Kit over that screen.
-    const generation = _scanGeneration;
-    const stale = () => generation !== _scanGeneration;
     if (_liveNativeWanted) {
       if (await startLiveNativeScan(stale)) return;
       if (stale()) return;
       trackScanPath("live-fail");
-      // No live camera (permission declined, CameraX error): re-render as the
-      // Activity handoff — the method switcher when opened from a generic entry.
+      // No native live camera (permission declined, CameraX error): re-render
+      // with our own camera view (web live), the Activity after that.
       _liveUnavailable = true;
       openScan(state.camera.mode, { pick: _nativePicker });
       return;
@@ -689,32 +701,56 @@ export async function startCamera() {
     showManualBarcodeEntry();
     return;
   }
+  const nativeBarcode = state.camera.mode !== "image" && isNativeCapacitor();
+  // Installed app: our camera view failed, so ML Kit's Activity takes over.
+  const toActivity = () => {
+    stopCamera();
+    _webLiveUnavailable = true;
+    openScan(state.camera.mode, { pick: _nativePicker });
+  };
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       // Shelf Snap reads many small boxes, so it asks for a sharper stream.
       video: { facingMode: "environment", width: { ideal: state.camera.shelf ? 1920 : 1280 } }
     });
+    if (stale()) { stream.getTracks().forEach((tr) => tr.stop()); return; }
     state.camera.stream = stream;
     const vid = $("#scanVideo");
     if (vid) { vid.srcObject = stream; await vid.play().catch(() => {}); }
     wireTorch();
 
-    if (state.camera.mode !== "image" && "BarcodeDetector" in window) {
-      // No Code 39: LEGO boxes never use it, and it misreads box-edge stripes.
-      state.camera.detector = new BarcodeDetector({ formats: ["ean_13","ean_8","upc_a","upc_e","code_128"] });
-      state.camera.scanning = true;
-      startBarcodeLoop();
-      armMoveCloser();
-      trackScanPath("web");
-    } else if (state.camera.mode !== "image") {
-      trackScanPath("web-nodetect", { final: true });
-      const hint = $("#scanHint");
-      if (hint) hint.textContent = t("bvAdd.noLiveBarcode");
-      showManualBarcodeEntry();
+    if (state.camera.mode !== "image") {
+      // Android WebView's own BarcodeDetector was unreliable across versions:
+      // the app always uses the bundled ZXing decoder.
+      const made = await createBarcodeDetector(window, { allowNative: !nativeBarcode });
+      if (stale()) return;
+      if (made) {
+        state.camera.detector = made.detector;
+        state.camera.scanning = true;
+        startBarcodeLoop();
+        armMoveCloser();
+        armSystemScanOffer();
+        trackScanPath(`${nativeBarcode ? "wv" : "web"}-${made.engine}`);
+      } else if (nativeBarcode) {
+        trackScanPath("wv-nodetect");
+        toActivity();
+      } else {
+        trackScanPath("web-nodetect", { final: true });
+        const hint = $("#scanHint");
+        if (hint) hint.textContent = t("bvAdd.noLiveBarcode");
+        showManualBarcodeEntry();
+      }
     }
   } catch (err) {
+    if (stale()) return;
     const hint = $("#scanHint");
     const isDenied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+    if (nativeBarcode) {
+      // Google's scanner needs no camera permission of ours: use it.
+      trackScanPath(isDenied ? "wv-denied" : "wv-cam-error");
+      toActivity();
+      return;
+    }
     trackScanPath(isDenied ? "cam-denied" : "cam-error", { final: true });
     document.querySelector(".bv-scan")?.classList.add("camera-unavailable");
     // The fallback differs by mode: Photo mode can still identify from a
@@ -793,9 +829,10 @@ async function startLiveNativeScan(stale = () => false) {
 // would otherwise leave only our brackets over black).
 function armSystemScanOffer() {
   clearTimeout(_systemScanTimer);
-  if (!_liveStop) return;
+  const running = () => _liveStop || (isNativeCapacitor() && state.camera.stream && state.camera.mode !== "image");
+  if (!running()) return;
   _systemScanTimer = setTimeout(() => {
-    if (!_liveStop || !state.camera.scanning || $("#scanSystemBtn")) return;
+    if (!running() || !state.camera.scanning || $("#scanSystemBtn")) return;
     const wrap = document.querySelector(".bv-scan");
     if (!wrap) return;
     const btn = document.createElement("button");
@@ -806,6 +843,7 @@ function armSystemScanOffer() {
     btn.addEventListener("click", () => {
       haptic("light");
       _liveUnavailable = true; // for the rest of this run
+      _webLiveUnavailable = true;
       openScan(state.camera.mode);
     });
     wrap.appendChild(btn);
@@ -973,6 +1011,7 @@ async function scanBarcode() {
       _barcodeLoop += 1;
       clearTimeout(state.camera.timer);
       clearTimeout(_moveCloserTimer);
+      hideSystemScanOffer();
       const { w, h } = scanView();
       const rect = quadToViewRect(code.cornerPoints || (code.boundingBox ? [
         { x: code.boundingBox.x, y: code.boundingBox.y },

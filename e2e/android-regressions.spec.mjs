@@ -218,6 +218,8 @@ test('the native scan switcher (after backing out of ML Kit) keeps its hint clea
 // WebView and streams `barcodesScanned` events; scan() is the full-screen
 // Activity fallback. Records every call so tests can tell the two apart.
 function liveScannerStub({ failStart = false, startDelay = 0 } = {}) {
+  // The embedded CameraX scanner is opt-in (it never decoded in the field).
+  try { localStorage.setItem('bv_scan_live', '1'); } catch { /* blocked */ }
   window.__bs = { starts: [], stops: 0, scans: 0, listeners: {} };
   const noop = () => Promise.resolve({ remove() {} });
   window.Capacitor = {
@@ -346,4 +348,83 @@ test('the live scanner offers the system scanner when nothing locks on', async (
   await offer.click();
   await expect.poll(() => page.evaluate(() => window.__bs.scans)).toBe(1);
   await expect(page.locator('html')).not.toHaveClass(/bv-scan-native-live/);
+});
+
+// A camera that films an EAN-13 barcode: a canvas stream drawn with real bars,
+// so the self-hosted ZXing WebAssembly decoder has to read actual pixels.
+function barcodeCameraStub({ code = '5702017421384', capacitor = true } = {}) {
+  const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+  const R = L.map((p) => [...p].map((b) => (b === '1' ? '0' : '1')).join(''));
+  const G = R.map((p) => [...p].reverse().join(''));
+  const PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+  const d = [...code].map(Number);
+  let bits = '101';
+  for (let i = 1; i <= 6; i++) bits += (PARITY[d[0]][i - 1] === 'L' ? L : G)[d[i]];
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += R[d[i]];
+  bits += '101';
+  window.__cam = { opened: 0, scans: 0 };
+  navigator.mediaDevices.getUserMedia = async () => {
+    window.__cam.opened++;
+    const c = document.createElement('canvas');
+    c.width = 640; c.height = 480;
+    const ctx = c.getContext('2d');
+    const draw = () => {
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#000';
+      const w = 4, x0 = (c.width - bits.length * w) / 2;
+      [...bits].forEach((b, i) => { if (b === '1') ctx.fillRect(x0 + i * w, 140, w, 200); });
+    };
+    draw();
+    setInterval(draw, 100);
+    return c.captureStream(10);
+  };
+  delete window.BarcodeDetector; // like Android WebView without the Shape Detection API
+  if (!capacitor) return;
+  const noop = () => Promise.resolve({ remove() {} });
+  window.Capacitor = {
+    isNativePlatform: () => true,
+    getPlatform: () => 'android',
+    Plugins: {
+      App: { addListener: noop, toggleBackButtonHandler: () => Promise.resolve() },
+      BarcodeScanner: {
+        isSupported: () => Promise.resolve({ supported: true }),
+        scan: () => { window.__cam.scans++; return Promise.resolve({ barcodes: [] }); },
+      },
+    },
+  };
+}
+
+test('the Android app scans barcodes in its own camera view, with Photo, Shelf and Type number on screen', async ({ page }) => {
+  await page.addInitScript(barcodeCameraStub, { code: '5702017421384' });
+  await page.route('**/api/scan/identify', (route) => route.fulfill({ json: { identified: false, reasoning: 'Barcode not in catalog.' } }));
+  await page.goto('/#/');
+  await page.locator('#bvFab').click();
+  const overlay = page.locator('#scanOverlay.open');
+  await expect(overlay.locator('.bv-scan')).toHaveAttribute('data-mode', 'barcode');
+  await expect(overlay.locator('.bv-scan')).not.toHaveClass(/is-native/);
+  await expect(overlay.locator('.bv-scan__seg [data-mode="image"]')).toBeVisible();
+  await expect(overlay.locator('.bv-scan__seg [data-mode="shelf"]')).toBeVisible();
+  await expect(overlay.locator('#scanTypeBtn')).toBeVisible();
+  await expect(overlay.locator('#nativeRescanBtn')).toHaveCount(0);
+  // ZXing (WebAssembly, self-hosted) reads the filmed barcode.
+  await expect(overlay.locator('#scanResult')).toContainText('5 702017 42138 4', { timeout: 15000 });
+  expect(await page.evaluate(() => window.__cam.scans)).toBe(0);
+});
+
+test('when our camera view cannot start on Android, Google\'s scanner opens by itself', async ({ page }) => {
+  await page.addInitScript(barcodeCameraStub, {});
+  await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })); });
+  await page.goto('/#/');
+  await page.locator('#bvFab').click();
+  await expect.poll(() => page.evaluate(() => window.__cam.scans)).toBe(1);
+  await expect(page.locator('#scanOverlay.open #nativeRescanBtn')).toBeVisible();
+});
+
+test('browsers without BarcodeDetector get a live barcode scanner too', async ({ page }) => {
+  await page.addInitScript(barcodeCameraStub, { capacitor: false });
+  await page.route('**/api/scan/identify', (route) => route.fulfill({ json: { identified: false, reasoning: 'Barcode not in catalog.' } }));
+  await page.goto('/#/');
+  await page.locator('#bvFab').click();
+  await expect(page.locator('#scanOverlay.open #scanResult')).toContainText('5 702017 42138 4', { timeout: 15000 });
 });
