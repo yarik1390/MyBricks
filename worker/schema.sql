@@ -1487,3 +1487,21 @@ CREATE TABLE IF NOT EXISTS training_scan_photos (
   confirmed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_training_scan_photos_user ON training_scan_photos(user_id);
+
+-- Thumbs up/down on AI assistant answers (POST /api/advisor/feedback). The
+-- rating and engine are always kept; question/answer/lookups only when the
+-- user opted to share rated chats for training BricksVault's own assistant
+-- (share_for_training = 1). Deleted with the account.
+CREATE TABLE IF NOT EXISTS advisor_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  rating INTEGER NOT NULL,
+  provider TEXT,
+  model TEXT,
+  share_for_training INTEGER NOT NULL DEFAULT 0,
+  question TEXT,
+  answer TEXT,
+  lookups TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_advisor_feedback_user ON advisor_feedback(user_id, created_at);

@@ -48,6 +48,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
+| Claude | claude/project-thread-294s5m | Assistant lookups + chat memory + ratings: `worker/src/routes/advisor.ts`, new `worker/src/lib/advisor-lookups.ts`, `advisor_feedback` table, `public/js/components/advisor.js` | 2026-12-01 | working |
 | Claude | claude/project-thread-3qhrm4 | scanner.js barcode camera (ZXing in own view), lib/barcode-detector.js, android-regressions e2e | 2026-12-01 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public

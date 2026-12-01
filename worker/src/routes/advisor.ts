@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import OpenAI from 'openai';
 import { requireMember } from '../auth';
 import { buildAdvisorContext } from '../lib/advisor-context';
+import { buildAdvisorLookups, sanitizeHistory, type AdvisorTurn } from '../lib/advisor-lookups';
 import { fetchTracked } from '../lib/http';
 import { recordIntegrationAttempt } from '../lib/integration-health';
 import { logEvent } from '../lib/analytics';
@@ -46,6 +47,24 @@ function providerUserMessage(provider: 'gemini' | 'openai', error: unknown): str
   return `The advisor could not get an AI response from ${label}.`;
 }
 
+/** Earlier turns + the new question as Gemini `contents`. */
+export function geminiContents(history: AdvisorTurn[], q: string): { role: 'user' | 'model'; parts: { text: string }[] }[] {
+  const out = history.map((t) => ({ role: t.role === 'ai' ? 'model' as const : 'user' as const, parts: [{ text: t.text }] }));
+  // Gemini wants the conversation to open with a user turn.
+  while (out.length && out[0].role === 'model') out.shift();
+  out.push({ role: 'user', parts: [{ text: q }] });
+  return out;
+}
+
+/** System prompt + earlier turns + the new question as OpenAI-style messages. */
+export function chatMessages(systemPrompt: string, history: AdvisorTurn[], q: string): { role: 'system' | 'user' | 'assistant'; content: string }[] {
+  return [
+    { role: 'system', content: systemPrompt },
+    ...history.map((t) => ({ role: t.role === 'ai' ? 'assistant' as const : 'user' as const, content: t.text })),
+    { role: 'user', content: q },
+  ];
+}
+
 /**
  * Stream one Gemini turn into the SSE writer. Returns whether any text was
  * emitted — the caller uses that to decide if it may still fall through to the
@@ -58,7 +77,7 @@ async function streamGeminiAdvisor(
   env: Env,
   model: string,
   systemPrompt: string,
-  q: string,
+  contents: ReturnType<typeof geminiContents>,
   send: (obj: Record<string, unknown>) => Promise<void>,
 ): Promise<boolean> {
   const resp = await fetchTracked(
@@ -70,7 +89,7 @@ async function streamGeminiAdvisor(
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY ?? '' },
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: q }] }],
+        contents,
         generationConfig: { maxOutputTokens: 512 },
       }),
     },
@@ -103,8 +122,10 @@ app.use('*', requireMember);
 
 app.post('/', async (c) => {
   const userId = c.get('userId');
-  const body = await c.req.json<{ q?: string }>().catch(() => ({ q: '' }));
+  const body = await c.req.json<{ q?: string; history?: unknown }>().catch(() => ({ q: '' } as { q?: string; history?: unknown }));
   const q = (body.q || '').trim().slice(0, 500);
+  // Earlier turns of this chat (kept on the device), so follow-ups work.
+  const history = sanitizeHistory(body.history);
   if (!q) return c.json({ error: 'q is required' }, 400);
 
   const geminiKey = c.req.header('X-Gemini-Key');
@@ -138,11 +159,16 @@ app.post('/', async (c) => {
   }
 
   logEvent(c.env, 'advisor_used', userId);
-  const context = await buildAdvisorContext(userId, c.env);
+  const [context, lookups] = await Promise.all([
+    buildAdvisorContext(userId, c.env),
+    buildAdvisorLookups(c.env, userId, q, history),
+  ]);
 
-  const systemPrompt = `You are a knowledgeable LEGO investment and collection advisor. You have access to the user's real collection data below. Answer questions concisely and specifically — always reference actual set names and numbers from their data. Recommend actionable decisions. Keep responses under 300 words unless the user asks for more detail.
+  const systemPrompt = `You are the BricksVault assistant, a knowledgeable LEGO investment and collection advisor. You have the user's real collection data below${lookups ? ', plus live catalog lookups for this question' : ''}. Answer concisely and specifically: reference actual set names and numbers, and recommend actionable decisions. For prices, values, retirement and deals, use only the numbers given below; if a set has no value here, say BricksVault has no reliable price for it yet instead of guessing. Answer in the language the user writes in. Keep responses under 300 words unless the user asks for more detail.
 
-${context}`;
+${context}${lookups ? `\n\nLIVE LOOKUPS FOR THIS QUESTION\n${lookups}` : ''}`;
+  const contents = geminiContents(history, q);
+  const messages = chatMessages(systemPrompt, history, q);
 
   const { readable, writable } = new TransformStream();
   const writer = writable.getWriter();
@@ -153,6 +179,10 @@ ${context}`;
   };
 
   // Stream in a detached async task so we can return the Response immediately
+  // Which engine answered: sent to the app with the last event so a rating
+  // (thumbs up/down) can say which model it was about.
+  let answeredBy: { provider: string; model: string } | null = null;
+
   c.executionCtx.waitUntil((async () => {
     try {
       if (geminiKey) {
@@ -167,7 +197,7 @@ ${context}`;
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
             body: JSON.stringify({
               system_instruction: { parts: [{ text: systemPrompt }] },
-              contents: [{ role: 'user', parts: [{ text: q }] }],
+              contents,
               generationConfig: { maxOutputTokens: 512 },
             }),
           },
@@ -199,6 +229,7 @@ ${context}`;
             } catch {}
           }
         }
+        answeredBy = { provider: 'gemini_byok', model: MODELS.advisor };
       } else if (openaiKey) {
         // BYOK OpenAI: the user's own key, direct, no cascade and no gateway.
         const openai = new OpenAI({ apiKey: openaiKey });
@@ -206,15 +237,13 @@ ${context}`;
           model: MODELS.openaiFallback,
           max_tokens: 512,
           stream: true,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: q },
-          ],
+          messages,
         });
         for await (const chunk of stream) {
           const text = chunk.choices[0]?.delta?.content ?? '';
           if (text) await send({ text });
         }
+        answeredBy = { provider: 'openai_byok', model: MODELS.openaiFallback };
       } else {
         // SERVER-key cascade, ordered by the admin-tunable advisor route.
         //
@@ -236,7 +265,7 @@ ${context}`;
             if (step.provider === 'gemini') {
               // Billed server key: shared daily cap across all users.
               if (!(await spendQuotaFailClosed(c.env, 'gemini_paid'))) continue;
-              emitted = await streamGeminiAdvisor(c.env, step.model, systemPrompt, q, send);
+              emitted = await streamGeminiAdvisor(c.env, step.model, systemPrompt, contents, send);
             } else {
               const { client, models } = await openAiCompatibleStep(c.env, step, meta, 'text');
               if (!client) continue;
@@ -245,10 +274,7 @@ ${context}`;
                 const done = await client.chat.completions.create({
                   model: models[0],
                   max_tokens: 512,
-                  messages: [
-                    { role: 'system', content: systemPrompt },
-                    { role: 'user', content: q },
-                  ],
+                  messages,
                 });
                 const text = done.choices[0]?.message?.content?.trim() ?? '';
                 if (text) { emitted = true; await send({ text }); }
@@ -260,10 +286,7 @@ ${context}`;
                   max_tokens: 512,
                   stream: true,
                   stream_options: { include_usage: true },
-                  messages: [
-                    { role: 'system', content: systemPrompt },
-                    { role: 'user', content: q },
-                  ],
+                  messages,
                 });
                 let usage: unknown = null;
                 for await (const chunk of stream) {
@@ -280,6 +303,7 @@ ${context}`;
               }
             }
             if (emitted) {
+              answeredBy = { provider: step.provider, model: step.model };
               await recordIntegrationAttempt(c.env, step.provider, true);
               break;
             }
@@ -294,6 +318,7 @@ ${context}`;
           await send({ error: providerUserMessage(providerLabelFor(lastProvider), lastError ?? 'no provider produced a reply') });
         }
       }
+      if (answeredBy) await send({ meta: answeredBy });
       await send({ done: true });
     } catch (e) {
       // A failure on the user's own key is not recorded: it says nothing
@@ -313,6 +338,59 @@ ${context}`;
       'Connection': 'keep-alive',
     },
   });
+});
+
+// POST /api/advisor/feedback — thumbs up/down on one answer.
+//
+// The rating itself (and which engine answered) is always kept: it tells us
+// which models answer well. The question and answer text are kept only when
+// the user chose to share rated chats to help train BricksVault's own
+// assistant (`share: true`); then the catalog lookups for that question are
+// stored too, so a future training example has the facts the answer was
+// based on. Rows are deleted with the account (USER_SCOPED_TABLES).
+const FEEDBACK_DAILY_LIMIT = 100;
+
+app.post('/feedback', async (c) => {
+  const userId = c.get('userId');
+  const body = await c.req.json<{
+    rating?: unknown; question?: unknown; answer?: unknown; share?: unknown;
+    provider?: unknown; model?: unknown; history?: unknown;
+  }>().catch(() => null);
+  const rating = Number(body?.rating);
+  if (rating !== 1 && rating !== -1) return c.json({ error: 'rating must be 1 or -1' }, 400);
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const share = body?.share === true;
+  const question = str(body?.question, 500);
+  const answer = str(body?.answer, 6000);
+  if (share && (!question || !answer)) return c.json({ error: 'question and answer are required to share' }, 400);
+
+  const today = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM advisor_feedback WHERE user_id = ? AND created_at >= datetime('now', '-1 day')`,
+  ).bind(userId).first<{ n: number }>();
+  if ((today?.n ?? 0) >= FEEDBACK_DAILY_LIMIT) return c.json({ error: 'Too many ratings today' }, 429);
+
+  const lookups = share ? await buildAdvisorLookups(c.env, userId, question, sanitizeHistory(body?.history)) : '';
+  await c.env.DB.prepare(`
+    INSERT INTO advisor_feedback (user_id, rating, provider, model, share_for_training, question, answer, lookups)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    userId, rating, str(body?.provider, 40) || null, str(body?.model, 120) || null,
+    share ? 1 : 0, share ? question : null, share ? answer : null, share ? (lookups || null) : null,
+  ).run();
+  logEvent(c.env, rating > 0 ? 'advisor_rated_up' : 'advisor_rated_down', userId);
+  return c.json({ ok: true });
+});
+
+// DELETE /api/advisor/feedback/shared — the user turned "Share rated chats"
+// off: withdraw consent by erasing the text of every chat they shared. The
+// ratings themselves stay (they hold no text).
+app.delete('/feedback/shared', async (c) => {
+  const userId = c.get('userId');
+  await c.env.DB.prepare(`
+    UPDATE advisor_feedback SET question = NULL, answer = NULL, lookups = NULL, share_for_training = 0
+    WHERE user_id = ? AND share_for_training = 1
+  `).bind(userId).run();
+  return c.json({ ok: true });
 });
 
 export { app as advisorRoute };

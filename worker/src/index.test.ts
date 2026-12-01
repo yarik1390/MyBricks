@@ -2253,5 +2253,97 @@ describe('BrickVault API Worker Tests', () => {
       ).bind(testUserId).first<{ hit_count: number }>();
       expect(hits).toBeNull();
     });
+
+    it('sends earlier turns and live lookups for a named set to the model', async () => {
+      await db.prepare(
+        `INSERT INTO lego_sets (set_num, name, theme, year, retail_price, lego_retiring_soon) VALUES ('10316-1', 'Rivendell', 'Icons', 2023, 499.99, 1)`
+      ).run();
+      let sentBody: any = null;
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn().mockImplementation((url: any, init?: RequestInit) => {
+        if (url.toString().includes('generativelanguage.googleapis.com')) {
+          sentBody = JSON.parse(String(init?.body || '{}'));
+          return Promise.resolve(new Response('data: {"candidates":[{"content":{"parts":[{"text":"Hold it."}]}}]}\n\n', {
+            status: 200, headers: { 'Content-Type': 'text/event-stream' },
+          }));
+        }
+        return originalFetch(url, init);
+      });
+      try {
+        const res = await app.fetch(new Request('http://localhost/api/advisor', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Gemini-Key': 'user-gemini-key' },
+          body: JSON.stringify({
+            q: 'Is it retiring soon?',
+            history: [
+              { role: 'user', text: 'Tell me about 10316' },
+              { role: 'ai', text: 'Rivendell is a big Icons set.' },
+              { role: 'system', text: 'ignored' },
+            ],
+          }),
+        }), env);
+        const sse = await res.text();
+        expect(sse).toContain('"meta":{"provider":"gemini_byok"');
+        expect(sentBody.contents.map((c: any) => c.role)).toEqual(['user', 'model', 'user']);
+        expect(sentBody.contents[2].parts[0].text).toBe('Is it retiring soon?');
+        const sys = sentBody.system_instruction.parts[0].text as string;
+        expect(sys).toContain('LIVE LOOKUPS FOR THIS QUESTION');
+        expect(sys).toContain('Rivendell (10316-1)');
+        expect(sys).toContain('RETIRING SOON at LEGO');
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
+  describe('Advisor feedback', () => {
+    beforeEach(async () => {
+      await db.prepare('DROP TABLE IF EXISTS advisor_feedback').run();
+      await applyTestTables(db, ['advisor_feedback']);
+    });
+    const post = (body: unknown) => app.fetch(new Request('http://localhost/api/advisor/feedback', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }), env);
+
+    it('keeps only the rating when the user did not opt in to sharing', async () => {
+      const res = await post({ rating: -1, question: 'Sell 75192?', answer: 'Yes.', provider: 'groq', model: 'm1' });
+      expect(res.status).toBe(200);
+      const row = await db.prepare('SELECT * FROM advisor_feedback WHERE user_id=?').bind(testUserId).first<any>();
+      expect(row.rating).toBe(-1);
+      expect(row.provider).toBe('groq');
+      expect(row.share_for_training).toBe(0);
+      expect(row.question).toBeNull();
+      expect(row.answer).toBeNull();
+    });
+
+    it('stores the chat text when the user opted in', async () => {
+      const res = await post({ rating: 1, question: 'Best Icons set?', answer: 'Rivendell.', share: true });
+      expect(res.status).toBe(200);
+      const row = await db.prepare('SELECT * FROM advisor_feedback WHERE user_id=?').bind(testUserId).first<any>();
+      expect(row.share_for_training).toBe(1);
+      expect(row.question).toBe('Best Icons set?');
+      expect(row.answer).toBe('Rivendell.');
+    });
+
+    it('erases shared chat text when the user turns sharing off', async () => {
+      await post({ rating: 1, question: 'Best Icons set?', answer: 'Rivendell.', share: true });
+      const res = await app.fetch(new Request('http://localhost/api/advisor/feedback/shared', {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      }), env);
+      expect(res.status).toBe(200);
+      const row = await db.prepare('SELECT * FROM advisor_feedback WHERE user_id=?').bind(testUserId).first<any>();
+      expect(row.rating).toBe(1);
+      expect(row.share_for_training).toBe(0);
+      expect(row.question).toBeNull();
+      expect(row.answer).toBeNull();
+    });
+
+    it('rejects a rating that is not 1 or -1', async () => {
+      const res = await post({ rating: 5 });
+      expect(res.status).toBe(400);
+    });
   });
 });

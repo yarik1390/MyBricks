@@ -142,9 +142,19 @@ function openAdvisorMenu() {
     inner: `<div class="bv-group__box">
       ${row({ icon: 'trend', title: t('bvCommunity.advReport'), sub: t('bvCommunity.advReportSub'), id: 'advReport' })}
       ${row({ icon: 'sparkle', title: t('bvCommunity.advSettings'), sub: engineLabel(), href: '#/me/integrations', id: 'advSettings' })}
+      ${row({ icon: 'chat', title: t('bvCommunity.advShareSetting'), sub: t(readShareChoice() === '1' ? 'bvCommunity.advShareOn' : 'bvCommunity.advShareOff'), id: 'advShare', chevron: false })}
       ${has ? row({ icon: 'trash', title: t('bvCommunity.advClear'), id: 'clearChat', danger: true, chevron: false }) : ''}
     </div>`,
   }));
+  $('#advShare')?.addEventListener('click', () => {
+    const on = readShareChoice() !== '1';
+    saveShareChoice(on);
+    // Turning sharing off withdraws consent: erase the chats already shared.
+    if (!on) api('/api/advisor/feedback/shared', { method: 'DELETE' }).catch(() => {});
+    const sub = $('#advShare .bv-row__sub');
+    if (sub) sub.textContent = t(on ? 'bvCommunity.advShareOn' : 'bvCommunity.advShareOff');
+    toast(t(on ? 'bvCommunity.advShareOn' : 'bvCommunity.advShareOff'));
+  });
   $('#advSettings')?.addEventListener('click', () => hideSheet());
   $('#advReport')?.addEventListener('click', () => {
     showSheet(sheetBody({ title: t('bvCommunity.advReport'), id: 'advisorReportSheet', inner: `<div class="bv-adv__report" id="analystArea">${localAnalystHTML()}</div>` }));
@@ -547,9 +557,13 @@ async function sendAdvisorMessage(q) {
     const extraHeaders = {};
     if (geminiKey) extraHeaders['X-Gemini-Key'] = geminiKey;
     else if (openaiKey) extraHeaders['X-OpenAI-Key'] = openaiKey;
+    // Earlier turns (this device's saved chat, minus the question just added)
+    // so follow-ups like "and is it retiring?" work.
+    const history = readHistory().slice(0, -1).slice(-6)
+      .map((m) => ({ role: m.role === 'user' ? 'user' : 'ai', text: String(m.content || '').slice(0, 1500) }));
     const resp = await api("/api/advisor", {
       method: "POST",
-      body: { q },
+      body: { q, history },
       headers: extraHeaders,
       stream: true,
       signal: ac.signal,
@@ -599,6 +613,7 @@ async function sendAdvisorMessage(q) {
     const ensureRaf = () => { if (rafId == null) rafId = requestAnimationFrame(tick); };
 
     let streamError = null;
+    let answerMeta = null;
     while (true) {
       const readPromise = reader.read();
       const { done, value } = await Promise.race([
@@ -619,6 +634,7 @@ async function sendAdvisorMessage(q) {
             ensureRaf();
           }
           if (parsed.error) streamError = parsed.error;
+          if (parsed.meta) answerMeta = parsed.meta;
           if (parsed.done) { gotDone = true; break; }
         } catch {}
       }
@@ -641,6 +657,7 @@ async function sendAdvisorMessage(q) {
       aiBubble.classList.add("error");
     }
     if (target) saveChatMessage("ai", target);
+    if (target && !streamError) appendRatingRow(aiBubble, q, target, answerMeta, history);
   } catch (err) {
     if (rafId != null) { cancelAnimationFrame(rafId); rafId = null; }
     aiBubble.querySelector(".chat-typing")?.remove();
@@ -677,6 +694,54 @@ async function sendAdvisorMessage(q) {
   }
 
   hist.scrollTop = hist.scrollHeight;
+}
+
+// Thumbs up/down under a cloud answer. The rating always tells us which
+// engine answers well; the question and answer are shared only if the user
+// says yes once (remembered on this device, changeable in the advisor menu).
+const SHARE_KEY = 'bv_adv_share';
+function readShareChoice() {
+  try { return localStorage.getItem(SHARE_KEY); } catch { return null; }
+}
+function saveShareChoice(v) {
+  try { localStorage.setItem(SHARE_KEY, v ? '1' : '0'); } catch {}
+}
+
+function appendRatingRow(aiBubble, q, answer, meta, history) {
+  if (!aiBubble?.parentNode) return;
+  const rowEl = document.createElement('div');
+  rowEl.className = 'bv-adv__rate';
+  rowEl.innerHTML = `<button type="button" class="bv-adv__rate-btn" data-rate="1" aria-label="${escapeHtml(t('bvCommunity.advRateUp'))}">👍</button>`
+    + `<button type="button" class="bv-adv__rate-btn" data-rate="-1" aria-label="${escapeHtml(t('bvCommunity.advRateDown'))}">👎</button>`;
+  aiBubble.insertAdjacentElement('afterend', rowEl);
+
+  const send = async (rating, share) => {
+    rowEl.innerHTML = `<span class="bv-adv__rate-note">${escapeHtml(t('bvCommunity.advRateThanks'))}</span>`;
+    try {
+      await api('/api/advisor/feedback', {
+        method: 'POST',
+        body: { rating, share, question: q, answer, provider: meta?.provider, model: meta?.model, history },
+      });
+    } catch {}
+  };
+
+  rowEl.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => {
+    haptic('light');
+    const rating = Number(b.dataset.rate);
+    const choice = readShareChoice();
+    if (choice === '1' || choice === '0') { send(rating, choice === '1'); return; }
+    // First rating on this device: ask once whether to share rated chats.
+    rowEl.innerHTML = `<span class="bv-adv__rate-note">${escapeHtml(t('bvCommunity.advShareAsk'))}</span>`
+      + `<span class="bv-adv__rate-actions"><button type="button" class="bv-chip" data-share="1">${escapeHtml(t('bvCommunity.advShareYes'))}</button>`
+      + `<button type="button" class="bv-chip" data-share="0">${escapeHtml(t('bvCommunity.advShareNo'))}</button></span>`;
+    rowEl.querySelectorAll('[data-share]').forEach((s) => s.addEventListener('click', () => {
+      const yes = s.dataset.share === '1';
+      saveShareChoice(yes);
+      send(rating, yes);
+    }));
+  }));
+  const hist = document.getElementById('chatHistory');
+  if (hist) hist.scrollTop = hist.scrollHeight;
 }
 
 function appendChatBubble(role, content, streaming = false) {
