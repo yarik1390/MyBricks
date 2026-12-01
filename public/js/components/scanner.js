@@ -119,7 +119,6 @@ function scanOverlayHTML(mode, shelf = false) {
   // Installed app, barcode / blind-box: the live scanner runs CameraX behind a
   // transparent WebView; ML Kit's own Activity is the fallback (nativeHandoff).
   const nativeHandoff = mode !== "image" && isNativeCapacitor() && !_liveNativeWanted;
-  const picking = nativeHandoff && _nativeHold;
   const segMode = mode === "image" ? (shelf ? "shelf" : "image") : mode;
   const modes = [["barcode", "bvAdd.modeBarcode"], ["image", "bvAdd.modePhoto"], ["shelf", "bvAdd.modeShelf"]];
   const corner = (c) => `<span class="bv-scan__corner" data-c="${c}"></span>`;
@@ -137,8 +136,8 @@ function scanOverlayHTML(mode, shelf = false) {
       </div>
       <div class="bv-scan__chip" id="scanChip" hidden></div>
       <div class="bv-scan__frame" id="scanFrame" aria-hidden="true">${["tl", "tr", "bl", "br"].map(corner).join("")}<span class="bv-scan__sweep"></span></div>
-      ${nativeHandoff && !picking ? `<div class="bv-scan__native" aria-hidden="true"><span class="bv-scan__spinner"></span></div>` : ""}
-      <div class="bv-scan__hint" id="scanHint" role="status" aria-live="polite">${escapeHtml(picking ? t("bvAdd.howIdentify") : nativeHandoff ? t("bvAdd.opening") : scanHintText(mode, shelf))}</div>
+      ${nativeHandoff ? `<div class="bv-scan__native" aria-hidden="true"><span class="bv-scan__spinner"></span></div>` : ""}
+      <div class="bv-scan__hint" id="scanHint" role="status" aria-live="polite">${escapeHtml(nativeHandoff ? t("bvAdd.opening") : scanHintText(mode, shelf))}</div>
       <div class="bv-scan__bottom">
         ${mode === "image" ? `
           <button type="button" class="bv-scan__round dp-tool" id="scanGalleryBtn" data-l="${escapeHtml(t("dp.gallery"))}" aria-label="${escapeHtml(t("bvAdd.gallery"))}">${kitIcon("photo")}</button>
@@ -503,12 +502,14 @@ function setScanPending(on) {
 
 let _liveNativeWanted = false;
 const SCAN_BG = "#151712"; // .bv-scan background (bv.css)
-// Installed app, opened from a generic "Scan" entry (FAB, search icon): show the
-// method switcher (Barcode · Photo · Shelf · type) instead of handing straight
-// to ML Kit's full-screen Activity, which hides every other way to add a set.
-// Backing out of the Activity then returns to the switcher, not the page.
+// Installed app, opened from a generic "Scan" entry (FAB, search icon): the
+// camera starts at once (live scanner, else ML Kit's full-screen Activity).
+// An extra "How would you like to identify it?" step before the camera was
+// redundant (owner feedback, 2026-12-01). ML Kit's Activity hides every other
+// way to add a set, so backing out of it returns to the method switcher
+// (Barcode · Photo · Shelf · type) instead of closing, for generic entries.
 let _nativePicker = false; // this scanner session started from a generic entry
-let _nativeHold = false;   // this open shows the switcher instead of launching ML Kit
+let _nativeHold = false;   // showing the switcher after a back-out of ML Kit
 
 export function openScan(mode = "barcode", { deferStart = false, shelf = false, pick = false } = {}) {
   // Check access before mounting the full-screen camera. Guests without a BYOK
@@ -529,7 +530,8 @@ export function openScan(mode = "barcode", { deferStart = false, shelf = false, 
   state.camera.shelf = mode === "image" && !!shelf;
   _liveNativeWanted = mode !== "image" && isNativeCapacitor() && !_liveUnavailable && liveScanEnabled();
   if (fresh) _nativePicker = pick && isNativeCapacitor();
-  _nativeHold = pick && mode === "barcode" && isNativeCapacitor() && !_liveNativeWanted;
+  // Every open starts the camera; the switcher only follows a back-out.
+  _nativeHold = false;
   ov.classList.remove("native-handoff");
   ov.innerHTML = scanOverlayHTML(mode, state.camera.shelf);
   ov.classList.add("open");
