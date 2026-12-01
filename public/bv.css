@@ -2222,6 +2222,11 @@ body.bv-nav-off .advisor-fab { bottom: calc(var(--safe-bottom, 0px) + 20px); }
 .bv-adv__chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .bv-adv__chips--wrap { flex-wrap: wrap; overflow: visible; }
 .bv-adv__chips .bv-chip { flex-shrink: 0; }
+.bv-adv__rate { align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: -4px; max-width: 88%; }
+.bv-adv__rate-btn { min-width: 44px; min-height: 36px; border-radius: 12px; border: 1px solid var(--bv-line); background: transparent; color: var(--bv-ink); font-size: 16px; cursor: pointer; }
+.bv-adv__rate-btn:active { background: var(--bv-s2); }
+.bv-adv__rate-note { font-size: 13px; line-height: 18px; color: var(--bv-mute); }
+.bv-adv__rate-actions { display: flex; gap: 8px; }
 .bv-adv__bar { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px calc(12px + var(--safe-bottom, 0px)); background: var(--bv-bg); border-top: 1px solid var(--bv-line); }
 .bv-adv__compose { display: flex; gap: 8px; align-items: flex-end; }
 .bv-adv__input {

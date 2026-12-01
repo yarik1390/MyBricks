@@ -12060,6 +12060,18 @@
     ]
   },
   {
+    "text": "bvCommunity.advShareOff",
+    "files": [
+      "components/advisor.js"
+    ]
+  },
+  {
+    "text": "bvCommunity.advShareOn",
+    "files": [
+      "components/advisor.js"
+    ]
+  },
+  {
     "text": "bvCommunity.advSubCloud",
     "files": [
       "components/advisor.js"

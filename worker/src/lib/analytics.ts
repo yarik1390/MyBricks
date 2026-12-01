@@ -7,6 +7,8 @@ export type AnalyticsEvent =
   | 'set_removed'
   | 'valuation_triggered'
   | 'advisor_used'
+  | 'advisor_rated_up'
+  | 'advisor_rated_down'
   | 'scan_used'
   | 'minifig_owned'
   | 'wishlist_added';
