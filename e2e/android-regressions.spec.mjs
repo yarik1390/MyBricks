@@ -67,7 +67,7 @@ test('Coming soon lives on its own page: full-width rows with names under a tran
   await expect(page).toHaveURL(/#\/set\/75419-1$/);
 });
 
-test('on the Android app the Scan button offers every method before the barcode scanner', async ({ page }) => {
+test('on the Android app the Scan button opens the barcode scanner at once; backing out shows every method', async ({ page }) => {
   await page.addInitScript(() => {
     window.__scans = 0;
     const noop = () => Promise.resolve({ remove() {} });
@@ -88,18 +88,17 @@ test('on the Android app the Scan button offers every method before the barcode 
   await page.locator('#bvFab').click();
   const overlay = page.locator('#scanOverlay.open');
   await expect(overlay).toBeVisible();
+  // No "How would you like to identify it?" step first: the scanner starts.
+  await expect.poll(() => page.evaluate(() => window.__scans)).toBe(1);
+  // Backing out of the barcode scanner returns to the method switcher.
+  const scanBarcode = overlay.locator('#nativeRescanBtn');
+  await expect(scanBarcode).toBeVisible();
   await expect(overlay.locator('.bv-scan__seg [data-mode="image"]')).toBeVisible();
   await expect(overlay.locator('.bv-scan__seg [data-mode="shelf"]')).toBeVisible();
   await expect(overlay.locator('#scanTypeBtn')).toBeVisible();
-  const scanBarcode = overlay.locator('#nativeRescanBtn');
-  await expect(scanBarcode).toBeVisible();
-  expect(await page.evaluate(() => window.__scans)).toBe(0);
-
   await scanBarcode.click();
-  await expect.poll(() => page.evaluate(() => window.__scans)).toBe(1);
-  // Backing out of the barcode scanner returns to the method switcher.
+  await expect.poll(() => page.evaluate(() => window.__scans)).toBe(2);
   await expect(overlay.locator('#nativeRescanBtn')).toBeVisible();
-  await expect(overlay.locator('.bv-scan__seg [data-mode="image"]')).toBeVisible();
 });
 
 test('switching to Photo while the native scanner check runs never launches ML Kit', async ({ page }) => {
@@ -184,7 +183,7 @@ test('Coming soon rows show the catalog photo', async ({ page }) => {
   await expect(page.locator('#comingSoonList [data-cs-open] img.set-photo')).toHaveCount(1);
 });
 
-test('the native scan picker keeps its hint clear of the button and lights the status-bar icons', async ({ page }) => {
+test('the native scan switcher (after backing out of ML Kit) keeps its hint clear of the button and lights the status-bar icons', async ({ page }) => {
   await page.addInitScript(() => {
     window.__bars = [];
     const noop = () => Promise.resolve({ remove() {} });
@@ -303,16 +302,19 @@ test('the Android app scans live: our brackets lock onto the barcode over the ca
   expect(await page.evaluate(() => window.__bs.stops)).toBeGreaterThanOrEqual(1);
 });
 
-test('when the live camera cannot start, Scan falls back to the method switcher and ML Kit', async ({ page }) => {
+test('when the live camera cannot start, Scan opens ML Kit straight away', async ({ page }) => {
   await page.addInitScript(liveScannerStub, { failStart: true, startDelay: 0 });
   await page.goto('/#/');
   await page.locator('#bvFab').click();
   const overlay = page.locator('#scanOverlay.open');
+  // No extra tap: the full-screen scanner launches by itself.
+  await expect.poll(() => page.evaluate(() => window.__bs.scans)).toBe(1);
+  await expect(page.locator('html')).not.toHaveClass(/bv-scan-native-live/);
+  // Backing out of it shows the method switcher.
   await expect(overlay.locator('#nativeRescanBtn')).toBeVisible();
   await expect(overlay.locator('.bv-scan')).toHaveClass(/is-native/);
-  await expect(page.locator('html')).not.toHaveClass(/bv-scan-native-live/);
   await overlay.locator('#nativeRescanBtn').click();
-  await expect.poll(() => page.evaluate(() => window.__bs.scans)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__bs.scans)).toBe(2);
   expect(await page.evaluate(() => window.__bs.starts.length)).toBe(1); // not retried
 });
 
