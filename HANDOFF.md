@@ -31,7 +31,7 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v660** (`https://bricksvault.app/sw.js`), Android
+- Live web version: **v666** (`https://bricksvault.app/sw.js`), Android
   versionName 1.0.660. Last merge: #209 (2026-11-18).
 - Android: production access on Google Play was granted 2026-11-09; the first
   production release has not been rolled out yet and waits on the owner.
@@ -48,7 +48,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-294s5m | Assistant lookups + chat memory + ratings: `worker/src/routes/advisor.ts`, new `worker/src/lib/advisor-lookups.ts`, `advisor_feedback` table, `public/js/components/advisor.js` | 2026-12-01 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -63,6 +62,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #243 (2026-12-01, v666): Advisor looks up live catalog data per question (`lib/advisor-lookups.ts`: named sets, smart-search matches, Retiring soon / deals / Coming soon lists; values via `enrichSetRecord` so withheld/BrickEconomy numbers never reach the model), sends the last 6 chat turns, and takes 👍/👎 ratings (`advisor_feedback`; question/answer text only with the user's "Share rated chats" opt-in, erased when turned off). Rated shared chats are the dataset for a later fine-tune of our own model.
 - #241 (2026-12-01, v665): Android barcode scanning runs in our own getUserMedia camera view, decoded by self-hosted ZXing wasm (`lib/barcode-detector.js`, `/vendor/zxing/`), so Barcode/Photo/Shelf tabs stay on screen. Google's ML Kit Activity is only the fallback; the CameraX embedded scanner is opt-in (`localStorage bv_scan_live=1`). Watch `scan_path` `barcode:wv-zxing` vs `wv-*` fallbacks.
 - #239 (2026-12-01, v664): Android Scan opens ML Kit's scanner at once when the live scanner can't start (no "How would you like to identify it?" step); backing out returns to the Barcode/Photo/Shelf switcher. Native live start failed on every open Nov 17-30 (`lfail:error`), cause still unknown.
 - #231 (2026-11-27): SigLIP scan second opinion also matches extra official views (LEGO.com gallery, Brickset extras, up to 8/set) as vectors `<set>#<hash>` (siglip_view_embeddings); kill switch `SIGLIP_VIEWS=0`. 821 views / 130 sets live after first run.
