@@ -48,6 +48,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
+| Claude | claude/project-thread-34ekyj | Retire Firecrawl (pricing-flags, integration-health, job-advice, health-probes, deploy workflow) | 2026-12-02 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before

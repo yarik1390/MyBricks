@@ -500,7 +500,8 @@ export default {
       case '0 6 * * *': await run('brickinsights-ratings', () => runBrickInsightsBackfill(env, { limit: 80 })); break;
       case '30 5 * * *': await run('build-alts-index', () => indexMissingAlts(env, { limit: 120 })); break;
       // Scraping budget (2026-10-27): Brickset reads go direct first (free),
-      // then Decodo/ZenRows (free monthly plans), Firecrawl last, so the ~5,000
+      // then Decodo/ZenRows (free monthly plans), then the Brickset API (Firecrawl
+      // retired 2026-12-02), so the ~5,000
       // never-enriched sets are worked through at 2 x 80 a day (09:00, 16:00).
       // LEGO stock and stores spend Bright Data's expiring monthly pool first.
       case '0 9 * * *':

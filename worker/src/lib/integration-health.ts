@@ -272,11 +272,12 @@ export const INTEGRATION_DEFINITIONS: Record<IntegrationName, IntegrationDefinit
   },
   firecrawl: {
     label: 'Firecrawl',
-    configured: (env) => !!env.FIRECRAWL_API_KEY,
-    required_secrets: ['FIRECRAWL_API_KEY'],
-    used_by: ['lego.com stock/retirement checks', 'Brickset page enrichment', 'store offers'],
-    notes: 'Web-scraping engine (handles JS rendering + bot-protection) for lego.com stock, Brickset enrichment, and store offers. Metered in CREDITS: 1 per basic/product scrape, 5 per JSON LLM extract. Daily ceiling is env-tunable via FIRECRAWL_DAILY_CREDITS (default 2000/day).',
-    recommended_action: 'Add FIRECRAWL_API_KEY as a Worker/Actions secret. Raise FIRECRAWL_DAILY_CREDITS temporarily for the one-time catalog bootstrap, then reset.',
+    // Retired 2026-12-02 (see firecrawlEnabled): always "unconfigured", never a failing service.
+    configured: () => false,
+    required_secrets: [],
+    used_by: [],
+    notes: 'Retired on 2026-12-02. Bright Data, Decodo, ZenRows, the direct Brickset request and the Brickset API now cover lego.com stock, Brickset enrichment, store offers, promotions and Coming soon.',
+    recommended_action: 'No action required.',
   },
   brightdata: {
     label: 'Bright Data Web Unlocker',

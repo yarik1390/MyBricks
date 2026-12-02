@@ -157,18 +157,12 @@ RECOGNITION_API_URL = "https://recognition-api.bricksvault.app"
 AI_GATEWAY_ID = "brickvault"
 # OpenCodex on Core01 is reached through the OPENCODEX_VPC binding below;
 # OPENCODEX_API_KEY is a Worker secret.
-# Firecrawl daily credit ceiling. A safety net that stops a runaway day for the
-# remaining consumers (Brickset, LEGO stock, store offers, promotions). NOTE this
-# var OVERRIDES QUOTA_CAPS.firecrawl in code (see spendQuota) — raising the code
-# constant alone does nothing while this is set.
-FIRECRAWL_DAILY_CREDITS = "16000"
-# Per-key REMAINING credit balances, positionally aligned with the key list
-# (FIRECRAWL_API_KEY first, then the comma-separated FIRECRAWL_API_KEYS secret).
-# Keys are drained in that order, so the key you want spent first goes in
-# FIRECRAWL_API_KEY. Counting starts from zero when a key is first used, so these
-# are "credits left from now", not lifetime plan size. Leave an entry blank to say
-# "unknown" — that key is then retired only when Firecrawl itself answers 402.
-FIRECRAWL_KEY_CREDITS = "19000,650000"
+# Firecrawl is RETIRED (Iaroslav, 2026-12-02): both keys ran out of credits by
+# 2026-11-13, every job kept working on Bright Data, Decodo, ZenRows, the direct
+# Brickset request and the Brickset API, and the paid plan was cancelled. This
+# switches every Firecrawl lane off (firecrawlEnabled) so no credits are booked
+# and Admin stops reporting it. The lane code stays dormant behind the switch.
+FIRECRAWL_ENABLED = "0"
 # Pricing v3 reads at 100% (flipped pre-launch with zero users — no live
 # portfolios to protect). Set back to "0" for instant rollback to legacy reads.
 PRICING_V3_READ_PERCENT = "100"
