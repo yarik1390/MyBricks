@@ -48,7 +48,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-34ekyj | Retire Firecrawl (pricing-flags, integration-health, job-advice, health-probes, deploy workflow) | 2026-12-02 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -63,6 +62,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #245 (2026-12-02, worker only): Firecrawl retired (plan cancelled; keys empty since 2026-11-13). `FIRECRAWL_ENABLED=0` in wrangler.toml switches every lane off, the deploy no longer uploads FIRECRAWL_API_KEY(S), Admin lists it as retired. Bright Data (6 x 4,900/month), Decodo, ZenRows, the direct Brickset request and the Brickset API cover all scraping. Vitest keeps the dormant lane on for coverage.
 - #243 (2026-12-01, v666): Advisor looks up live catalog data per question (`lib/advisor-lookups.ts`: named sets, smart-search matches, Retiring soon / deals / Coming soon lists; values via `enrichSetRecord` so withheld/BrickEconomy numbers never reach the model), sends the last 6 chat turns, and takes 👍/👎 ratings (`advisor_feedback`; question/answer text only with the user's "Share rated chats" opt-in, erased when turned off). Rated shared chats are the dataset for a later fine-tune of our own model.
 - #241 (2026-12-01, v665): Android barcode scanning runs in our own getUserMedia camera view, decoded by self-hosted ZXing wasm (`lib/barcode-detector.js`, `/vendor/zxing/`), so Barcode/Photo/Shelf tabs stay on screen. Google's ML Kit Activity is only the fallback; the CameraX embedded scanner is opt-in (`localStorage bv_scan_live=1`). Watch `scan_path` `barcode:wv-zxing` vs `wv-*` fallbacks.
 - #239 (2026-12-01, v664): Android Scan opens ML Kit's scanner at once when the live scanner can't start (no "How would you like to identify it?" step); backing out returns to the Barcode/Photo/Shelf switcher. Native live start failed on every open Nov 17-30 (`lfail:error`), cause still unknown.
