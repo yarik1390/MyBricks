@@ -2,6 +2,7 @@ import type { Env } from '../types';
 import { runServiceTest } from '../lib/service-tests';
 import { recordIntegrationAttempt, clearIntegrationBlock, type IntegrationName } from '../lib/integration-health';
 import { configuredFirecrawlKeys, recoverFirecrawlKeys } from '../lib/firecrawl-keys';
+import { firecrawlEnabled } from '../lib/pricing-flags';
 
 // Daily health probes. Admin > Overview judges each service by the last real
 // call it saw, so a service that is only used on demand (push, a fallback AI
@@ -52,8 +53,9 @@ export async function runHealthProbes(env: Env) {
   }
 
   // Firecrawl: un-latch keys that were topped up. When every key is still
-  // empty the stored "no credits left" error stays as the evidence.
-  if (configuredFirecrawlKeys(env).length) {
+  // empty the stored "no credits left" error stays as the evidence. Skipped
+  // while Firecrawl is retired (firecrawlEnabled is a hard off since 2026-12-02).
+  if (firecrawlEnabled(env) && configuredFirecrawlKeys(env).length) {
     const fc = await recoverFirecrawlKeys(env);
     if (fc.withCredits > 0) await recordIntegrationAttempt(env, 'firecrawl', true);
     results.firecrawl = `${fc.withCredits}/${fc.keys} key(s) with credits, ${fc.recovered} recovered`;
