@@ -547,6 +547,46 @@ app.post('/warm', async (c) => {
   return c.json({ ok: true, siglip: true }, 202);
 });
 
+// POST /api/scan/siglip-check {image} (admin): every recognition step's view
+// of one photo, without quota, AI steps or side effects, for the "SigLIP
+// check" workflow (scripts/scan-eval/siglip-live.mjs). Waits up to 60 s for
+// the container so a cold start never hides SigLIP's answer.
+app.post('/siglip-check', requireAdmin, async (c) => {
+  const body = await c.req.json<{ image?: string }>().catch(() => ({} as { image?: string }));
+  const image = String(body.image || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,/i.test(image)) return c.json({ error: 'image (data URL) required' }, 400);
+  const t0 = Date.now();
+  const [brickognize, vectors] = await Promise.all([
+    identifySetWithBrickognize(c.env, image, { timeoutMs: 10_000 }),
+    siglipAvailable(c.env) ? siglipEmbed(c.env, { images: [image] }, 60_000) : Promise.resolve(null),
+  ]);
+  const embedMs = Date.now() - t0;
+  const predictions = 'predictions' in brickognize ? brickognize.predictions ?? [] : [];
+  const vector = vectors?.[0] ?? null;
+  const summarize = (o: Awaited<ReturnType<typeof siglipSecondOpinion>>) => o && ({
+    accepted: o.accepted?.id ?? null,
+    margin: Number(o.margin.toFixed(3)),
+    ranked: o.ranked.slice(0, 5).map((r) => ({ id: r.id, b: Number(r.brickognize.toFixed(3)), sim: Number(r.similarity.toFixed(3)), score: Number(r.score.toFixed(3)) })),
+  });
+  const [views, noViews] = vector && predictions.length
+    ? await Promise.all([
+      siglipSecondOpinion(c.env, vector, predictions),
+      siglipSecondOpinion({ ...c.env, SIGLIP_VIEWS: '0' }, vector, predictions),
+    ])
+    : [null, null];
+  return c.json({
+    brickognize: {
+      kind: brickognize.kind,
+      reason: 'reason' in brickognize ? brickognize.reason : null,
+      top: brickognize.kind === 'accepted' ? brickognize.top.id : null,
+      predictions: predictions.map((p) => ({ id: p.id, score: Number(p.score.toFixed(3)) })),
+    },
+    siglip: { available: siglipAvailable(c.env), vector: !!vector, ms: embedMs },
+    fused_views: summarize(views),
+    fused_catalog_only: summarize(noViews),
+  });
+});
+
 app.get('/quota', async (c) => {
   const userId = c.get('userId') || '';
   if (!userId) return c.json({ error: 'Sign in to see your scan allowance.' }, 401);

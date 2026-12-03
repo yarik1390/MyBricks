@@ -32,7 +32,7 @@ export type BrickognizeRunOptions = {
 };
 
 export type BrickognizeOutcome =
-  | { kind: 'accepted'; top: BrickognizePrediction; second?: BrickognizePrediction; cached: boolean }
+  | { kind: 'accepted'; top: BrickognizePrediction; second?: BrickognizePrediction; cached: boolean; predictions?: BrickognizePrediction[] }
   | { kind: 'fallback'; reason: 'low_confidence' | 'ambiguous'; cached: boolean; predictions: BrickognizePrediction[] }
   | { kind: 'fallback'; reason: 'disabled' | 'unsupported_image' | 'empty' | 'circuit_open'; cached: boolean }
   | { kind: 'error'; reason: 'timeout' | 'provider_error' | 'invalid_response'; message: string; cached: false };
@@ -91,7 +91,7 @@ function inspect(items: unknown, cached: boolean): BrickognizeOutcome {
   const candidates = predictions.slice(0, 5);
   if (top.score < BRICKOGNIZE_SCORE_MIN) return { kind: 'fallback', reason: 'low_confidence', cached, predictions: candidates };
   if (second && top.score - second.score < BRICKOGNIZE_MARGIN_MIN) return { kind: 'fallback', reason: 'ambiguous', cached, predictions: candidates };
-  return { kind: 'accepted', top, second, cached };
+  return { kind: 'accepted', top, second, cached, predictions: candidates };
 }
 
 function circuitOpen(now = Date.now()): boolean {
