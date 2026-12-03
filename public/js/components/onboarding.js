@@ -10,6 +10,7 @@ import { state, invalidatePortfolio, earlyAccessPro } from '../state.js';
 import { route } from '../router.js';
 import { SUPPORTED, getLocale, setLocale, applyUiDictionary, translateDOM, t } from '../lib/i18n.js';
 import { isNativeBilling, proPurchaseReady, presentProPaywall } from '../lib/revenuecat-native.js';
+import { SHELF_SCAN_ENABLED } from '../lib/scan-features.js';
 
 const FLAG = 'bv_onboarded_v1';
 
@@ -21,7 +22,7 @@ const STEPS = [
   { kind: 'intro', title: 'Welcome to BricksVault', body: 'Take a one-minute look around your new vault.', chips: ['Track value', 'Scan boxes', 'Price alerts'] },
   { route: '/', target: '#vaultHero', icon: 'trend', eyebrow: 'Vault', title: 'What your collection is worth', body: 'Every set is valued from market prices and updated daily. Open Insights for top movers and retirement risk.' },
   { route: '/', target: '.vault-layout', icon: 'grid', eyebrow: 'Vault', title: 'List, grid or 3D room', body: 'Switch views anytime, or walk through your shelves in the 3D collection room.' },
-  { route: '/', target: '#bvFab:not([hidden])', icon: 'scan', eyebrow: 'Vault', title: 'Scan to add', body: 'Scan a box barcode or photograph a whole shelf, and the sets land in your vault.' },
+  { route: '/', target: '#bvFab:not([hidden])', icon: 'scan', eyebrow: 'Vault', title: 'Scan to add', body: 'Scan a box barcode or photograph a set, and it lands in your vault.' },
   { route: '/add', target: '#discoverPage .bv-search', icon: 'search', eyebrow: 'Discover', title: 'Find any set', body: 'Search 27,000+ sets by name, set number or barcode.' },
   { route: '/add', target: '.bv-discover__shortcuts', icon: 'bell', eyebrow: 'Discover', title: 'Retiring soon and Coming soon', body: 'Catch sets before they leave the shelves, and see what launches next.' },
   { route: '/wishlist', target: '#nav .nav-tab[data-route="/wishlist"]', icon: 'heart', eyebrow: 'Wishlist', title: 'Price alerts', body: 'Add the sets you want and set a target price. We alert you when a deal drops below it.' },
@@ -557,14 +558,14 @@ function stepBodyHTML(key) {
     const title = early ? `${escapeHtml(t('bvAccount.proEarlyTitle'))} ⭐` : 'BricksVault Pro ⭐';
     const body = early
       ? `<p class="sub">${escapeHtml(t('bvAccount.proEarlyBody'))}</p>
-      <ul class="bv-perks">${['proInsights', 'proHistory', 'proShelf', 'proScans', 'proExports', 'proLots'].map((k) => `<li>${escapeHtml(t(`bvAccount.${k}`))}</li>`).join('')}</ul>`
+      <ul class="bv-perks">${['proInsights', 'proHistory', ...(SHELF_SCAN_ENABLED ? ['proShelf'] : []), 'proScans', 'proExports', 'proLots'].map((k) => `<li>${escapeHtml(t(`bvAccount.${k}`))}</li>`).join('')}</ul>`
       : `<p class="sub">Tracking your vault is free, forever. Pro unlocks the investor toolkit — and keeps BricksVault independent and ad-free.</p>
       <ul class="bv-perks">
         <li>Investor insights: sell/buy signals, top movers, retirement radar</li>
         <li>Full 1-year portfolio history &amp; ROI export</li>
         <li>Premium &amp; Gold ★ skins + ⭐ profile badge</li>
         <li>5× scan and revaluation limits</li>
-        <li>Shelf scans: a whole shelf from one photo</li>
+        ${SHELF_SCAN_ENABLED ? '<li>Shelf scans: a whole shelf from one photo</li>' : ''}
       </ul>
       <div class="bv-note">No pressure — everything you need stays free. You can go Pro anytime from Settings.</div>`;
     return `${heroHTML('sparkles', 45)}

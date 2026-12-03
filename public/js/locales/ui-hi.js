@@ -60,7 +60,7 @@ export const ui = {
   "Remove this member?": "यह सदस्य हटाएँ?",
   "Requests for you": "आपके लिए अनुरोध",
   "Retiring soon and Coming soon": "जल्द रिटायर होगा और जल्द आ रहा है",
-  "Scan a box barcode or photograph a whole shelf, and the sets land in your vault.": "किसी बॉक्स का बारकोड स्कैन करें या पूरी शेल्फ़ की फ़ोटो लें, और सेट आपके संग्रह में आ जाएँगे।",
+  "Scan a box barcode or photograph a set, and it lands in your vault.": "किसी बॉक्स का बारकोड स्कैन करें या किसी सेट की फ़ोटो लें, और वह आपके संग्रह में आ जाएगा।",
   "Scan boxes": "बॉक्स स्कैन करें",
   "Scan to add": "जोड़ने के लिए स्कैन करें",
   "Search 27,000+ sets by name, set number or barcode.": "27,000+ सेट नाम, सेट नंबर या बारकोड से खोजें।",

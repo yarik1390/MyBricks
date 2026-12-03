@@ -13,6 +13,7 @@ import { priceItCardHTML } from '../components/price-it-card.js';
 import { activeCatalogFilterCount, pricePerPiece, estMark, displayValueOf, cleanFacetList, mergeCatalogPage } from '../lib/pure.js';
 import { catalogFilterSummaryText } from '../lib/filter-summary.js';
 import { scanIntentFromHash } from '../lib/deep-links.js';
+import { SHELF_SCAN_ENABLED } from '../lib/scan-features.js';
 import { skelPage, skelCardList } from '../components/skeleton.js';
 
 let _catalogGen = 0;
@@ -590,7 +591,7 @@ function openDiscoverMore() {
     inner: `<div class="bv-group__box">
       ${kitRow({ icon: "scan", title: t("bvAdd.scanASet"), sub: t("bvAdd.scanASetSub"), id: "dmScan" })}
       ${kitRow({ icon: "camera", title: t("bvAdd.identifyPhoto"), id: "dmPhoto" })}
-      ${kitRow({ icon: "grid", title: t("bvAdd.shelfSnap"), sub: t("bvAdd.shelfSnapSub"), id: "dmShelf" })}
+      ${SHELF_SCAN_ENABLED ? kitRow({ icon: "grid", title: t("bvAdd.shelfSnap"), sub: t("bvAdd.shelfSnapSub"), id: "dmShelf" }) : ""}
       ${kitRow({ icon: "clock", title: t("bvAdd.retiringSoon"), href: "#/retiring", id: "dmRetiring" })}
       ${kitRow({ icon: "trash", title: t("bvAdd.clearFilters"), id: "dmClear" })}
     </div>`,
@@ -974,7 +975,7 @@ export function renderPile() {
         <div class="bv-group__box scan-method-list" role="group" aria-label="${escapeHtml(t("bvAdd.scanMode"))}">
           <button type="button" class="bv-row scan-method" id="pileScanBarcode">${kitIcon("scan", { size: 22 })}<span class="bv-row__text scan-method-copy"><span class="bv-row__title">${escapeHtml(t("bvAdd.modeBarcode"))}</span><span class="bv-row__sub">${escapeHtml(t("dp.tileBarcode"))}</span></span><span class="bv-row__trail scan-method-arrow" aria-hidden="true">${kitIcon("chev", { size: 20 })}</span></button>
           <button type="button" class="bv-row scan-method${photoNeedsSetup ? " needs-setup" : ""}" id="pileScanPhoto"${photoNeedsSetup ? ' aria-describedby="photoScanAvailability"' : ""}>${kitIcon("camera", { size: 22 })}<span class="bv-row__text scan-method-copy"><span class="bv-row__title">${escapeHtml(t("bvAdd.modePhoto"))}</span><span class="bv-row__sub" id="photoScanAvailability">${escapeHtml(t(photoNeedsSetup ? "bvAdd.photoNeedsSetup" : "dp.tilePhoto"))}</span></span><span class="bv-row__trail scan-method-arrow" aria-hidden="true">${kitIcon("chev", { size: 20 })}</span></button>
-          <button type="button" class="bv-row scan-method" id="pileScanShelf"${photoNeedsSetup ? ' aria-describedby="photoScanAvailability"' : ""}>${kitIcon("grid", { size: 22 })}<span class="bv-row__text scan-method-copy"><span class="bv-row__title">${escapeHtml(t("bvAdd.modeShelf"))}</span><span class="bv-row__sub">${escapeHtml(t("dp.tileShelf"))}</span></span><span class="bv-row__trail scan-method-arrow" aria-hidden="true">${kitIcon("chev", { size: 20 })}</span></button>
+          ${SHELF_SCAN_ENABLED ? `<button type="button" class="bv-row scan-method" id="pileScanShelf"${photoNeedsSetup ? ' aria-describedby="photoScanAvailability"' : ""}>${kitIcon("grid", { size: 22 })}<span class="bv-row__text scan-method-copy"><span class="bv-row__title">${escapeHtml(t("bvAdd.modeShelf"))}</span><span class="bv-row__sub">${escapeHtml(t("dp.tileShelf"))}</span></span><span class="bv-row__trail scan-method-arrow" aria-hidden="true">${kitIcon("chev", { size: 20 })}</span></button>` : ""}
         </div>
         <p class="dp-quota" id="scanQuotaLine" hidden></p>
       </section>
@@ -1021,7 +1022,7 @@ export function renderPile() {
   const intent = scanIntentFromHash(location.hash);
   if (intent) {
     history.replaceState(null, "", `${location.pathname}${location.search}#/pile`);
-    ({ barcode: $("#pileScanBarcode"), photo: $("#pileScanPhoto"), shelf: $("#pileScanShelf") })[intent]?.click();
+    ({ barcode: $("#pileScanBarcode"), photo: $("#pileScanPhoto"), shelf: $("#pileScanShelf") || $("#pileScanPhoto") })[intent]?.click();
   }
 }
 

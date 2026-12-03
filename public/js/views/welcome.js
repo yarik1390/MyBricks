@@ -18,6 +18,7 @@ import { showSheet, hideSheet } from '../components/sheet.js';
 import { setThumb, money0 } from '../ui/set-ui.js';
 import { displayValueOf } from '../lib/pure.js';
 import { vaultMark } from '../icons.js';
+import { SHELF_SCAN_ENABLED } from '../lib/scan-features.js';
 import { MARKETS, detectRegion } from '../lib/region-detect.js';
 
 const SETUP_FLAG = 'bv_setup_v1';
@@ -270,10 +271,10 @@ function fillHTML() {
       <h1 class="bv-wel__title" id="fillTitle">${escapeHtml(t('bvFirst.fillTitle'))}</h1>
       <p class="bv-wel__lead">${escapeHtml(t('bvFirst.fillLead'))}</p>
       <div class="bv-fillopts">
-        ${choice('fillShelf', 'camera', t('bvFirst.fillShelf'), t('bvFirst.fillShelfSub'), { accent: true, tag: t('bvFirst.fastest') })}
+        ${SHELF_SCAN_ENABLED ? choice('fillShelf', 'camera', t('bvFirst.fillShelf'), t('bvFirst.fillShelfSub'), { accent: true, tag: t('bvFirst.fastest') }) : ''}
         ${choice('fillBrickset', 'brick', t('bvFirst.fillBrickset'), t('bvFirst.fillBricksetSub'))}
         ${choice('fillBricklink', 'upload', t('bvFirst.fillBricklink'), t('bvFirst.fillBricklinkSub'))}
-        ${choice('fillScan', 'scan', t('bvFirst.fillScan'), t('bvFirst.fillScanSub'))}
+        ${choice('fillScan', 'scan', t('bvFirst.fillScan'), t('bvFirst.fillScanSub'), SHELF_SCAN_ENABLED ? {} : { accent: true })}
         ${choice('fillSearch', 'search', t('bvFirst.fillSearch'), t('bvFirst.fillSearchSub'))}
       </div>
     </div>

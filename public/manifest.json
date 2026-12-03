@@ -16,7 +16,6 @@
   ],
   "shortcuts": [
     { "name": "Scan a set", "short_name": "Scan", "url": "/#/pile?scan=barcode", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Photograph a shelf", "short_name": "Shelf", "url": "/#/pile?scan=shelf", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Wishlist", "short_name": "Wishlist", "url": "/#/wishlist", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "What Can I Build?", "short_name": "Build", "url": "/#/build", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ],

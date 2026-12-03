@@ -3,6 +3,7 @@ import { icon as kitIcon, iconBtn as kitIconBtn, field as kitField, seg as kitSe
 import { quadToViewRect, screenQuadToViewRect, cornerOffsets, defaultFrame, normBoxToViewRect } from '../lib/scan-geometry.js';
 import { startSeek, focusFound, stopSeek, seekActive, clearSeekMarks } from './scan-seek.js';
 import { liveScanEnabled } from '../lib/native-barcode.js';
+import { SHELF_SCAN_ENABLED } from '../lib/scan-features.js';
 import { createBarcodeDetector } from '../lib/barcode-detector.js';
 import { localMoneyToUsd } from '../lib/money-input.js';
 import { state, invalidatePortfolio } from '../state.js';
@@ -126,7 +127,7 @@ function scanOverlayHTML(mode, shelf = false) {
   // transparent WebView; ML Kit's own Activity is the fallback (nativeHandoff).
   const nativeHandoff = nativeActivityMode(mode);
   const segMode = mode === "image" ? (shelf ? "shelf" : "image") : mode;
-  const modes = [["barcode", "bvAdd.modeBarcode"], ["image", "bvAdd.modePhoto"], ["shelf", "bvAdd.modeShelf"]];
+  const modes = [["barcode", "bvAdd.modeBarcode"], ["image", "bvAdd.modePhoto"], ...(SHELF_SCAN_ENABLED ? [["shelf", "bvAdd.modeShelf"]] : [])];
   const corner = (c) => `<span class="bv-scan__corner" data-c="${c}"></span>`;
   return `
     <div class="bv-scan${nativeHandoff ? " is-native" : ""}${mode === "image" ? " is-photo" : ""}" data-mode="${escapeHtml(segMode)}">
@@ -379,8 +380,20 @@ function resumeAfterAdd(set) {
     clearScanResult({ restartCamera: true });
     const hint = $("#scanHint");
     if (hint) hint.textContent = state.camera.mode === "barcode" ? t("bvAdd.hintNext") : scanHintText(state.camera.mode, state.camera.shelf);
-    if (state.camera.mode !== "image" && isNativeCapacitor() && !_liveStop) setTimeout(() => { if ($("#scanOverlay")?.classList.contains("open")) runNativeBarcodeScan(); }, 450);
+    if (activityScanInUse()) setTimeout(() => { if ($("#scanOverlay")?.classList.contains("open")) runNativeBarcodeScan(); }, 450);
   }, reducedMotion() ? 150 : 320);
+}
+
+// True only when barcode scanning runs in ML Kit's full-screen Activity, which
+// closes after each read and must be relaunched for the next box. Our own
+// camera views (the getUserMedia + ZXing view, or the CameraX live scanner)
+// keep running under the result sheet and simply resume, so relaunching the
+// Activity there swapped the in-app scanner for Google's after every scan.
+function activityScanInUse() {
+  if (state.camera.mode === "image" || !isNativeCapacitor()) return false;
+  if (_liveStop) return false;
+  if (state.camera.stream && state.camera.detector) return false;
+  return true;
 }
 
 // Done · N → close the camera and list this session's adds, each with Undo.
@@ -534,12 +547,17 @@ export function openScan(mode = "barcode", { deferStart = false, shelf = false, 
   const ov = $("#scanOverlay");
   const fresh = !ov.classList.contains("open");
   invalidateScanSession();
-  if (fresh) { _session = []; _torchOn = false; }
+  // A new scanner session tries the in-app camera again: falling back to
+  // Google's Activity (camera error, or the "use system scanner" offer) only
+  // lasts for the session it happened in.
+  if (fresh) { _session = []; _torchOn = false; _webLiveUnavailable = false; }
   stopCamera();
 
   state.camera.mode = mode;
   // Shelf Snap: photo mode variant — one wide photo, every set on the shelf.
-  state.camera.shelf = mode === "image" && !!shelf;
+  // While Shelf Snap is switched off, a stale entry (old shortcut, deep link)
+  // opens plain Photo mode instead.
+  state.camera.shelf = mode === "image" && !!shelf && SHELF_SCAN_ENABLED;
   _liveNativeWanted = mode !== "image" && isNativeCapacitor() && !_liveUnavailable && liveScanEnabled();
   if (fresh) _nativePicker = pick && isNativeCapacitor();
   // Every open starts the camera; the switcher only follows a back-out.
@@ -1849,7 +1867,7 @@ function showSingleSet(el, set) {
     });
   }
   $("#scanDetails")?.addEventListener("click", () => { closeScan(); location.hash = "#/set/" + encodeURIComponent(set.set_num); });
-  $("#scanDismiss")?.addEventListener("click", () => { haptic("light"); clearScanResult({ restartCamera: true }); if (state.camera.mode !== "image" && isNativeCapacitor() && !_liveStop) runNativeBarcodeScan(); });
+  $("#scanDismiss")?.addEventListener("click", () => { haptic("light"); const relaunch = activityScanInUse(); clearScanResult({ restartCamera: true }); if (relaunch) runNativeBarcodeScan(); });
   $("#scanAdd")?.addEventListener("click", async () => {
     const price = readPickedPrice();
     if (!price.ok) { toast(t("bvAdd.priceInvalid"), "error"); $("#scanOtherPrice")?.focus(); return; }

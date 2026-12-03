@@ -19,7 +19,7 @@ describe('current first-run onboarding', () => {
   it('keeps onboarding copy within the translated exact-match catalog', () => {
     assert.match(onboarding, /Take a one-minute look around your new vault\./);
     assert.match(onboarding, /Search 27,000\+ sets by name, set number or barcode\./);
-    assert.match(onboarding, /Scan a box barcode or photograph a whole shelf, and the sets land in your vault\./);
+    assert.match(onboarding, /Scan a box barcode or photograph a set, and it lands in your vault\./);
     // The card is translated in place after every render.
     assert.match(onboarding, /translateDOM\(card\)/);
     assert.equal(en.setup.privacy, 'Start privately on this device — sign in later if you want to sync.');
