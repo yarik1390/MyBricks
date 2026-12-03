@@ -165,3 +165,41 @@ async function candidateViewIds(env: Env, sets: string[]): Promise<string[]> {
     return []; // table missing or D1 hiccup: catalog photos only
   }
 }
+
+// A 1x1 PNG: enough for the container to load the model and answer once.
+const WARM_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const WARM_TIMEOUT_MS = 60_000;
+const WARM_DEDUP_MS = 60_000;
+let lastWarmAt = 0;
+
+/** Bucket for how long a warm-up took: "warm:<1s" means it was already awake. */
+export function warmBucket(ms: number | null): string {
+  if (ms == null) return 'fail';
+  if (ms < 1_000) return 'warm:<1s';
+  if (ms < 3_000) return 'cold:1-3s';
+  if (ms < 5_000) return 'cold:3-5s';
+  if (ms < 10_000) return 'cold:5-10s';
+  if (ms < 20_000) return 'cold:10-20s';
+  return 'cold:20s+';
+}
+
+/**
+ * Wake the SigLIP container so the photo the member is about to take gets a
+ * second opinion. The container sleeps after 15 idle minutes and a cold start
+ * takes longer than the scan's ~3 s embedding budget, so without this almost
+ * every real scan (they are minutes apart) found it asleep and skipped SigLIP.
+ * The app calls POST /api/scan/warm when the photo scanner opens. Returns the
+ * time until the container answered, or null on failure / when deduplicated.
+ */
+export async function siglipWarm(env: Env, now = Date.now()): Promise<{ ms: number | null; skipped?: boolean }> {
+  if (!siglipAvailable(env)) return { ms: null, skipped: true };
+  if (now - lastWarmAt < WARM_DEDUP_MS) return { ms: null, skipped: true };
+  lastWarmAt = now;
+  const t0 = Date.now();
+  const vectors = await siglipEmbed(env, { images: [WARM_PNG] }, WARM_TIMEOUT_MS);
+  return { ms: vectors ? Date.now() - t0 : null };
+}
+
+export function resetSiglipWarmForTests(): void {
+  lastWarmAt = 0;
+}

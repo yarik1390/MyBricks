@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { collapseNearest, fuseCandidates, siglipSecondOpinion, SIGLIP_ACCEPT_MARGIN } from './lib/siglip';
+import { collapseNearest, fuseCandidates, resetSiglipWarmForTests, siglipSecondOpinion, siglipWarm, warmBucket, SIGLIP_ACCEPT_MARGIN } from './lib/siglip';
 import { MAX_VIEWS_PER_SET, runSiglipBackfill, viewVectorId } from './jobs/siglip-backfill';
 import { applyTestTables } from './test-schema';
 
@@ -165,5 +165,40 @@ describe('siglip-backfill', () => {
 
   it('skips cleanly without the bindings', async () => {
     expect(await runSiglipBackfill({ ...(env as any), SIGLIP: undefined })).toEqual({ skipped: 'no SIGLIP binding or SIGLIP_INDEX' });
+  });
+});
+
+describe('siglip warm-up', () => {
+  beforeEach(() => resetSiglipWarmForTests());
+  const warmEnv = (fetch: (u: string, init: RequestInit) => Promise<Response>) =>
+    ({ ...(env as any), SIGLIP: { fetch }, SIGLIP_INDEX: {} }) as any;
+
+  it('embeds a tiny image once, then dedupes for a minute', async () => {
+    let calls = 0;
+    const e = warmEnv(async (_u, init) => {
+      calls++;
+      expect(JSON.parse(String(init.body)).images[0]).toMatch(/^data:image\/png;base64,/);
+      return Response.json({ vectors: [unit(0)] });
+    });
+    const first = await siglipWarm(e, 1_000_000);
+    expect(first.ms).toBeTypeOf('number');
+    expect((await siglipWarm(e, 1_030_000)).skipped).toBe(true);
+    expect(calls).toBe(1);
+    await siglipWarm(e, 1_070_000);
+    expect(calls).toBe(2);
+  });
+
+  it('reports failure and skips when switched off', async () => {
+    expect((await siglipWarm(warmEnv(async () => new Response('x', { status: 500 })))).ms).toBeNull();
+    resetSiglipWarmForTests();
+    const off = { ...warmEnv(async () => Response.json({ vectors: [unit(0)] })), SIGLIP_FUSION: '0' };
+    expect(await siglipWarm(off)).toEqual({ ms: null, skipped: true });
+  });
+
+  it('buckets warm-up time', () => {
+    expect(warmBucket(null)).toBe('fail');
+    expect(warmBucket(400)).toBe('warm:<1s');
+    expect(warmBucket(7_000)).toBe('cold:5-10s');
+    expect(warmBucket(45_000)).toBe('cold:20s+');
   });
 });

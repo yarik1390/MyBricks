@@ -4,13 +4,13 @@ import { optionalMember, requireAdmin } from '../auth';
 import { confirmTrainingScanPhoto, saveTrainingScanPhoto, trainingPhotosEnabled } from '../lib/training-scan-photos';
 import { callGeminiScan, callGeminiScanOutcome } from '../lib/gemini';
 import { recordIntegrationAttempt } from '../lib/integration-health';
-import { logEvent, recordScanOutcome } from '../lib/analytics';
+import { bumpServerMetric, logEvent, recordScanOutcome } from '../lib/analytics';
 import { MODELS, gatewayHeaders, gatewayMetadataHeader, SCAN_SYSTEM_PROMPT, SHELF_SCAN_PROMPT } from '../lib/llm';
 import { resolveRoute, type LlmWorkload } from '../lib/llm-routing';
 import { openAiCompatibleStep } from '../lib/llm-clients';
 import { recordAiUsage } from '../lib/ai-usage';
 import { identifySetWithBrickognize, BRICKOGNIZE_SCORE_HIGH } from '../lib/brickognize';
-import { siglipAvailable, siglipEmbed, siglipSecondOpinion } from '../lib/siglip';
+import { siglipAvailable, siglipEmbed, siglipSecondOpinion, siglipWarm, warmBucket } from '../lib/siglip';
 import { parseOcrSetNumbers, resolveOcrSetNum, sanitizeOcrInput } from '../lib/scan-ocr';
 import { callRecognitionValidation } from '../lib/recognition-client';
 import { verifyTurnstileToken } from '../lib/turnstile';
@@ -533,6 +533,60 @@ app.post('/training-photo/:id/confirm', async (c) => {
   return c.json({ ok });
 });
 
+// POST /api/scan/warm: the photo scanner just opened, so wake the SigLIP
+// container (it sleeps after 15 idle minutes and a cold start outlasts the
+// scan's embedding budget). Answers at once; the wake-up runs in the
+// background and its duration is counted as 'siglip_warm' in
+// client_metrics_daily ("warm:<1s" = it was already awake).
+app.post('/warm', async (c) => {
+  if (!c.get('userId')) return c.json({ error: 'Sign in required' }, 401);
+  if (!siglipAvailable(c.env)) return c.json({ ok: true, siglip: false });
+  c.executionCtx.waitUntil(siglipWarm(c.env).then(async (r) => {
+    if (!r.skipped) await bumpServerMetric(c.env, 'siglip_warm', warmBucket(r.ms));
+  }).catch(() => {}));
+  return c.json({ ok: true, siglip: true }, 202);
+});
+
+// POST /api/scan/siglip-check {image} (admin): every recognition step's view
+// of one photo, without quota, AI steps or side effects, for the "SigLIP
+// check" workflow (scripts/scan-eval/siglip-live.mjs). Waits up to 60 s for
+// the container so a cold start never hides SigLIP's answer.
+app.post('/siglip-check', requireAdmin, async (c) => {
+  const body = await c.req.json<{ image?: string }>().catch(() => ({} as { image?: string }));
+  const image = String(body.image || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,/i.test(image)) return c.json({ error: 'image (data URL) required' }, 400);
+  const t0 = Date.now();
+  const [brickognize, vectors] = await Promise.all([
+    identifySetWithBrickognize(c.env, image, { timeoutMs: 10_000 }),
+    siglipAvailable(c.env) ? siglipEmbed(c.env, { images: [image] }, 60_000) : Promise.resolve(null),
+  ]);
+  const embedMs = Date.now() - t0;
+  const predictions = 'predictions' in brickognize ? brickognize.predictions ?? [] : [];
+  const vector = vectors?.[0] ?? null;
+  const summarize = (o: Awaited<ReturnType<typeof siglipSecondOpinion>>) => o && ({
+    accepted: o.accepted?.id ?? null,
+    margin: Number(o.margin.toFixed(3)),
+    ranked: o.ranked.slice(0, 5).map((r) => ({ id: r.id, b: Number(r.brickognize.toFixed(3)), sim: Number(r.similarity.toFixed(3)), score: Number(r.score.toFixed(3)) })),
+  });
+  const [views, noViews] = vector && predictions.length
+    ? await Promise.all([
+      siglipSecondOpinion(c.env, vector, predictions),
+      siglipSecondOpinion({ ...c.env, SIGLIP_VIEWS: '0' }, vector, predictions),
+    ])
+    : [null, null];
+  return c.json({
+    brickognize: {
+      kind: brickognize.kind,
+      reason: 'reason' in brickognize ? brickognize.reason : null,
+      top: brickognize.kind === 'accepted' ? brickognize.top.id : null,
+      predictions: predictions.map((p) => ({ id: p.id, score: Number(p.score.toFixed(3)) })),
+    },
+    siglip: { available: siglipAvailable(c.env), vector: !!vector, ms: embedMs },
+    fused_views: summarize(views),
+    fused_catalog_only: summarize(noViews),
+  });
+});
+
 app.get('/quota', async (c) => {
   const userId = c.get('userId') || '';
   if (!userId) return c.json({ error: 'Sign in to see your scan allowance.' }, 401);
@@ -858,6 +912,7 @@ app.post('/identify', async (c) => {
     if (ocr.kind === 'accepted') {
       const set = await hydrateScanSet(c.env.DB, ocr.setNum);
       if (set) {
+        outcomeStep = 'local-ocr';
         logEvent(c.env, 'scan_used', userId, { setNum: ocr.setNum });
         return finalizeShared({
           identified: true,
@@ -948,6 +1003,7 @@ app.post('/identify', async (c) => {
       const set = hydrated?.get(brickognize.top.id) ?? hydrated?.get(canonicalId) ?? hydrated?.get(bareId) ?? null;
       if (set) {
         const brickognizeConfidence = brickognize.top.score >= BRICKOGNIZE_SCORE_HIGH ? 'high' : 'medium';
+        outcomeStep = 'brickognize';
         logEvent(c.env, 'scan_used', userId, { setNum: String(set.set_num || '') });
         return finalizeShared({
           identified: true,
@@ -980,10 +1036,14 @@ app.post('/identify', async (c) => {
         outcome: !vector ? 'no_vector' : !opinion ? 'error' : opinion.accepted ? 'accepted' : 'low_margin',
       });
       const pick = opinion?.accepted;
+      // Real-world SigLIP hit rate: accepted / low_margin / no_vector (container
+      // asleep or too slow) / error, counted as 'scan_siglip'.
+      await bumpServerMetric(c.env, 'scan_siglip', timings[timings.length - 1].outcome);
       if (pick) {
         const hydrated = await hydrateScanSets(c.env.DB, [pick.id, pick.id.replace(/-\d+$/, '')]);
         const set = hydrated?.get(pick.id) ?? hydrated?.get(pick.id.replace(/-\d+$/, '')) ?? null;
         if (set) {
+          outcomeStep = 'siglip';
           logEvent(c.env, 'scan_used', userId, { setNum: String(set.set_num || '') });
           return finalizeShared({
             identified: true,

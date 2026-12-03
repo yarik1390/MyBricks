@@ -680,8 +680,21 @@ export function stopCamera() {
   state.camera.scanning = false;
 }
 
+// Wake the server's photo-matching model (it sleeps when idle) while the
+// member frames the shot, so the photo gets its second opinion. Signed-in
+// members only, at most once every 2 minutes; never blocks the camera.
+let _warmAt = 0;
+function warmPhotoMatcher() {
+  if (Date.now() - _warmAt < 120_000 || isGuestMode() || !getSessionUserId()) return;
+  // Own-key scans skip the shared matchers, so there is nothing to wake.
+  if (getProviderCredential("gemini") || getProviderCredential("openai")) return;
+  _warmAt = Date.now();
+  api("/api/scan/warm", { method: "POST", retry: false }).catch(() => {});
+}
+
 export async function startCamera() {
   track("scan_attempt", state.camera.mode || "barcode");
+  if (state.camera.mode === "image") warmPhotoMatcher();
   _pathTracked = false;
   resetLock();
   showChip("");

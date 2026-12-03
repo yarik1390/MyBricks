@@ -107,3 +107,15 @@ export async function recordScanOutcome(env: Env, mode: string, payload: Record<
     ON CONFLICT (day, event, detail) DO UPDATE SET count = count + 1
   `).bind(scanOutcomeDetail(mode, payload, status)).run().catch(() => {});
 }
+
+/**
+ * Server-side counter in client_metrics_daily for one event/detail pair
+ * (e.g. 'scan_siglip' / 'accepted', 'siglip_warm' / 'cold:5-10s'). Non-fatal.
+ */
+export async function bumpServerMetric(env: Env, event: string, detail: string): Promise<void> {
+  await env.DB.prepare(`
+    INSERT INTO client_metrics_daily (day, event, detail, count)
+    VALUES (date('now'), ?, ?, 1)
+    ON CONFLICT (day, event, detail) DO UPDATE SET count = count + 1
+  `).bind(event, String(detail || '').slice(0, 32)).run().catch(() => {});
+}

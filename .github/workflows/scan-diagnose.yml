@@ -30,6 +30,10 @@ on:
         default: "image"
         type: choice
         options: [image, shelf]
+      warm_first_seconds:
+        description: "Call /api/scan/warm this many seconds before the scan, like the app does when the photo scanner opens (0 = off)"
+        required: false
+        default: "0"
 
 concurrency:
   group: scan-diagnose
@@ -116,6 +120,16 @@ jobs:
               console.log(`effective ${w}: ${steps.length ? steps.map(s => `${s.provider}/${s.model || "pool"}`).join(" -> ") : "*** EMPTY — this workload has no usable provider ***"}`);
             }
           ' || { echo "could not read routing:"; head -c 400 /tmp/route.json; }
+
+      - name: Wake the photo matcher first (optional)
+        if: ${{ inputs.warm_first_seconds != '0' }}
+        env:
+          WORKER_URL: ${{ inputs.worker_url }}
+          WAIT: ${{ inputs.warm_first_seconds }}
+        run: |
+          set -euo pipefail
+          curl -s -X POST "${WORKER_URL}/api/scan/warm" -H "Authorization: Bearer ${ADMIN_JWT}" -w ' (HTTP %{http_code})\n' || true
+          sleep "${WAIT}"
 
       - name: Scan, and report where the time went
         env:
