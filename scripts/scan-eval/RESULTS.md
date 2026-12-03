@@ -50,3 +50,17 @@ Not adopted: +3 app answers is within noise while the model's own ranking got
 clearly worse and looser margins made more wrong guesses (0.05: 4 -> 6). Training
 on dressed-up catalog images overfits the catalog style; a real gain needs real
 photos to train on. The notebook verdict now reports such runs as MIXED.
+
+## 2026-12-03: live check on production (SigLIP check workflow)
+
+Same 78 photos through POST /api/scan/siglip-check (full catalog, live
+Brickognize, live Vectorize index with 1,831 extra official views).
+
+- Brickognize confident on 59, all right. Unsure on 19 (right set in its top 5 for 17).
+- SigLIP fusion at margin 0.20 answered 3 of the 19: 2 right (42143, 60316),
+  1 wrong (10316 Rivendell -> 41075, margin 0.209; Brickognize's own top was
+  also 41075). The other 16 go to the AI steps.
+- App overall: 61 right, 1 wrong, 16 to AI. Extra views changed nothing here
+  (same answers with SIGLIP_VIEWS=0).
+- Embedding a photo on a warm container: 0.6-1.4 s. Cold container: the scan's
+  3 s budget runs out and SigLIP is skipped (fixed by POST /api/scan/warm, #249).
