@@ -60,7 +60,7 @@ export const ui = {
   "Remove this member?": "Видалити цього учасника?",
   "Requests for you": "Запити до вас",
   "Retiring soon and Coming soon": "Скоро знімуть з виробництва і Незабаром",
-  "Scan a box barcode or photograph a whole shelf, and the sets land in your vault.": "Відскануйте штрихкод коробки або сфотографуйте всю полицю, і набори потраплять у ваше сховище.",
+  "Scan a box barcode or photograph a set, and it lands in your vault.": "Відскануйте штрихкод коробки або сфотографуйте набір, і він потрапить у ваше сховище.",
   "Scan boxes": "Сканувати коробки",
   "Scan to add": "Сканувати, щоб додати",
   "Search 27,000+ sets by name, set number or barcode.": "Шукайте серед понад 27 000 наборів за назвою, номером або штрихкодом.",

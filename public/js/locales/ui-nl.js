@@ -60,7 +60,7 @@ export const ui = {
   "Remove this member?": "Dit lid verwijderen?",
   "Requests for you": "Verzoeken voor jou",
   "Retiring soon and Coming soon": "Gaat binnenkort uit productie en Binnenkort",
-  "Scan a box barcode or photograph a whole shelf, and the sets land in your vault.": "Scan de barcode van een doos of fotografeer een hele plank, en de sets komen in je kluis.",
+  "Scan a box barcode or photograph a set, and it lands in your vault.": "Scan de barcode van een doos of fotografeer een set, en die komt in je kluis.",
   "Scan boxes": "Dozen scannen",
   "Scan to add": "Scan om toe te voegen",
   "Search 27,000+ sets by name, set number or barcode.": "Doorzoek meer dan 27.000 sets op naam, setnummer of barcode.",

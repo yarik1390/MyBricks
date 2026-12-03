@@ -1,6 +1,7 @@
 import { markValuesFresh, setSyncState, syncSlotHTML, reachErrorHTML } from '../ui/first-ui.js';
 import { vaultNavigation, setNavBadge, resetPageFab, syncCollectorChrome } from '../components/collector-shell.js';
 import { routeMetaFor } from '../route-meta.js';
+import { SHELF_SCAN_ENABLED } from '../lib/scan-features.js';
 import { $, $$, haptic, escapeHtml, toast, undoToast, fmtMoney, daysAgo, prefersReducedMotion, themeHue, getExchangeRate, CURRENCY_SYMBOLS, ratesUnavailable, bvIDB, SEARCH_DEBOUNCE_MS, recordPortfolioMilestone, publicOrigin, celebrate, fmtPct, advisorEnabled, fmtDateUpdated, parseUTCDate } from '../utils.js';
 import { displayValueOf, nextRetiring, formatMoneyIn, distinctHues } from '../lib/pure.js';
 import { state, invalidatePortfolio, markSetOwned } from '../state.js';
@@ -874,9 +875,10 @@ function emptyVaultHTML() {
       <button type="button" class="empty-vault-brick-3d-trigger bv-btn bv-btn--text bv-btn--sm" aria-label="${escapeHtml(t('portfolio.crackVaultLabel'))}">${escapeHtml(t('portfolio.crackVault'))}</button>
     </section>
     <div class="vault-empty-actions">
-      ${action({ icon: 'camera', title: t('bvVault.emptyShelfTitle'), sub: t('bvVault.emptyShelfSub'), attr: 'data-empty-action="shelf"', primary: true })}
+      ${SHELF_SCAN_ENABLED ? action({ icon: 'camera', title: t('bvVault.emptyShelfTitle'), sub: t('bvVault.emptyShelfSub'), attr: 'data-empty-action="shelf"', primary: true }) : ''}
+      ${SHELF_SCAN_ENABLED ? '' : action({ icon: 'scan', title: t('bvVault.emptyScanTitle'), sub: t('bvVault.emptyScanSub'), attr: 'data-empty-action="scan"', primary: true })}
       ${action({ icon: 'box', title: t('bvVault.emptyImportTitle'), sub: t('bvVault.emptyImportSub'), href: '#/me/data' })}
-      ${action({ icon: 'scan', title: t('bvVault.emptyScanTitle'), sub: t('bvVault.emptyScanSub'), attr: 'data-empty-action="scan"' })}
+      ${SHELF_SCAN_ENABLED ? action({ icon: 'scan', title: t('bvVault.emptyScanTitle'), sub: t('bvVault.emptyScanSub'), attr: 'data-empty-action="scan"' }) : ''}
       <a class="vault-empty-link" href="#/add">${icon('search', { size: 20 })}<span>${escapeHtml(t('bvVault.emptyBrowse'))}</span></a>
     </div>`;
 }

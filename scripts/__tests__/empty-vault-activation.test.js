@@ -28,16 +28,21 @@ describe('empty guest Vault activation hierarchy', () => {
     assert.doesNotMatch(paint, /if \(isEmptyVault\) setPageFab\(null\);/);
   });
 
-  it('orders shelf photo, import, then a guest-safe barcode scan without financial demo clutter', () => {
+  it('leads with shelf photo (or barcode scan while Shelf Snap is off), then import, without financial demo clutter', () => {
     const template = emptyVaultTemplate();
     const shelf = template.indexOf('data-empty-action="shelf"');
     const importList = template.indexOf("href: '#/me/data'");
     const scan = template.indexOf('data-empty-action="scan"');
+    const lastScan = template.lastIndexOf('data-empty-action="scan"');
     const browse = template.indexOf('href="#/add"');
     const demo = template.indexOf('Demo Portfolio Preview');
 
-    assert.ok(shelf >= 0 && importList > shelf && scan > importList, 'activation actions must follow the intended hierarchy');
-    assert.ok(browse > scan, 'browsing the catalog stays available as the quiet last option');
+    // Shelf Snap can be switched off (lib/scan-features.js): the shelf action is
+    // then dropped and the barcode scan moves up to lead.
+    assert.match(template, /SHELF_SCAN_ENABLED \? action\(\{ icon: 'camera'/);
+    assert.ok(shelf >= 0 && scan > shelf && importList > scan, 'shelf (or the scan replacing it) leads, import follows');
+    assert.ok(lastScan > importList, 'with Shelf Snap on, the barcode scan comes after import');
+    assert.ok(browse > lastScan, 'browsing the catalog stays available as the quiet last option');
     assert.match(template, /primary: true/);
     assert.equal(demo, -1, 'the collector introduction must not present example financial holdings');
     assert.match(template, /t\('bvVault\.emptyTitle'\)/);

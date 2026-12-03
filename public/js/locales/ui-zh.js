@@ -60,7 +60,7 @@ export const ui = {
   "Remove this member?": "移除该成员？",
   "Requests for you": "发给你的请求",
   "Retiring soon and Coming soon": "即将停产与即将上市",
-  "Scan a box barcode or photograph a whole shelf, and the sets land in your vault.": "扫描盒子条形码或拍下整排货架，套装就会加入你的收藏库。",
+  "Scan a box barcode or photograph a set, and it lands in your vault.": "扫描盒子条形码或拍下一个套装，它就会加入你的收藏库。",
   "Scan boxes": "扫描盒子",
   "Scan to add": "扫码添加",
   "Search 27,000+ sets by name, set number or barcode.": "按名称、套装编号或条形码搜索 27,000 多个套装。",

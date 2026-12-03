@@ -15,9 +15,10 @@
             android:targetClass="app.bricksvault.MainActivity"
             android:data="https://bricksvault.app/#/pile?scan=barcode" />
     </shortcut>
+    <!-- Shelf Snap is hidden for now (public/js/lib/scan-features.js). -->
     <shortcut
         android:shortcutId="shelf"
-        android:enabled="true"
+        android:enabled="false"
         android:icon="@drawable/shortcut_shelf"
         android:shortcutShortLabel="@string/shortcut_shelf_short"
         android:shortcutLongLabel="@string/shortcut_shelf_long">

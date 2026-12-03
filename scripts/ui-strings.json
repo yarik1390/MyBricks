@@ -8259,7 +8259,7 @@
     ]
   },
   {
-    "text": "Scan a box barcode or photograph a whole shelf, and the sets land in your vault.",
+    "text": "Scan a box barcode or photograph a set, and it lands in your vault.",
     "files": [
       "components/onboarding.js"
     ]

@@ -67,7 +67,7 @@ test('Coming soon lives on its own page: full-width rows with names under a tran
   await expect(page).toHaveURL(/#\/set\/75419-1$/);
 });
 
-test('on the Android app the Scan button opens the barcode scanner at once; backing out shows every method', async ({ page }) => {
+test('on the Android app the Scan button opens the barcode scanner at once; backing out shows Barcode, Photo and Type number', async ({ page }) => {
   await page.addInitScript(() => {
     window.__scans = 0;
     const noop = () => Promise.resolve({ remove() {} });
@@ -94,7 +94,8 @@ test('on the Android app the Scan button opens the barcode scanner at once; back
   const scanBarcode = overlay.locator('#nativeRescanBtn');
   await expect(scanBarcode).toBeVisible();
   await expect(overlay.locator('.bv-scan__seg [data-mode="image"]')).toBeVisible();
-  await expect(overlay.locator('.bv-scan__seg [data-mode="shelf"]')).toBeVisible();
+  // Shelf Snap is switched off for now (lib/scan-features.js).
+  await expect(overlay.locator('.bv-scan__seg [data-mode="shelf"]')).toHaveCount(0);
   await expect(overlay.locator('#scanTypeBtn')).toBeVisible();
   await scanBarcode.click();
   await expect.poll(() => page.evaluate(() => window.__scans)).toBe(2);
@@ -395,7 +396,7 @@ function barcodeCameraStub({ code = '5702017421384', capacitor = true } = {}) {
   };
 }
 
-test('the Android app scans barcodes in its own camera view, with Photo, Shelf and Type number on screen', async ({ page }) => {
+test('the Android app scans barcodes in its own camera view, with Photo and Type number on screen', async ({ page }) => {
   await page.addInitScript(barcodeCameraStub, { code: '5702017421384' });
   await page.route('**/api/scan/identify', (route) => route.fulfill({ json: { identified: false, reasoning: 'Barcode not in catalog.' } }));
   await page.goto('/#/');
@@ -404,12 +405,32 @@ test('the Android app scans barcodes in its own camera view, with Photo, Shelf a
   await expect(overlay.locator('.bv-scan')).toHaveAttribute('data-mode', 'barcode');
   await expect(overlay.locator('.bv-scan')).not.toHaveClass(/is-native/);
   await expect(overlay.locator('.bv-scan__seg [data-mode="image"]')).toBeVisible();
-  await expect(overlay.locator('.bv-scan__seg [data-mode="shelf"]')).toBeVisible();
+  // Shelf Snap is switched off for now (lib/scan-features.js).
+  await expect(overlay.locator('.bv-scan__seg [data-mode="shelf"]')).toHaveCount(0);
   await expect(overlay.locator('#scanTypeBtn')).toBeVisible();
   await expect(overlay.locator('#nativeRescanBtn')).toHaveCount(0);
   // ZXing (WebAssembly, self-hosted) reads the filmed barcode.
   await expect(overlay.locator('#scanResult')).toContainText('5 702017 42138 4', { timeout: 15000 });
   expect(await page.evaluate(() => window.__cam.scans)).toBe(0);
+});
+
+test('after a scan in our own camera view, the next box is scanned there too, not in Google\'s scanner', async ({ page }) => {
+  await page.addInitScript(barcodeCameraStub, { code: '5702017421384' });
+  await page.route('**/api/scan/identify', (route) => route.fulfill({ json: {
+    identified: true, confidence: 'high', source: 'barcode',
+    set: { set_num: '75192-1', name: 'Millennium Falcon', theme: 'Star Wars', year: 2017, current_value: 850 },
+  } }));
+  await page.goto('/#/');
+  await page.locator('#bvFab').click();
+  const overlay = page.locator('#scanOverlay.open');
+  const dismiss = overlay.locator('#scanDismiss');
+  await expect(dismiss).toBeVisible({ timeout: 15000 });
+  // "Not this one": our camera resumes and reads the next box.
+  await dismiss.click();
+  await expect(dismiss).toBeVisible({ timeout: 15000 });
+  // Google's scanner never opened, and the same camera stream kept running.
+  expect(await page.evaluate(() => window.__cam.scans)).toBe(0);
+  expect(await page.evaluate(() => window.__cam.opened)).toBe(1);
 });
 
 test('when our camera view cannot start on Android, Google\'s scanner opens by itself', async ({ page }) => {

@@ -53,7 +53,9 @@ test('a fresh device lands in Welcome; choices apply in place and finishing mark
 
   await page.locator('#welContinue').click();
   await expect(page.getByRole('heading', { name: 'Let’s fill your vault' })).toBeVisible();
-  await expect(page.locator('#fillShelf')).toContainText('Fastest');
+  // Shelf Snap is switched off (lib/scan-features.js): barcode scan leads.
+  await expect(page.locator('#fillShelf')).toHaveCount(0);
+  await expect(page.locator('#fillScan')).toHaveClass(/bv-fillopt--acc/);
   await page.locator('#fillLater').click();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/');
   expect(await page.evaluate(() => localStorage.getItem('bv_setup_v1'))).toBe('1');

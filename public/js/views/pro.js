@@ -11,12 +11,13 @@ import { go } from '../router.js';
 import { isNativeBilling, proPurchaseReady, purchaseProPlan, restorePurchases, presentCustomerCenter, proPlanPrices } from '../lib/revenuecat-native.js';
 import { loadMe } from './me-shared.js';
 import { api, getSessionUserId } from '../api.js';
+import { SHELF_SCAN_ENABLED } from '../lib/scan-features.js';
 
 const BENEFITS = [
   ['trend', 'bvAccount.proInsights', 'bvAccount.proInsightsSub'],
   ['clock', 'bvAccount.proHistory', 'bvAccount.proHistorySub'],
   ['camera', 'bvAccount.proScans', 'bvAccount.proScansSub'],
-  ['scan', 'bvAccount.proShelf', 'bvAccount.proShelfSub'],
+  ...(SHELF_SCAN_ENABLED ? [['scan', 'bvAccount.proShelf', 'bvAccount.proShelfSub']] : []),
   ['download', 'bvAccount.proExports', 'bvAccount.proExportsSub'],
   ['tag', 'bvAccount.proTax', 'bvAccount.proTaxSub'],
   ['box', 'bvAccount.proLots', 'bvAccount.proLotsSub'],
