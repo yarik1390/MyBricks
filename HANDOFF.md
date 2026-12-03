@@ -31,7 +31,7 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v666** (`https://bricksvault.app/sw.js`), Android
+- Live web version: **v667** (`https://bricksvault.app/sw.js`), Android
   versionName 1.0.660. Last merge: #209 (2026-11-18).
 - Android: production access on Google Play was granted 2026-11-09; the first
   production release has not been rolled out yet and waits on the owner.
@@ -48,7 +48,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-arom3r | scanner.js (post-scan relaunch), Shelf Snap switch (lib/scan-features.js + entry points) | 2026-12-03 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -57,12 +56,11 @@ reviving or closing them.
 ## Waiting on the owner
 
 - Go-ahead for the first Play production release and rollout.
-- Retest shelf scan on the latest build (if it still fails, hide the Shelf
-  tab).
 - Pro test purchase retry; a Lifetime Pro product in Play/RevenueCat if wanted.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #247 (v667, 2026-12-03): barcode rescans stay in the in-app scanner (no more switch to Google's after each scan); Shelf Snap hidden behind `SHELF_SCAN_ENABLED` in `public/js/lib/scan-features.js`.
 - #245 (2026-12-02, worker only): Firecrawl retired (plan cancelled; keys empty since 2026-11-13). `FIRECRAWL_ENABLED=0` in wrangler.toml switches every lane off, the deploy no longer uploads FIRECRAWL_API_KEY(S), Admin lists it as retired. Bright Data (6 x 4,900/month), Decodo, ZenRows, the direct Brickset request and the Brickset API cover all scraping. Vitest keeps the dormant lane on for coverage.
 - #243 (2026-12-01, v666): Advisor looks up live catalog data per question (`lib/advisor-lookups.ts`: named sets, smart-search matches, Retiring soon / deals / Coming soon lists; values via `enrichSetRecord` so withheld/BrickEconomy numbers never reach the model), sends the last 6 chat turns, and takes 👍/👎 ratings (`advisor_feedback`; question/answer text only with the user's "Share rated chats" opt-in, erased when turned off). Rated shared chats are the dataset for a later fine-tune of our own model.
 - #241 (2026-12-01, v665): Android barcode scanning runs in our own getUserMedia camera view, decoded by self-hosted ZXing wasm (`lib/barcode-detector.js`, `/vendor/zxing/`), so Barcode/Photo/Shelf tabs stay on screen. Google's ML Kit Activity is only the fallback; the CameraX embedded scanner is opt-in (`localStorage bv_scan_live=1`). Watch `scan_path` `barcode:wv-zxing` vs `wv-*` fallbacks.
