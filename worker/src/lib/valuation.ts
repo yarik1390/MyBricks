@@ -24,6 +24,52 @@ const THEME_MULTIPLIERS: Record<string, number> = {
 };
 
 /**
+ * The piece-count MSRP the bulk catalog import seeds into retail_price
+ * (pieces x $0.11 x theme multiplier, 100 pieces when the count is missing).
+ * It is a placeholder, not a price LEGO ever asked: Rebrickable lists a new set
+ * with 0 parts, so every unreleased set got "$11.00" (67012 The Joker Wall Art,
+ * really $169.99, 2026-12-07). Same arithmetic as formulaValuation's msrp.
+ */
+export function synthesizedRetail(pieces?: number | null, theme?: string | null): number {
+  const p = Number(pieces) > 0 ? Number(pieces) : 100;
+  const mult = THEME_MULTIPLIERS[theme || ''] || 1.0;
+  return Math.round(p * 0.11 * mult * 100) / 100;
+}
+
+/** retail_price is only the import placeholder: no Brickset MSRP stands behind
+ *  it and it equals the piece-count arithmetic (within a cent of rounding). */
+export function isSynthesizedRetail(row: {
+  retail_price?: unknown; brickset_msrp?: unknown; pieces?: unknown; theme?: unknown;
+}): boolean {
+  const rrp = Number(row.retail_price);
+  if (!(rrp > 0)) return false;
+  const msrp = Number(row.brickset_msrp);
+  if (msrp > 0 && Math.abs(msrp - rrp) < 0.006) return false;
+  const theme = typeof row.theme === 'string' ? row.theme : null;
+  // Also the 0-piece value: Brickset fills the real piece count later, but the
+  // $11-style placeholder seeded before that stays behind.
+  return [Number(row.pieces) || 0, 0].some((p) => Math.abs(rrp - synthesizedRetail(p, theme)) < 0.011);
+}
+
+// SQL twin of isSynthesizedRetail() over a lego_sets alias, for jobs that must
+// tell the placeholder from a real retail without reading every row.
+function themeMultiplierSql(alias: string): string {
+  const cases = Object.entries(THEME_MULTIPLIERS)
+    .map(([theme, m]) => `WHEN '${theme.replace(/'/g, "''")}' THEN ${m}`).join(' ');
+  return `(CASE ${alias}.theme ${cases} ELSE 1.0 END)`;
+}
+
+/** SQL: true when <alias>.retail_price is a real retail, i.e. not the import
+ *  placeholder for either the stored piece count or a missing one (100). */
+export function realRetailSql(alias: string): string {
+  const mult = themeMultiplierSql(alias);
+  const synth = `ROUND((CASE WHEN COALESCE(${alias}.pieces, 0) > 0 THEN ${alias}.pieces ELSE 100 END) * 0.11 * ${mult}, 2)`;
+  const synth0 = `ROUND(11 * ${mult}, 2)`;
+  return `(${alias}.retail_price > 0 AND (COALESCE(${alias}.brickset_msrp, 0) > 0 AND ABS(${alias}.retail_price - ${alias}.brickset_msrp) < 0.006
+    OR (ABS(${alias}.retail_price - ${synth}) >= 0.011 AND ABS(${alias}.retail_price - ${synth0}) >= 0.011)))`;
+}
+
+/**
  * Whether a set should be treated as retired, inferred from age. The formula
  * below models a ~2-year shelf life, so anything older than that is past retail
  * and has begun appreciating. The bulk catalog import has no real retirement

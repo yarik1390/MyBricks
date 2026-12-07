@@ -1,5 +1,6 @@
 import type { Env } from '../types';
 import { fetchUpcomingSets, upcomingScrapersAvailable } from '../lib/upcoming';
+import { healPlaceholderRetail } from '../lib/retail-placeholder';
 
 /**
  * Refresh the upcoming/coming-soon feed (G2b). One Firecrawl (or Bright Data) scrape of the
@@ -24,7 +25,10 @@ export async function runUpcomingRefresh(env: Env) {
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
 
   removed += await pruneReleasedUpcoming(env);
-  return { upserted: items.length, removed, cleared: cleared + await clearRetiringOnUpcoming(env) };
+  // LEGO.com's announced price replaces the catalog's $11-style placeholder
+  // right away, before the next alert run reads it.
+  const retailHealed = await healPlaceholderRetail(env);
+  return { upserted: items.length, removed, cleared: cleared + await clearRetiringOnUpcoming(env), retailHealed };
 }
 
 // Fresh stock must be a valid observation, not an invalid/future timestamp.

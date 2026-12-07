@@ -36,7 +36,7 @@ describe('local LEGO.com page parsing', () => {
 describe('Compare stores with a local LEGO.com price', () => {
   beforeEach(async () => {
     vi.mocked(fetchWithRetry).mockReset();
-    await applyTestTables(db, ['lego_sets', 'set_market_ext', 'store_offers', 'lego_local_prices', 'api_quota', 'app_settings']);
+    await applyTestTables(db, ['lego_sets', 'set_market_ext', 'upcoming_sets', 'store_offers', 'lego_local_prices', 'api_quota', 'app_settings']);
     await db.prepare(`INSERT INTO lego_sets (set_num, name, year, retired, retail_price, lego_in_stock, lego_checked_at, current_value)
       VALUES ('21065-1', 'Sagrada', CAST(strftime('%Y','now') AS INTEGER), 0, 799.99, 1, datetime('now'), 700),
              ('21066-1', 'Other', CAST(strftime('%Y','now') AS INTEGER), 0, 99.99, 1, datetime('now'), 90),

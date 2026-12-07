@@ -89,6 +89,22 @@ describe('import-catalog', () => {
     expect(row.valuation_method).toBe('market');
   });
 
+  it('importSets never replaces a real retail with the piece-count placeholder', async () => {
+    await importSets(db);
+    // LEGO.com's real price landed on the formula-valued row; the next weekly
+    // import used to put the placeholder back ($11 on a $169.99 set).
+    await db.prepare(`UPDATE lego_sets SET retail_price=849.99, name='Old name' WHERE set_num='75192-1'`).run();
+    await importSets(db);
+    let row = await db.prepare(`SELECT name, retail_price FROM lego_sets WHERE set_num='75192-1'`).first<any>();
+    expect(row.name).toBe('Millennium Falcon, UCS');
+    expect(row.retail_price).toBe(849.99);
+    // Brickset's MSRP wins over the placeholder too.
+    await db.prepare(`UPDATE lego_sets SET retail_price=912.46, brickset_msrp=799.99 WHERE set_num='75192-1'`).run();
+    await importSets(db);
+    row = await db.prepare(`SELECT retail_price FROM lego_sets WHERE set_num='75192-1'`).first<any>();
+    expect(row.retail_price).toBe(799.99);
+  });
+
   it('importFigs is delta-only on repeat', async () => {
     const first = await importFigs(db);
     expect(first.inserted).toBe(1);

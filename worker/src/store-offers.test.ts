@@ -39,7 +39,7 @@ describe('store offers', () => {
   beforeEach(async () => {
     scrape.mockReset();
     vi.mocked(recomputeBlendedValues).mockClear();
-    await applyTestTables(db, ['lego_sets', 'set_market_ext', 'store_offers', 'user_wishlist', 'user_collection', 'api_quota', 'app_settings']);
+    await applyTestTables(db, ['lego_sets', 'set_market_ext', 'upcoming_sets', 'store_offers', 'user_wishlist', 'user_collection', 'api_quota', 'app_settings']);
     await db.prepare(`INSERT INTO lego_sets (set_num, name, year, retired, retail_price, lego_in_stock, lego_checked_at, current_value)
       VALUES ('10001-1', 'Fresh', CAST(strftime('%Y','now') AS INTEGER), 0, 100, 1, datetime('now'), 120),
              ('10002-1', 'Old', 2015, 1, 50, 0, NULL, 300)`).run();

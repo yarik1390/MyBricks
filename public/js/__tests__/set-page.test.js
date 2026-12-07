@@ -100,4 +100,11 @@ describe('sitemaps', () => {
     assert.equal((await handleSitemapFile({ params: { file: 'nope.xml' }, env: {} })).status, 404);
     assert.equal((await handleSitemapFile({ params: { file: 'static.xml' }, env: {} })).status, 200);
   });
+  it('gives a coming-soon set LEGO.com\'s price, not a launch retail', () => {
+    const joker = { set_num: '67012-1', name: 'The Joker Wall Art Comic Cover', theme: 'Super Heroes DC', year: 2027,
+      coming_soon: true, upcoming_price: 169.99, retail_price: 169.99 };
+    const text = setSummary(joker);
+    assert.match(text, /LEGO lists it at \$170\./);
+    assert.doesNotMatch(text, /launched at/);
+  });
 });

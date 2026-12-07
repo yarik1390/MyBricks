@@ -8,7 +8,7 @@ import {
 } from './valuation-v3';
 import { recordPricingWrites } from './pricing-budget';
 import { invalidateSetDetailMany } from './edge-cache';
-import { plausibleAskValue } from './valuation';
+import { plausibleAskValue, isSynthesizedRetail } from './valuation';
 import { isValueWithheld, isTrivialEstimate, isPlaceholderRetail } from './value-withheld';
 
 export type MarketConfidence = 'high' | 'medium' | 'low' | 'estimated';
@@ -715,8 +715,22 @@ export function isRetiredBrickEconomyHeadline(row: Record<string, unknown>): boo
   return String(row.valuation_method || '') === 'brickeconomy' && !brickEconomyOn();
 }
 
+/** The retail a surface may show: Brickset MSRP or LEGO.com's announced price
+ *  over the catalog import's piece-count placeholder, which is never shown
+ *  ($11.00 on a $169.99 wall-art set, 2026-12-07). */
+export function displayRetail(row: Record<string, unknown>): number | null {
+  const rrp = num(row.retail_price);
+  if (!rrp) return null;
+  if (!isSynthesizedRetail(row)) return rrp;
+  return num(row.brickset_msrp) || num(row.upcoming_price) || null;
+}
+
 export function enrichSetRecord<T extends Record<string, unknown>>(row: T, history?: BlendHistory): T {
-  const enriched = enrichSetRecordInner(row, history);
+  let enriched = enrichSetRecordInner(row, history);
+  // Display only: pricing above still reads the stored row unchanged.
+  if (num(row.retail_price) && isSynthesizedRetail(row)) {
+    enriched = { ...enriched, retail_price: displayRetail(row) };
+  }
   if (isValueWithheld(row.set_num)) return withholdSetValue(enriched);
   // Only a BrickEconomy scrape stands behind this set's number: show none.
   if (isRetiredBrickEconomyHeadline(row) && !num((enriched as Record<string, unknown>).market_value)) {

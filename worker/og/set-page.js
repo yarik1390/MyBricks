@@ -54,7 +54,8 @@ export function setSummary(set) {
     const range = v.low && v.high && v.high > v.low ? ` (typical range ${usd(v.low)}–${usd(v.high)})` : '';
     parts.push(`BricksVault estimates its current market value at about ${usd(v.value)}${range}.`);
   }
-  if (positive(set.retail_price)) parts.push(`It launched at ${usd(set.retail_price)} retail.`);
+  if (set.coming_soon && positive(set.upcoming_price || set.retail_price)) parts.push(`LEGO lists it at ${usd(set.upcoming_price || set.retail_price)}.`);
+  else if (positive(set.retail_price)) parts.push(`It launched at ${usd(set.retail_price)} retail.`);
   if (set.retired) parts.push('LEGO no longer makes this set.');
   else if (set.lego_retiring_soon) parts.push('LEGO lists it as retiring soon.');
   return parts.join(' ');
