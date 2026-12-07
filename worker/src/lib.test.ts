@@ -1265,8 +1265,8 @@ describe('sub-$1 placeholder estimates', () => {
     expect(out.market_value).toBeNull();
     expect(out.retail_price).toBeNull();
     expect(holdingValueForRollout({ ...tag }, 0)).toBe(0);
-    // A real Brickset RRP stays; a real sale keeps the value.
-    expect((enrichSetRecord({ ...tag, brickset_msrp: 0.5 }) as Record<string, any>).retail_price).toBe(0.11);
+    // A real Brickset RRP is shown instead of the placeholder; a real sale keeps the value.
+    expect((enrichSetRecord({ ...tag, brickset_msrp: 0.5 }) as Record<string, any>).retail_price).toBe(0.5);
     const sold = enrichSetRecord({ ...tag, bl_new_value: 0.8 }) as Record<string, any>;
     expect(sold.value_withheld).toBeUndefined();
     const normal = enrichSetRecord({ set_num: '30001-1', current_value: 4.5, valuation_method: 'formula_bulk' }) as Record<string, any>;

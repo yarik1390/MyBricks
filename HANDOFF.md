@@ -48,6 +48,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
+| Claude | claude/project-thread-rxd257 | Retail placeholder fix: lib/valuation.ts, lib/retail-placeholder.ts, import-catalog, brickset-enrich, db-hygiene, upcoming-refresh, wishlist-alerts, routes/stores.ts, og/set-page.js | 2026-12-07 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before

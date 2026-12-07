@@ -4,7 +4,7 @@ import { edgeCached } from '../lib/edge-cache';
 import { requireMember } from '../auth';
 import { STORES, STORE_LABEL, STORE_OFFER_MAX_AGE_DAYS, storeSearchUrl } from '../lib/store-offers';
 import { checkSetStores, storeScrapersAvailable } from '../jobs/store-offers';
-import { bricklinkDisplayable } from '../lib/market-sources';
+import { bricklinkDisplayable, displayRetail } from '../lib/market-sources';
 import { plausibleAskValue } from '../lib/valuation';
 import { legoLocalMarket, legoLocalStale, legoLocalUrl, readLegoLocalPrice, refreshLegoLocalPrice } from '../lib/lego-local-price';
 
@@ -73,7 +73,8 @@ async function storesBody(env: Env, setNum: string, marketRaw?: string | null) {
   // local pages are not read for).
   const abroad = !!marketRaw && String(marketRaw).toUpperCase() !== 'US';
   const set = await env.DB.prepare(
-    `SELECT s.set_num, s.retired, s.retail_price, s.brickset_msrp, s.lego_in_stock, s.lego_checked_at,
+    `SELECT s.set_num, s.retired, s.retail_price, s.brickset_msrp, s.pieces, s.theme, s.lego_in_stock, s.lego_checked_at,
+            (SELECT u.price_usd FROM upcoming_sets u WHERE u.set_num = s.set_num) AS upcoming_price,
             COALESCE(NULLIF(s.blended_value, 0), s.current_value) AS value,
             s.ebay_ask_value, s.ebay_ask_qty, s.ebay_ask_cached_at, s.ebay_new_value, s.pc_new_value, s.be_retail,
             s.bl_new_value, s.bl_new_qty, s.bl_cached_at
@@ -82,6 +83,8 @@ async function storesBody(env: Env, setNum: string, marketRaw?: string | null) {
   ).bind(setNum).first<{ set_num: string; retired: number | null; retail_price: number | null; brickset_msrp: number | null;
     lego_in_stock: number | null; lego_checked_at: string | null; value: number | null } & Record<string, unknown>>();
   if (!set) return null;
+  // Never the catalog import's piece-count placeholder ("LEGO.com $11.00").
+  const retail = displayRetail(set);
 
   const offers: StoreRow[] = [];
   // Outside the US, LEGO.com's own local price (lego.com/fr-fr ...) when we
@@ -92,14 +95,14 @@ async function storesBody(env: Env, setNum: string, marketRaw?: string | null) {
   if (localPriced && local) {
     offers.push({ store: 'lego', label: STORE_LABEL.lego, price: Number(local.price), currency: local.currency,
       in_stock: Number(local.in_stock) === 1, url: legoLocalUrl(setNum, localMarket!), checked_at: local.checked_at });
-  } else if (!notSoldLocally && !set.retired && Number(set.retail_price) > 0) {
+  } else if (!notSoldLocally && !set.retired && retail) {
     // LEGO.com's US list price, in stock or not: a sold-out or never-checked
     // set still has a LEGO.com price, and a bare "Check the price at" link
     // hid it (21061 Notre-Dame, 2026-11-04).
     // Outside the US it is labelled as the US price, converted, with no stock
     // note: Sagrada Família showed "€712.38, out of stock" (US $799.99, sold
     // out there) while lego.com/fr-fr had it in stock at €749.99 (2026-11-06).
-    offers.push({ store: 'lego', label: STORE_LABEL.lego, price: Number(set.retail_price),
+    offers.push({ store: 'lego', label: STORE_LABEL.lego, price: retail,
       in_stock: abroad || set.lego_in_stock == null ? null : Number(set.lego_in_stock) === 1,
       url: storeSearchUrl('lego', setNum), checked_at: set.lego_checked_at || '', ...(abroad ? { us_price: true } : {}) });
   }
@@ -142,7 +145,7 @@ async function storesBody(env: Env, setNum: string, marketRaw?: string | null) {
     // Members' set pages check the local LEGO.com page when this is true.
     lego_local_due: !!localMarket && !set.retired && legoLocalStale(local),
     retired: !!Number(set.retired),
-    msrp: Number(set.retail_price) > 0 ? Number(set.retail_price) : Number(set.brickset_msrp) > 0 ? Number(set.brickset_msrp) : null,
+    msrp: retail ?? (Number(set.brickset_msrp) > 0 ? Number(set.brickset_msrp) : null),
     value: Number(set.value) > 0 ? Number(set.value) : null,
     offers,
     stores,

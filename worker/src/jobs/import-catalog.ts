@@ -1,4 +1,4 @@
-import { formulaValuation, isLikelyRetired } from '../lib/valuation';
+import { formulaValuation, isLikelyRetired, realRetailSql } from '../lib/valuation';
 import type { Env } from '../types';
 import { fetchTracked, fetchWithRetry } from '../lib/http';
 
@@ -180,6 +180,14 @@ export async function importSets(db: D1Database, env?: Env, options: CatalogImpo
   // Sources whose market-derived values must never be clobbered by the bulk
   // formula placeholder — keep in sync with the guards this replaced.
   const PROTECTED = `('ai','market','ebay_rss','ebay_sold','brickeconomy')`;
+  // Magazine gifts have no retail beyond a real Brickset MSRP: never seed the
+  // piece-count estimate. Otherwise Brickset MSRP, then a stored real retail,
+  // and only then the staged placeholder.
+  const RETAIL_EXPR = `(CASE WHEN ls.valuation_method IN ${PROTECTED} THEN ls.retail_price
+                          WHEN LOWER(COALESCE(ls.subtheme, '')) = 'magazine gift' THEN ls.brickset_msrp
+                          WHEN COALESCE(ls.brickset_msrp, 0) > 0 THEN ls.brickset_msrp
+                          WHEN ${realRetailSql('ls')} THEN ls.retail_price
+                          ELSE s.retail_price END)`;
   const inserted = await db.prepare(`
     INSERT INTO lego_sets (set_num,name,year,theme,pieces,minifigs,image_url,retail_price,current_value,forecast_2y,forecast_5y,valuation_method,source,cached_at)
     SELECT s.set_num, s.name, s.year, s.theme, s.pieces, s.minifigs, s.image_url,
@@ -196,11 +204,9 @@ export async function importSets(db: D1Database, env?: Env, options: CatalogImpo
       -- keep a piece count Brickset already filled in (brickset-enrich.ts).
       pieces = CASE WHEN COALESCE(s.pieces, 0) = 0 AND COALESCE(ls.pieces, 0) > 0 THEN ls.pieces ELSE s.pieces END, minifigs = s.minifigs,
       image_url = COALESCE(s.image_url, ls.image_url),
-      -- Magazine gifts have no retail beyond a real Brickset MSRP: never
-      -- seed the piece-count estimate.
-      retail_price = CASE WHEN ls.valuation_method IN ${PROTECTED} THEN ls.retail_price
-                          WHEN LOWER(COALESCE(ls.subtheme, '')) = 'magazine gift' THEN ls.brickset_msrp
-                          ELSE s.retail_price END,
+      -- A real retail (Brickset MSRP, LEGO.com) is never replaced by the
+      -- piece-count placeholder: that put "$11.00" on a $169.99 set.
+      retail_price = ${RETAIL_EXPR},
       current_value = CASE WHEN ls.valuation_method IN ${PROTECTED} THEN ls.current_value ELSE s.current_value END,
       forecast_2y = CASE WHEN ls.valuation_method IN ${PROTECTED} THEN ls.forecast_2y ELSE s.forecast_2y END,
       forecast_5y = CASE WHEN ls.valuation_method IN ${PROTECTED} THEN ls.forecast_5y ELSE s.forecast_5y END,
@@ -212,7 +218,7 @@ export async function importSets(db: D1Database, env?: Env, options: CatalogImpo
       OR (s.pieces IS NOT ls.pieces AND COALESCE(s.pieces, 0) > 0) OR s.minifigs IS NOT ls.minifigs
       OR COALESCE(s.image_url, ls.image_url) IS NOT ls.image_url
       OR (ls.valuation_method NOT IN ${PROTECTED} AND (
-        (CASE WHEN LOWER(COALESCE(ls.subtheme, '')) = 'magazine gift' THEN ls.brickset_msrp ELSE s.retail_price END) IS NOT ls.retail_price
+        ${RETAIL_EXPR} IS NOT ls.retail_price
         OR s.current_value IS NOT ls.current_value
         OR s.forecast_2y IS NOT ls.forecast_2y OR s.forecast_5y IS NOT ls.forecast_5y
         OR ls.valuation_method IS NOT 'formula_bulk'))

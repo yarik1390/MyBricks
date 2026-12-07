@@ -7,6 +7,7 @@ import { sendWebPush } from '../lib/webpush';
 import { sendNativePushToUser } from '../lib/firebase-push';
 import { holdingValueForRollout } from '../lib/market-sources';
 import { earlyAccessPro } from '../lib/early-access';
+import { isSynthesizedRetail } from '../lib/valuation';
 
 export async function sendPushToUser(env: Env, userId: string, payload: string) {
   if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
@@ -87,7 +88,10 @@ function emailSet(row: {
 }, value: number): AlertEmailSet {
   return {
     setNum: row.set_num, name: row.set_name, imageUrl: row.image_url,
-    theme: row.theme, year: row.year, pieces: row.pieces, retailPrice: row.retail_price, value,
+    theme: row.theme, year: row.year, pieces: row.pieces,
+    // The catalog import's piece-count placeholder is not a retail price: a
+    // coming-soon email showed "Retail $11.00" on a $169.99 set (2026-12-07).
+    retailPrice: isSynthesizedRetail(row) ? null : row.retail_price, value,
   };
 }
 
@@ -572,9 +576,12 @@ async function runDealAlerts(env: Env): Promise<{ fired: number }> {
 // new scraping). Deduped via wishlist_alerts (alert_type='preorder', 30 days).
 async function runPreorderAlerts(env: Env): Promise<{ fired: number }> {
   const { results } = await env.DB.prepare(`
-    SELECT w.user_id, ls.set_num, ls.name AS set_name, COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) AS current_value, ls.image_url, ls.lego_availability, ls.retail_price, ls.theme, ls.year, ls.pieces
+    SELECT w.user_id, ls.set_num, ls.name AS set_name, COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) AS current_value, ls.image_url, ls.lego_availability,
+      -- LEGO.com's announced price first, then Brickset's MSRP.
+      COALESCE(NULLIF(u.price_usd, 0), NULLIF(ls.brickset_msrp, 0), ls.retail_price) AS retail_price, ls.theme, ls.year, ls.pieces
     FROM user_wishlist w
     JOIN lego_sets ls ON ls.set_num = w.set_num
+    LEFT JOIN upcoming_sets u ON u.set_num = ls.set_num
     LEFT JOIN user_prefs up ON up.user_id = w.user_id
     WHERE ls.lego_availability IN ('pre_order', 'coming_soon')
       AND COALESCE(w.notify_stock, 1) = 1

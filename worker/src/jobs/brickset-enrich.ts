@@ -11,6 +11,7 @@ import { parseBricksetHtml, type BricksetScrape } from '../lib/brightdata-parser
 import { fetchWithRetry } from '../lib/http';
 import { backupScrape, backupScrapersAvailable } from '../lib/backup-scrapers';
 import { reportProgress } from '../lib/job-progress';
+import { realRetailSql } from '../lib/valuation';
 
 const BRICKSET_SCHEMA = {
   type: 'object',
@@ -263,9 +264,12 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
     maybe('brickset_msrp', msrp);
     // Also seed the canonical ROI field (retail_price) when it has no real value
     // yet — the cron used to fill brickset_msrp only, leaving retail_price null so
-    // ROI/discount math fell back to estimates. COALESCE never clobbers an existing
-    // (market-derived) retail.
-    if (msrp != null) { fields.push('retail_price=COALESCE(retail_price, ?)'); binds.push(msrp); }
+    // ROI/discount math fell back to estimates. An existing real (market-derived)
+    // retail is kept; the catalog import's piece-count placeholder is not one.
+    if (msrp != null) {
+      fields.push(`retail_price=CASE WHEN ${realRetailSql('lego_sets')} THEN retail_price ELSE ? END`);
+      binds.push(msrp);
+    }
     maybe('launch_date', plausibleDate(d.launch_date));
     maybe('exit_date', plausibleDate(d.exit_date));
     maybe('theme_group', d.theme_group);
