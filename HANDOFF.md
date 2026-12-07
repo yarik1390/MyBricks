@@ -32,7 +32,7 @@ notes in this file.
 ## Live state (update after each merge)
 
 - Live web version: **v668** (`https://bricksvault.app/sw.js`), Android
-  versionName 1.0.660. Last merge: #251 (2026-12-07).
+  versionName 1.0.660. Last merge: #253 (2026-12-07).
 - Android: production access on Google Play was granted 2026-11-09; the first
   production release has not been rolled out yet and waits on the owner.
   CI uploads new builds to the internal testing track only.
@@ -48,7 +48,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-rxd257 | Invented Brickset details: jobs/brickset-enrich.ts, lib/brickset-scrub.ts, db-hygiene | 2026-12-07 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -61,6 +60,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #253 (2026-12-07, worker only): Brickset Firecrawl lane reads raw HTML (no LLM extraction); unreleased sets never get reviews/old launch dates; db-hygiene scrubs invented Brickset fields (1,226 rows cleared and re-queued).
 - #251 (2026-12-07, no sw bump): catalog piece-count retail placeholder ($11 on unreleased sets) never shown or kept over real prices; Brickset MSRP > LEGO.com price; prod data healed.
 - #249 (v668, 2026-12-03): photo scanner wakes the SigLIP container (`POST /api/scan/warm`); scan_outcome names the step (local-ocr/brickognize/siglip); admin `POST /api/scan/siglip-check` + "SigLIP check" workflow (78 photos: 61 right, 1 wrong, 16 to AI; see scripts/scan-eval/RESULTS.md).
 - #247 (v667, 2026-12-03): barcode rescans stay in the in-app scanner (no more switch to Google's after each scan); Shelf Snap hidden behind `SHELF_SCAN_ENABLED` in `public/js/lib/scan-features.js`.
