@@ -32,7 +32,7 @@ notes in this file.
 ## Live state (update after each merge)
 
 - Live web version: **v668** (`https://bricksvault.app/sw.js`), Android
-  versionName 1.0.660. Last merge: #209 (2026-11-18).
+  versionName 1.0.660. Last merge: #251 (2026-12-07).
 - Android: production access on Google Play was granted 2026-11-09; the first
   production release has not been rolled out yet and waits on the owner.
   CI uploads new builds to the internal testing track only.
@@ -48,7 +48,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-rxd257 | Retail placeholder fix: lib/valuation.ts, lib/retail-placeholder.ts, import-catalog, brickset-enrich, db-hygiene, upcoming-refresh, wishlist-alerts, routes/stores.ts, og/set-page.js | 2026-12-07 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -61,6 +60,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #251 (2026-12-07, no sw bump): catalog piece-count retail placeholder ($11 on unreleased sets) never shown or kept over real prices; Brickset MSRP > LEGO.com price; prod data healed.
 - #249 (v668, 2026-12-03): photo scanner wakes the SigLIP container (`POST /api/scan/warm`); scan_outcome names the step (local-ocr/brickognize/siglip); admin `POST /api/scan/siglip-check` + "SigLIP check" workflow (78 photos: 61 right, 1 wrong, 16 to AI; see scripts/scan-eval/RESULTS.md).
 - #247 (v667, 2026-12-03): barcode rescans stay in the in-app scanner (no more switch to Google's after each scan); Shelf Snap hidden behind `SHELF_SCAN_ENABLED` in `public/js/lib/scan-features.js`.
 - #245 (2026-12-02, worker only): Firecrawl retired (plan cancelled; keys empty since 2026-11-13). `FIRECRAWL_ENABLED=0` in wrangler.toml switches every lane off, the deploy no longer uploads FIRECRAWL_API_KEY(S), Admin lists it as retired. Bright Data (6 x 4,900/month), Decodo, ZenRows, the direct Brickset request and the Brickset API cover all scraping. Vitest keeps the dormant lane on for coverage.
