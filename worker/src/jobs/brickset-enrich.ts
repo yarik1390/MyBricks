@@ -13,30 +13,6 @@ import { backupScrape, backupScrapersAvailable } from '../lib/backup-scrapers';
 import { reportProgress } from '../lib/job-progress';
 import { realRetailSql } from '../lib/valuation';
 
-const BRICKSET_SCHEMA = {
-  type: 'object',
-  properties: {
-    msrp_usd: { type: 'number', description: 'Original retail price in USD (MSRP)' },
-    launch_date: { type: 'string', description: 'Release/launch date in YYYY-MM-DD format' },
-    exit_date: { type: 'string', description: 'Retirement/discontinuation date in YYYY-MM-DD format' },
-    theme_group: { type: 'string', description: 'Top-level theme group (e.g. "Licensed", "Action/Adventure")' },
-    category: { type: 'string', description: 'Set category as listed on Brickset (e.g. "Normal", "Gift with purchase")' },
-    subtheme: { type: 'string', description: 'Sub-theme within the main theme' },
-    age_min: { type: 'number', description: 'Minimum recommended age' },
-    age_max: { type: 'number', description: 'Maximum recommended age' },
-    packaging_type: { type: 'string', description: 'Packaging format (e.g. "Box", "Polybag", "Foil pack")' },
-    instructions_count: { type: 'number', description: 'Number of instruction booklets' },
-    additional_image_count: { type: 'number', description: 'Count of additional/alternate images beyond the main image' },
-    description: { type: 'string', description: 'Official set description or marketing copy' },
-    tags: { type: 'array', items: { type: 'string' }, description: 'Tags/labels associated with this set' },
-    rating: { type: 'number', description: 'Average community rating out of 5' },
-    review_count: { type: 'number', description: 'Number of user reviews' },
-    brickset_set_id: { type: 'number', description: 'Brickset internal numeric set ID shown in the URL or page metadata' },
-    dimensions: { type: 'string', description: 'Physical dimensions of the packaged set' },
-    pieces: { type: 'number', description: 'Number of pieces in the set' },
-  },
-};
-
 // Plausibility gates for scraped Brickset values — the LLM extraction can
 // occasionally grab the wrong number (e.g. a piece count as the price, or a free
 // gift-with-purchase $0 MSRP), so each numeric/date field is range-checked before
@@ -56,6 +32,25 @@ const plausibleDate = (v: unknown): string | null => {
   return y >= 1949 && y <= 2035 ? s : null;
 };
 
+
+/**
+ * A set that isn't out yet has no reviews, no rating, can't have launched more
+ * than a year before its catalog year and can't have retired already. Those
+ * fields are dropped for it whatever the lane says (an LLM extraction once
+ * stored "4.5 stars, 150 reviews, launched 2017" on 2027 Super Mario sets).
+ */
+export function scrubUnreleased(d: BricksetScrape, year: number | null, now = new Date()): BricksetScrape {
+  const thisYear = now.getUTCFullYear();
+  if (!year || year <= thisYear) return d;
+  const out = { ...d };
+  out.rating = null;
+  out.review_count = null;
+  const launch = plausibleDate(out.launch_date);
+  if (launch && Number(launch.slice(0, 4)) < year - 1) out.launch_date = null;
+  const exit = plausibleDate(out.exit_date);
+  if (exit && exit <= now.toISOString().slice(0, 10)) out.exit_date = null;
+  return out;
+}
 
 // Brickset's own API as a lane. Its daily allowance is small (90 calls) and is
 // shared with the on-demand photo gallery, so a run takes at most
@@ -166,7 +161,7 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
      brickset_attempted_at=excluded.brickset_attempted_at, brickset_attempt_status=excluded.brickset_attempt_status`,
   ).bind(setNum, status));
 
-  for (const { set_num } of results) {
+  for (const { set_num, year } of results) {
     reportProgress(processed, results.length, `Reading ${set_num}`);
     processed++;
     const url = `https://brickset.com/sets/${set_num}`;
@@ -177,7 +172,6 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
     // unlocker with HTTP 520). The raw-HTML lanes share one parser.
     let data: BricksetScrape | null = null;
     let rateLimited = false;
-    let result: { data: BricksetScrape } | null = null;
     if (Date.now() > deadline) { deferred++; continue; }
 
     const direct = await fetchBricksetDirect(url);
@@ -200,24 +194,21 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
       }
     }
     if (!data && hasFirecrawl) {
-      result = await firecrawlScrape<BricksetScrape>(
-        {
-          url,
-          formats: ['json'],
-          jsonOptions: {
-            schema: BRICKSET_SCHEMA,
-            prompt: `Extract LEGO set details from this Brickset page for set ${set_num}. Extract all available fields: price, dates, theme/subtheme, age range, dimensions, packaging, description, ratings, and tags.`,
-          },
-          timeoutMs: 20_000,
-          throwOnRateLimit: true,
-        },
+      // Raw HTML through the shared parser, never an LLM "json" extraction:
+      // on pages with nothing to extract (unreleased sets, gear) the model
+      // invented ratings, review counts, launch dates and descriptions
+      // (67012 The Joker Wall Art: "4.5 stars, 105 reviews, launched 2022").
+      const page = await firecrawlScrape<{ rawHtml?: string }>(
+        { url, formats: ['rawHtml'], timeoutMs: 20_000, throwOnRateLimit: true },
         env,
       ).catch((e) => {
         if (e instanceof FirecrawlRateLimitedError) { rateLimited = true; return null; }
         throw e;
       });
+      const html = page?.data?.rawHtml;
+      if (html) data = parseBricksetHtml(html);
     }
-    if (!data && !result && hasBrightData) {
+    if (!data && hasBrightData) {
       const html = await brightDataUnlock(url, env, { timeoutMs: 20_000 });
       if (html) data = parseBricksetHtml(html);
     }
@@ -230,14 +221,14 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
       continue;
     }
 
-    if (!data && !result && apiLaneWorked && apiLaneLeft <= 0) {
+    if (!data && apiLaneWorked && apiLaneLeft <= 0) {
       // The page lanes are down and the API lane, which was answering, has
       // used its share for this run: the set simply waits for the next run.
       deferred++;
       continue;
     }
 
-    if (!data && !result) {
+    if (!data) {
       // A null result is a provider/network failure, not verified no-data.
       // Leave freshness untouched so the next run can retry after recovery.
       failed++;
@@ -245,7 +236,7 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
       continue;
     }
 
-    const d = data ?? result!.data;
+    const d = scrubUnreleased(data, year);
     // Brickset answers an unknown set number with a normal page whose
     // description is its own "not in our database" notice (889 Gear rows
     // carried it as their description). That's verified no-data, not text.

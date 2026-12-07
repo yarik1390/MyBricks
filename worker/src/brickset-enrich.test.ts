@@ -55,24 +55,24 @@ describe('runBricksetEnrich', () => {
 
   it('sparse-writes plausible fields and seeds retail_price from MSRP', async () => {
     await db.prepare(`INSERT INTO lego_sets (set_num, name, year, brickset_enriched_at) VALUES ('10300-1','BTTF', 2022, NULL)`).run();
-    mockScrape.mockResolvedValue({ data: {
-      msrp_usd: 169.99, launch_date: '2022-04-01', theme_group: 'Icons',
-      age_min: 18, rating: 4.7, review_count: 500, tags: ['licensed', 'vehicle'], brickset_set_id: 30123,
-    } } as any);
+    mockScrape.mockResolvedValue({ data: { rawHtml:
+      '<dl><dt>Theme group</dt><dd>Icons</dd><dt>RRP</dt><dd>$169.99</dd><dt>Rating</dt><dd>4.7 (500 ratings)</dd></dl>' } } as any);
 
     const r = await runBricksetEnrich(withKey);
     expect(r).toMatchObject({ processed: 1, updated: 1 });
+    // Firecrawl only fetches the page; our parser reads it (no LLM extraction).
+    expect(mockScrape.mock.calls[0][0]).toMatchObject({ formats: ['rawHtml'] });
+    expect(mockScrape.mock.calls[0][0]).not.toHaveProperty('jsonOptions');
     const x = await row('10300-1');
     expect(x.msrp).toBe(169.99);
-    expect(x.retail).toBe(169.99); // COALESCE-seeded from MSRP
+    expect(x.retail).toBe(169.99); // seeded from MSRP
     expect(x.rating).toBe(4.7);
-    expect(x.tags).toBe(JSON.stringify(['licensed', 'vehicle']));
     expect(x.at).toBeTruthy();
   });
 
   it('does not claim enrichment when every extracted value is rejected', async () => {
     await db.prepare(`INSERT INTO lego_sets (set_num, name, year, brickset_enriched_at) VALUES ('99999-1','Bogus', 2015, NULL)`).run();
-    mockScrape.mockResolvedValue({ data: { msrp_usd: 999999, rating: 9, age_min: 500 } } as any);
+    mockScrape.mockResolvedValue({ data: { rawHtml: '<dl><dt>RRP</dt><dd>$999999</dd><dt>Rating</dt><dd>9</dd></dl>' } } as any);
 
     const r = await runBricksetEnrich(withKey);
     expect(r).toMatchObject({ processed: 1, updated: 0, no_data: 1 });
@@ -81,6 +81,17 @@ describe('runBricksetEnrich', () => {
     expect(x.retail).toBeNull(); // not seeded from an implausible MSRP
     expect(x.rating).toBeNull(); // 9 > 5 → dropped
     expect(x.at).toBeNull(); // rejected extraction is not a source observation
+  });
+
+  it('never stores reviews, a rating or an old launch date on a set that is not out yet', async () => {
+    const next = new Date().getUTCFullYear() + 1;
+    await db.prepare(`INSERT INTO lego_sets (set_num, name, year, brickset_enriched_at) VALUES ('67012-1','Joker Wall Art', ?1, NULL)`).bind(next).run();
+    mockFetch.mockResolvedValue(new Response(
+      '<dl><dt>Launch/exit</dt><dd>01 Oct 2022 - 31 Dec 2023</dd><dt>RRP</dt><dd>$169.99</dd><dt>Rating</dt><dd>4.5 (105 ratings)</dd></dl>', { status: 200 }));
+    const r = await runBricksetEnrich(withKey);
+    expect(r).toMatchObject({ processed: 1, updated: 1 });
+    const x = await db.prepare(`SELECT brickset_msrp m, brickset_rating r, brickset_review_count rc, launch_date l, exit_date e FROM lego_sets WHERE set_num='67012-1'`).first<any>();
+    expect(x).toEqual({ m: 169.99, r: null, rc: null, l: null, e: null });
   });
 
   it('does not stamp a provider scrape failure as enriched', async () => {
@@ -121,18 +132,19 @@ describe('runBricksetEnrich', () => {
     expect(x.rating).toBe(4.8);
   });
 
-  it.each([null, { data: {} }] as const)('rotates rejected candidates without claiming enrichment (%s)', async response => {
+  it.each([null, { data: {} }] as const)('rotates failed candidates without claiming enrichment (%s)', async response => {
     await db.prepare(`INSERT INTO lego_sets (set_num,name,year) VALUES ('MISS-1','Miss',2025),('GOOD-1','Good',2024)`).run();
     mockScrape.mockResolvedValueOnce(response as any);
     const first = await runBricksetEnrich(withKey, { limit: 1 });
     expect(first.updated).toBe(0);
-    mockScrape.mockResolvedValueOnce({ data: { msrp_usd: 50 } } as any);
+    mockScrape.mockResolvedValueOnce({ data: { rawHtml: '<dl><dt>RRP</dt><dd>$50.00</dd></dl>' } } as any);
     expect(await runBricksetEnrich(withKey, { limit: 1 })).toMatchObject({ updated: 1 });
     expect((await row('MISS-1')).at).toBeNull();
     expect((await row('GOOD-1')).msrp).toBe(50);
+    // No page came back either way: an hourly-retried provider error.
     await db.prepare(`UPDATE set_market_ext SET brickset_attempted_at=datetime('now','-2 hours') WHERE set_num='MISS-1'`).run();
     mockScrape.mockResolvedValue(null as any);
-    expect((await runBricksetEnrich(withKey, { limit: 1 })).processed).toBe(response === null ? 1 : 0);
+    expect((await runBricksetEnrich(withKey, { limit: 1 })).processed).toBe(1);
   });
 
   it('rotates daily provider failures after the hourly error cooldown expires', async () => {
