@@ -1,0 +1,51 @@
+name: Play production release
+
+# Moves a build that CI already uploaded to the Play internal track onto the
+# production track. Manual only. "status" changes nothing; "draft" stages a
+# production release without publishing it; "rollout" publishes (owner's
+# go-ahead required). Script: scripts/play-promote.mjs.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: status (read only) | draft (stage, not live) | rollout (publish)
+        type: choice
+        options: [status, draft, rollout]
+        default: status
+      version_code:
+        description: versionCode to promote (empty = newest internal build)
+        required: false
+        default: ''
+      user_fraction:
+        description: rollout only. 1 = everyone, 0.2 = staged 20%
+        required: false
+        default: '1'
+      release_notes:
+        description: en-US "What's new" text (max 500 chars)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Promote
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          MODE: ${{ inputs.mode }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          USER_FRACTION: ${{ inputs.user_fraction }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: node scripts/play-promote.mjs
