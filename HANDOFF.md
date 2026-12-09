@@ -33,8 +33,9 @@ notes in this file.
 
 - Live web version: **v668** (`https://bricksvault.app/sw.js`), Android
   versionName 1.0.660. Last merge: #253 (2026-12-07).
-- Android: production access on Google Play was granted 2026-11-09; the first
-  production release has not been rolled out yet and waits on the owner.
+- Android: production access on Google Play was granted 2026-11-09; a production
+  DRAFT of 1.0.668 (versionCode 100325) was staged 2026-12-09 via the manual
+  "Play production release" workflow (#255); rollout waits on the owner.
   CI uploads new builds to the internal testing track only.
 - Early access: Pro is unlocked for everyone (`EARLY_ACCESS_PRO = "1"` in
   `worker/wrangler.toml`); gold cosmetics stay for real buyers only.
@@ -48,7 +49,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-lrr42k | Play production release workflow (`.github/workflows/play-promote.yml`, `scripts/play-promote.mjs`) | 2026-12-09 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
