@@ -8,32 +8,14 @@
 import { escapeHtml, thumbImg, fmtMoney, getExchangeRate } from '../utils.js';
 import { state } from '../state.js';
 import { t } from '../lib/i18n.js';
-import { estMark, marketValueForCondition, displayValueOf, openedCopyValue } from '../lib/pure.js';
+import { estMark } from '../lib/pure.js';
 import { showSheet, hideSheet } from '../components/sheet.js';
 import { icon, iconBtn, topbar, searchBar, attrs, pill, figSvg, sheetBody, seg, delta, row as kitRow } from './kit.js';
 import { setThumb, setMeta, figTint } from './set-ui.js';
 
 const esc = escapeHtml;
 
-/**
- * Per-copy value of a holding. Used holdings are worth their used-market
- * price; opened copies are capped at BrickLink's new-sale average; sealed keep the blended fair value via the shared displayValueOf
- * chain (market_value → blended_value → current_value) so the vault, room,
- * catalog and set page show ONE number.
- */
-export function holdingValue(x) {
-  // The server values the holding on the raw BrickLink columns (the payload
-  // drops them outside BrickLink's 24h display window), the same basis as the
-  // vault total and the daily value chart. Prefer it so all three agree.
-  if (Number(x?.holding_market_value) > 0) return Number(x.holding_market_value);
-  if (String(x?.condition || '').startsWith('used')) {
-    // v3 used fair value first, exactly as the server's vault total does.
-    if (x?.valuation?.read_enabled && Number(x.valuation?.used?.fair_value)) return Number(x.valuation.used.fair_value);
-    return Number(marketValueForCondition(x, x.condition)) || displayValueOf(x);
-  }
-  if (x?.condition === 'new') return openedCopyValue(x, displayValueOf(x));
-  return displayValueOf(x);
-}
+export { holdingValue } from '../lib/pure-core.js';
 
 /** Vault root top bar: large title, search toggle and "More options". */
 export function vaultTopbar({ title = t('nav.vault'), searchOpen = false, searchLabel = t('bvVault.searchVault'), searchControls = 'vaultSearchRow', moreLabel = t('bvVault.moreOptions') } = {}) {

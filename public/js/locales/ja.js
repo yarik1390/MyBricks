@@ -1824,6 +1824,13 @@ Object.assign(ja.portfolio, { crackVault: 'Brickvaultを開けよう', crackVaul
 Object.assign(ja.market, {"pcAttributionNew": "新品状態の評価にPriceChartingを使用", "pcAttributionUsed": "中古状態の評価にPriceChartingを使用", "pcAttributionHomepage": " — データ提供元のホームページ：pricecharting.com", "estimatedNotRealized": "推定価値 — 実際の売却収入ではありません", "historySnapshotNote": "各提供元の生データではなく、統合評価額の日次スナップショット", "sourcesGeneric": "データ提供元とパートナー"});
 Object.assign(ja.detail, {"historyValue": "価値", "historyMarket": "市場", "historyResale": "再販", "estimateNoSales": "推定値 — このセットの最近の市場取引はまだありません"});
 
+Object.assign(ja.market, { guideBasis: "価格ガイド" });
+Object.assign(ja.bvFirst, {
+  valueTitle: "あなたのレゴコレクションの価値は？",
+  valueLead: "バーコードをスキャンするか、セットを検索して推定再販価格を確認できます。",
+  preferences: "設定",
+  importCollection: "コレクションをインポート",
+});
 export default ja;
 Object.assign(ja.detail, { movementUp: '{days}日間で{pct}%上昇', movementDown: '{days}日間で{pct}%下落', movementResaleUp: ' · 再販価格も上昇', movementResaleDown: ' · 再販価格も下落', movementMarketUp: ' · 市場価格も上昇', movementMarketDown: ' · 市場価格も下落' });
 

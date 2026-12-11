@@ -222,11 +222,10 @@ function catalogKey() {
   return p.toString();
 }
 
-function catalogQuery() {
-  const f = state.filter;
+function catalogQuery(f = state.filter, page = state.catalog) {
   const p = new URLSearchParams();
-  p.set("limit", state.catalog.pageSize);
-  p.set("offset", state.catalog.offset);
+  p.set("limit", page.pageSize);
+  p.set("offset", page.offset);
   p.set("sort", f.catalogSort);
   if (f.catalogQ) p.set("q", f.catalogQ);
   if (f.catalogTheme !== "all") p.set("theme", f.catalogTheme);
@@ -865,34 +864,27 @@ function showFilterSheet(onApply, initial = null) {
   // Live "Show N sets": a 1-row query with the draft filters.
   let previewTimer = null;
   let previewGen = 0;
-  const previewCount = () => {
+  const cancelPreview = () => {
     clearTimeout(previewTimer);
+    previewGen++;
+  };
+  const previewCount = () => {
+    cancelPreview();
+    const gen = previewGen;
     previewTimer = setTimeout(async () => {
-      const gen = ++previewGen;
-      const saved = state.filter;
-      const savedOffset = state.catalog.offset;
-      const savedSize = state.catalog.pageSize;
+      if (!root.isConnected) return;
       try {
-        state.filter = readFilterDraft(root);
-        state.catalog.offset = 0;
-        state.catalog.pageSize = 1;
-        const qs = catalogQuery();
-        state.filter = saved;
-        state.catalog.offset = savedOffset;
-        state.catalog.pageSize = savedSize;
+        const qs = catalogQuery(readFilterDraft(root), { offset: 0, pageSize: 1 });
         const res = await api("/api/sets/search?" + qs);
-        if (gen !== previewGen) return;
-        const btn = $("#filterApply");
+        if (gen !== previewGen || !root.isConnected) return;
+        const btn = root.querySelector("#filterApply");
         if (btn) btn.textContent = tPlural("bvAdd.showSets", res.total ?? 0, { count: (res.total ?? 0).toLocaleString() });
-      } catch {
-        state.filter = saved;
-        state.catalog.offset = savedOffset;
-        state.catalog.pageSize = savedSize;
-      }
+      } catch { /* Leave the last count and the applied filters alone. */ }
     }, 250);
   };
   wireFacetChips(root, previewCount);
   root.querySelector("[data-more-themes]")?.addEventListener("click", () => {
+    cancelPreview();
     const draft = readFilterDraft(root);
     openThemePicker({
       current: draft.catalogTheme,
@@ -903,6 +895,7 @@ function showFilterSheet(onApply, initial = null) {
   previewCount();
 
   $("#filterClear").addEventListener("click", () => {
+    cancelPreview();
     resetFilterState();
     hideSheet();
     onApply();
@@ -914,6 +907,7 @@ function showFilterSheet(onApply, initial = null) {
       firstInvalid.focus();
       return;
     }
+    cancelPreview();
     applyFilterDraft(readFilterDraft(root));
     hideSheet();
     onApply();

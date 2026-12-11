@@ -394,7 +394,7 @@ async function consumeOAuthHash() {
         if (migrated.errors?.length) {
           // Keep the snapshot so the user can retry from You → Data instead of
           // silently losing whichever local items didn't make it across.
-          try { localStorage.setItem("bv_failed_guest_migration", JSON.stringify(guestSnapshot)); } catch {}
+          try { localStorage.setItem("bv_failed_guest_migration", JSON.stringify(migrated.remaining || guestSnapshot)); } catch {}
           toast("Some local items couldn't sync — retry from You → Data", "error");
         }
         // Force a clean slate for the freshly-authenticated account so a prior

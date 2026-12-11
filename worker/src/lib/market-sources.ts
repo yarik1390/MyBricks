@@ -437,7 +437,7 @@ export function holdingValueForRollout(
 
   const v3New = num(row.v3_new_fair) || legacyNew;
   if (!isUsed) return openedHoldingValue(row, v3New);
-  return num(row.v3_used_fair) || v3New || legacyUsed;
+  return num(row.v3_used_fair) || num(row.ebay_used_value) || num(row.used_value) || v3New;
 }
 export function setSourceWeightMultipliers(m: Record<string, number>): void {
   for (const k of Object.keys(sourceWeightMultipliers)) delete sourceWeightMultipliers[k];

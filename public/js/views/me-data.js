@@ -147,6 +147,7 @@ toast(tPlural('data.restoredFromBackup', res.restored, { date }), "success");
       const { migrateGuestVault } = await import("../api.js");
       const migrated = await migrateGuestVault(snapshot || undefined);
       if (migrated.errors?.length) {
+        if (migrated.remaining) localStorage.setItem("bv_failed_guest_migration", JSON.stringify(migrated.remaining));
         if (out) out.textContent = tPlural('data.migrationStillFailing', migrated.errors.length, { error: migrated.errors[0] });
       } else {
         localStorage.removeItem("bv_failed_guest_migration");

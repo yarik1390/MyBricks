@@ -1410,6 +1410,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         method: 'POST',
         headers: auth(),
         body: JSON.stringify({
+          receipt: true,
           rows: [
             { set_num: '75192', quantity: 1, condition: 'new', purchase_price: 0 },
             { set_num: '75192', quantity: 5, condition: 'sealed', purchase_price: 500 },
@@ -1419,6 +1420,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
       expect(res.status).toBe(200);
       const data = await res.json<any>();
       expect(data.imported).toBe(1);
+      expect(data.accepted).toEqual([0]);
       expect(data.skipped).toBe(1);
 
       const row = await db.prepare(
@@ -2890,6 +2892,8 @@ describe('Kids PIN and XP', () => {
       expect(data.entry).toBeTruthy();
       expect(data.entry.quantity).toBe(3);
       expect(data.entry.condition).toBe('sealed');
+      expect(data.entry.holding_market_value).toBe(849.99); // current value, retail is 799.99
+      expect(data._holdingQuotes).toBeUndefined();
     });
 
     it('falls back to the -1 variant when the bare set number is not found', async () => {
@@ -2927,6 +2931,7 @@ describe('Kids PIN and XP', () => {
       const anon = await (await app.fetch(new Request('http://localhost/api/sets/75192'), env)).json<any>();
       expect(anon.set.set_num).toBe('75192');
       expect(anon.entry).toBeNull();
+      expect(anon._holdingQuotes).toBeUndefined();
     });
 
     it('prefers the exact set number when a -1 variant also exists', async () => {

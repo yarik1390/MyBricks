@@ -2108,6 +2108,13 @@ Object.assign(en.detail, {
   estimateNoSales: 'Estimate — no recent market sales for this set yet',
 });
 
+Object.assign(en.market, { guideBasis: "Price guide" });
+Object.assign(en.bvFirst, {
+  valueTitle: "What’s your LEGO collection worth?",
+  valueLead: "Scan a barcode or search for a set to see its estimated resale value.",
+  preferences: "Preferences",
+  importCollection: "Import a collection",
+});
 export default en;
 
 Object.assign(en.minifigs, {

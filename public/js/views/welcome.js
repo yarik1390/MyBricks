@@ -104,6 +104,12 @@ export function finishFirstRun(dest = '#/') {
 
 /* ------------------------------------------------------------ step 1 */
 
+const choice = (id, ico, title, sub, { accent = false, tag = '' } = {}) => `<button type="button" class="bv-fillopt${accent ? ' bv-fillopt--acc' : ''}" id="${id}">
+      <span class="bv-fillopt__ico">${icon(ico, { size: 22 })}</span>
+      <span class="bv-fillopt__text"><span class="bv-fillopt__title">${escapeHtml(title)}${tag ? ` ${pill(tag, 'ink')}` : ''}</span><span class="bv-fillopt__sub">${escapeHtml(sub)}</span></span>
+      ${icon('chev', { size: 20 })}
+    </button>`;
+
 function prefsHTML() {
   const me = state.me || {};
   const guest = isGuestMode() || me.is_guest;
@@ -123,15 +129,21 @@ function prefsHTML() {
     <div class="bv-wel__top">${btn(t('bvFirst.skip'), { kind: 'text', id: 'welSkip' })}</div>
     <div class="bv-wel__body">
       <span class="bv-wel__mark">${vaultMark(56)}</span>
-      <h1 class="bv-wel__title" id="welTitle">${escapeHtml(name ? t('bvFirst.welcomeName', { name }) : t('bvFirst.welcome'))}</h1>
-      <p class="bv-wel__lead">${escapeHtml(t('bvFirst.welcomeLead'))}</p>
+      <h1 class="bv-wel__title" id="welTitle">${escapeHtml(name ? t('bvFirst.welcomeName', { name }) : t('bvFirst.valueTitle'))}</h1>
+      <p class="bv-wel__lead">${escapeHtml(t('bvFirst.valueLead'))}</p>
+      ${mode === 'kids' ? '' : `<div class="bv-fillopts">
+        ${choice('welScan', 'scan', t('bvFirst.fillScan'), t('bvFirst.fillScanSub'), { accent: true })}
+        ${choice('welSearch', 'search', t('bvFirst.fillSearch'), t('bvFirst.fillSearchSub'))}
+      </div>`}
       ${earlyAccessPro() ? `<p class="bv-wel__note bv-note" id="welEarly">⭐ <strong>${escapeHtml(t('bvAccount.proEarlyWelcome'))}</strong></p>` : ''}
       ${guest ? `<p class="bv-wel__note bv-note">${escapeHtml(t('setup.privacy'))} <a href="#/login">${escapeHtml(t('bvFirst.signIn'))}</a></p>` : ''}
-      <div class="bv-group__box bv-wel__prefs">${rows}</div>
+      <details id="welPrefs"${mode === 'kids' ? ' open' : ''}>
+        <summary class="bv-btn bv-btn--text">${escapeHtml(t('bvFirst.preferences'))} · ${escapeHtml(cur)} · ${escapeHtml(marketName(me.retail_market || 'FR'))}</summary>
+        <div class="bv-group__box bv-wel__prefs">${rows}</div>
+      </details>
     </div>
     <div class="bv-wel__foot">
-      ${btn(t('bvFirst.continue'), { id: 'welContinue', full: true, size: 'lg' })}
-      <p class="bv-wel__step">${escapeHtml(t('bvFirst.stepOf', { n: 1, total: 2 }))}</p>
+      ${btn(mode === 'kids' ? t('bvFirst.continue') : t('bvFirst.importCollection'), { id: 'welContinue', kind: mode === 'kids' ? 'primary' : 'secondary', full: true, size: 'lg' })}
     </div>
   </main>`;
 }
@@ -140,10 +152,13 @@ function repaintPrefs() {
   const root = $('#root');
   if (!root || location.hash.split('?')[0] !== '#/welcome') return;
   root.innerHTML = prefsHTML();
+  $('#welPrefs').open = true;
   wirePrefs();
 }
 
 function wirePrefs() {
+  $('#welScan')?.addEventListener('click', () => finishFirstRun('#/pile?scan=barcode'));
+  $('#welSearch')?.addEventListener('click', () => finishFirstRun('#/add'));
   $('#welSkip')?.addEventListener('click', () => { haptic('light'); finishFirstRun('#/'); });
   // Kids Mode skips the grown-up import choices and goes straight to the kids
   // home (with the parent PIN offer) — the Kids route guard would bounce step 2.
@@ -259,15 +274,10 @@ function openModeSheet() {
 /* ------------------------------------------------------------ step 2 */
 
 function fillHTML() {
-  const choice = (id, ico, title, sub, { accent = false, tag = '' } = {}) => `<button type="button" class="bv-fillopt${accent ? ' bv-fillopt--acc' : ''}" id="${id}">
-      <span class="bv-fillopt__ico">${icon(ico, { size: 22 })}</span>
-      <span class="bv-fillopt__text"><span class="bv-fillopt__title">${escapeHtml(title)}${tag ? ` ${pill(tag, 'ink')}` : ''}</span><span class="bv-fillopt__sub">${escapeHtml(sub)}</span></span>
-      ${icon('chev', { size: 20 })}
-    </button>`;
   return `<main class="bv-wel bv-wel--fill" aria-labelledby="fillTitle">
     <div class="bv-wel__top">${iconBtn({ icon: 'back', label: t('common.back'), href: '#/welcome', id: 'fillBack' })}</div>
     <div class="bv-wel__body">
-      <p class="bv-wel__step bv-wel__step--top">${escapeHtml(t('bvFirst.stepOf', { n: 2, total: 2 }))}</p>
+
       <h1 class="bv-wel__title" id="fillTitle">${escapeHtml(t('bvFirst.fillTitle'))}</h1>
       <p class="bv-wel__lead">${escapeHtml(t('bvFirst.fillLead'))}</p>
       <div class="bv-fillopts">

@@ -1819,6 +1819,13 @@ Object.assign(hi.portfolio, { crackVault: 'Brickvault खोलें', crackVau
 Object.assign(hi.market, {"pcAttributionNew": "नई स्थिति का मूल्यांकन PriceCharting से", "pcAttributionUsed": "इस्तेमाल की गई स्थिति का मूल्यांकन PriceCharting से", "pcAttributionHomepage": " — स्रोत का मुख्य पृष्ठ: pricecharting.com", "estimatedNotRealized": "अनुमानित मूल्य — वास्तविक बिक्री आय नहीं", "historySnapshotNote": "दैनिक संयुक्त मूल्य के स्नैपशॉट, अलग-अलग स्रोतों का कच्चा डेटा नहीं", "sourcesGeneric": "डेटा स्रोत और साझेदार"});
 Object.assign(hi.detail, {"historyValue": "मूल्य", "historyMarket": "बाज़ार", "historyResale": "पुनर्विक्रय", "estimateNoSales": "अनुमान — इस सेट की हाल की बाज़ार बिक्री अभी उपलब्ध नहीं"});
 
+Object.assign(hi.market, { guideBasis: "मूल्य गाइड" });
+Object.assign(hi.bvFirst, {
+  valueTitle: "आपके LEGO संग्रह की कीमत कितनी है?",
+  valueLead: "अनुमानित पुनर्विक्रय मूल्य देखने के लिए बारकोड स्कैन करें या सेट खोजें।",
+  preferences: "प्राथमिकताएँ",
+  importCollection: "संग्रह आयात करें",
+});
 export default hi;
 Object.assign(hi.detail, { movementUp: '{days} दिनों में {pct}% ऊपर', movementDown: '{days} दिनों में {pct}% नीचे', movementResaleUp: ' · पुनर्विक्रय कीमतें भी बढ़ीं', movementResaleDown: ' · पुनर्विक्रय कीमतें भी घटीं', movementMarketUp: ' · बाज़ार कीमत भी बढ़ी', movementMarketDown: ' · बाज़ार कीमत भी घटी' });
 

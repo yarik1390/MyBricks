@@ -1957,6 +1957,13 @@ Object.assign(uk.portfolio, { crackVault: 'Відкрий Brickvault', crackVaul
 Object.assign(uk.market, {"pcAttributionNew": "Оцінка нового стану за даними PriceCharting", "pcAttributionUsed": "Оцінка вживаного стану за даними PriceCharting", "pcAttributionHomepage": " — головна сторінка джерела: pricecharting.com", "estimatedNotRealized": "Орієнтовна вартість — не фактичний дохід", "historySnapshotNote": "Щоденні знімки зведеної вартості, а не необроблені дані окремих джерел", "sourcesGeneric": "Джерела даних і партнери"});
 Object.assign(uk.detail, {"historyValue": "Вартість", "historyMarket": "Ринок", "historyResale": "Перепродаж", "estimateNoSales": "Оцінка — нещодавніх ринкових продажів цього набору ще немає"});
 
+Object.assign(uk.market, { guideBasis: "Ціновий довідник" });
+Object.assign(uk.bvFirst, {
+  valueTitle: "Скільки коштує ваша колекція LEGO?",
+  valueLead: "Відскануйте штрихкод або знайдіть набір, щоб побачити його орієнтовну ціну на вторинному ринку.",
+  preferences: "Налаштування",
+  importCollection: "Імпортувати колекцію",
+});
 export default uk;
 Object.assign(uk.detail, { movementUp: 'Зростання на {pct}% за {days} дн.', movementDown: 'Падіння на {pct}% за {days} дн.', movementResaleUp: ' · ціни перепродажу теж зросли', movementResaleDown: ' · ціни перепродажу теж знизилися', movementMarketUp: ' · ринкова ціна теж зросла', movementMarketDown: ' · ринкова ціна теж знизилася' });
 

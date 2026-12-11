@@ -34,7 +34,7 @@ const post = (path: string, init: RequestInit = {}) =>
 beforeEach(async () => {
   (env as any).SUPABASE_JWT_SECRET = secret;
   (env as any).SUPABASE_URL = 'https://supabase.mock.io';
-  await applyTestTables(db, ['user_prefs', 'user_collection', 'lego_sets', 'portfolio_snapshots', 'set_value_history', 'wishlist_alerts', 'push_subscriptions', 'native_push_tokens', 'app_feedback', 'swap_requests', 'swap_messages', 'swap_blocks', 'rate_limits', 'set_valuation_state', 'ai_trials', 'holding_copies']);
+  await applyTestTables(db, ['user_prefs', 'lego_sets', 'user_collection', 'portfolio_snapshots', 'set_valuation_history_v2', 'set_value_history', 'wishlist_alerts', 'push_subscriptions', 'native_push_tokens', 'app_feedback', 'swap_requests', 'swap_messages', 'swap_blocks', 'rate_limits', 'set_valuation_state', 'ai_trials', 'holding_copies']);
   await db.batch([
     db.prepare('DROP TABLE IF EXISTS kids_badges'),
     db.prepare('CREATE TABLE kids_badges (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, badge_slug TEXT NOT NULL, earned_at TEXT)'),
@@ -94,6 +94,34 @@ describe('email_alerts preference', () => {
     expect((await me('GET')).email_alerts).toBe(false);
     await me('PATCH', { email_alerts: true });
     expect(await emailOff('u1')).toBeNull();
+  });
+
+  it('summarizes used holdings, distinct weekly targets and confirmed retirements', async () => {
+    const emails: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      emails.push(JSON.parse(String(init.body)).html);
+      return new Response('{}', { status: 200 });
+    }));
+    await db.batch([
+      db.prepare(`INSERT INTO portfolio_snapshots (user_id,snapshot_date,total_value,set_count) VALUES
+        ('u1',date('now'),240,1),('u1',date('now','-7 days'),200,1),('u2',date('now','-20 days'),100,1)`),
+      db.prepare(`INSERT INTO lego_sets (set_num,name,lego_retiring_soon) VALUES ('123-1','Tree House',1)`),
+      db.prepare(`INSERT INTO user_collection (user_id,set_num,condition,quantity,added_at)
+        VALUES ('u1','123-1','used_good',2,date('now','-10 days'))`),
+      db.prepare(`INSERT INTO set_valuation_history_v2 (set_num,condition,snapshot_date,fair_value) VALUES
+        ('123-1','used_complete',date('now'),120),('123-1','used_complete',date('now','-7 days'),100),
+        ('123-1','new_sealed',date('now'),700),('123-1','new_sealed',date('now','-7 days'),400)`),
+      db.prepare(`INSERT INTO wishlist_alerts (user_id,set_num,alert_type,triggered_at) VALUES
+        ('u1','a','drop',datetime('now')),('u1','a','drop',datetime('now','-1 day')),
+        ('u1','b','drop',datetime('now','-10 days')),('u1','c','spike',datetime('now'))`),
+    ]);
+    await runWeeklyDigest({ ...env, RESEND_API_KEY: 're_test', VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '' } as any);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toContain('Tree House');
+    expect(emails[0].match(/\+\$40\.00/g)).toHaveLength(2);
+    expect(emails[0]).toContain('1 wishlist set<');
+    expect(emails[0]).toContain('1 of your sets is retiring soon');
   });
 
   it('stops the weekly digest email for an unsubscribed user', async () => {

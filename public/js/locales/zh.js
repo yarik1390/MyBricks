@@ -1819,6 +1819,13 @@ Object.assign(zh.portfolio, { crackVault: '破解 Brickvault', crackVaultLabel: 
 Object.assign(zh.market, {"pcAttributionNew": "全新状态估值参考 PriceCharting", "pcAttributionUsed": "二手状态估值参考 PriceCharting", "pcAttributionHomepage": " — 数据来源主页：pricecharting.com", "estimatedNotRealized": "估算价值 — 非实际销售收入", "historySnapshotNote": "每日综合估值快照，非各来源的原始数据", "sourcesGeneric": "数据来源与合作伙伴"});
 Object.assign(zh.detail, {"historyValue": "价值", "historyMarket": "市场", "historyResale": "转售", "estimateNoSales": "估算 — 此套装暂无近期市场成交记录"});
 
+Object.assign(zh.market, { guideBasis: "价格指南" });
+Object.assign(zh.bvFirst, {
+  valueTitle: "你的乐高收藏值多少钱？",
+  valueLead: "扫描条形码或搜索套装，查看预估转售价格。",
+  preferences: "偏好设置",
+  importCollection: "导入收藏",
+});
 export default zh;
 Object.assign(zh.detail, { movementUp: '{days} 天内上涨 {pct}%', movementDown: '{days} 天内下跌 {pct}%', movementResaleUp: ' · 转售价格也上涨了', movementResaleDown: ' · 转售价格也下跌了', movementMarketUp: ' · 市场价也上涨了', movementMarketDown: ' · 市场价也下跌了' });
 

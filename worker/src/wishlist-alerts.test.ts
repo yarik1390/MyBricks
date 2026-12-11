@@ -32,6 +32,18 @@ describe('runWishlistAlerts', () => {
     expect(wl!.alerted_at).toBeTruthy(); // cooldown stamped
   });
 
+  it('looks past a full page of untrusted candidates before applying the send limit', async () => {
+    await db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num, name, current_value, valuation_method) VALUES
+        ('weak','Estimate', 25, 'formula_bulk'), ('strong','Market', 50, 'market')`),
+      db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<200)
+        INSERT INTO user_wishlist (user_id,set_num,target_price) SELECT 'u'||i,'weak',60 FROM n`),
+      db.prepare(`INSERT INTO user_wishlist (user_id,set_num,target_price) VALUES ('u1','strong',60)`),
+    ]);
+    expect((await runWishlistAlerts(e)).fired).toBe(1);
+    expect(await db.prepare('SELECT set_num FROM wishlist_alerts').first('set_num')).toBe('strong');
+  });
+
   it('respects the 7-day drop cooldown', async () => {
     await db.batch([
       db.prepare(`INSERT INTO lego_sets (set_num, name, current_value, valuation_method) VALUES ('D-2','Recent', 50, 'market')`),
@@ -212,16 +224,50 @@ describe('runWishlistAlerts — blended value + confidence gate', () => {
     await db.batch([
       // Sealed 800 is past the 600 target, but a built copy is worth 500: silent.
       db.prepare(`INSERT INTO lego_sets (set_num, name, current_value, ebay_used_value, valuation_method) VALUES ('U-1','Built Copy', 800, 500, 'market')`),
-      db.prepare(`INSERT INTO set_valuation_state (set_num, condition, fair_value) VALUES ('U-1', 'used_complete', 500)`),
+      db.prepare(`INSERT INTO set_valuation_state (set_num, condition, fair_value, confidence) VALUES ('U-1', 'used_complete', 500, 'medium')`),
       db.prepare(`INSERT INTO user_collection (user_id, set_num, condition, sell_target) VALUES ('u1','U-1', 'used_good', 600)`),
       // Its used value (650) is past the target: fires at 650.
       db.prepare(`INSERT INTO lego_sets (set_num, name, current_value, ebay_used_value, valuation_method) VALUES ('U-2','Parts Copy', 900, 650, 'market')`),
-      db.prepare(`INSERT INTO set_valuation_state (set_num, condition, fair_value) VALUES ('U-2', 'used_complete', 650)`),
+      db.prepare(`INSERT INTO set_valuation_state (set_num, condition, fair_value, confidence) VALUES ('U-2', 'used_complete', 650, 'medium')`),
       db.prepare(`INSERT INTO user_collection (user_id, set_num, condition, sell_target) VALUES ('u1','U-2', 'used_acceptable', 600)`),
     ]);
     expect((await runWishlistAlerts(e)).sellTargets).toBe(1);
     const alert = await db.prepare(`SELECT set_num, current_value FROM wishlist_alerts WHERE alert_type='sell_target'`).first<{ set_num: string; current_value: number }>();
     expect(alert).toEqual({ set_num: 'U-2', current_value: 650 });
+  });
+
+  it('uses the saved condition, V3 confidence and opened cap for spikes and targets', async () => {
+    await db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num, name, current_value, blended_value, blended_confidence, bl_new_value, bl_new_qty)
+        VALUES ('X-1','Built',200,200,'high',120,5), ('X-2','Opened',200,200,'high',120,5),
+               ('X-3','Used',80,80,'low',60,4), ('X-4','Uncertain',200,200,'high',180,4)`),
+      db.prepare(`INSERT INTO user_collection (user_id,set_num,condition,purchase_price,sell_target) VALUES
+        ('u1','X-1','used_good',100,140),('u1','X-2','new',100,140),
+        ('u1','X-3','used_acceptable',100,140),('u1','X-4','sealed',100,140)`),
+      db.prepare(`INSERT INTO set_valuation_state (set_num,condition,fair_value,confidence) VALUES
+        ('X-1','used_complete',90,'high'),('X-2','new_sealed',200,'high'),
+        ('X-3','used_complete',151,'medium'),('X-4','new_sealed',199,'low')`),
+    ]);
+    const result = await runWishlistAlerts({ ...e, PRICING_V3_READ_PERCENT: '100' });
+    expect(result.spikes).toBe(1);
+    expect(result.sellTargets).toBe(1);
+    const alerts = await db.prepare('SELECT set_num,current_value FROM wishlist_alerts').all();
+    expect(alerts.results).toEqual(Array(2).fill({ set_num: 'X-3', current_value: 151 }));
+  });
+
+  it('compares targets to the displayed rollout price and keeps real offers distinct', async () => {
+    await db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num,name,current_value,blended_confidence) VALUES
+        ('D-10','Cheap',90,'high'),('D-11','Dear',40,'high'),('D-12','Offer',20,'low')`),
+      db.prepare(`INSERT INTO set_valuation_state (set_num,condition,fair_value,confidence) VALUES
+        ('D-10','new_sealed',45,'medium'),('D-11','new_sealed',88,'high'),('D-12','new_sealed',25,'low')`),
+      db.prepare(`INSERT INTO set_market_ext (set_num,pa_in_stock,pa_lowest_offer) VALUES ('D-12',1,49)`),
+      db.prepare(`INSERT INTO user_wishlist (user_id,set_num,target_price) VALUES ('u1','D-10',50),('u1','D-11',50),('u1','D-12',50)`),
+    ]);
+    const result = await runWishlistAlerts({ ...e, PRICING_V3_READ_PERCENT: '100' });
+    expect(result.fired).toBe(2);
+    const alerts = await db.prepare('SELECT set_num,current_value FROM wishlist_alerts ORDER BY set_num').all();
+    expect(alerts.results).toEqual([{ set_num: 'D-10', current_value: 45 }, { set_num: 'D-12', current_value: 49 }]);
   });
 
   it('ignores formula-only values for sell targets', async () => {

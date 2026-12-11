@@ -16,6 +16,7 @@ test('Ukrainian first run respects the selected language', async ({ page }) => {
   await expect(welcome.locator('.bv-note')).toContainText(/пристро/);
   await expect(page.locator('#welContinue')).not.toHaveText('Continue');
   await page.screenshot({ path: 'artifacts/ui-ux-audit-2026-09-14/29-onboarding-after.png', animations: 'disabled' });
+  await page.locator('#welPrefs summary').click();
   await expect(page.locator('#welMode .bv-row__trail')).toHaveText('Інвестор');
   await page.locator('#welMode').click();
   const modes = page.locator('#welModeSheet');

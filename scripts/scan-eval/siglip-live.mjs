@@ -6,6 +6,8 @@
 //   0.20, else the AI steps ("to AI").
 // For both SigLIP variants (with extra official views, catalog photo only).
 // Needs WORKER_URL, ADMIN_JWT; ImageMagick `convert` if available.
+import { createHash } from 'node:crypto';
+import { MIN_HOLDOUT, validateHoldout } from './holdout.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -15,7 +17,12 @@ const LIMIT = Number(process.env.LIMIT || 0);
 const GAP_MS = Number(process.env.GAP_MS || 3000);
 if (!JWT) throw new Error('ADMIN_JWT missing');
 
-const photos = JSON.parse(readFileSync(new URL('./test-photos.json', import.meta.url), 'utf8'));
+const holdout = process.env.HOLDOUT_FILE;
+const photos = JSON.parse(readFileSync(holdout || new URL('./test-photos.json', import.meta.url), 'utf8'));
+if (holdout) {
+  if (LIMIT > 0) throw new Error('Run the entire holdout without LIMIT');
+  console.log(validateHoldout(photos));
+}
 const list = LIMIT > 0 ? photos.slice(0, LIMIT) : photos;
 const bare = (id) => String(id || '').replace(/-\d+$/, '');
 const same = (a, b) => !!a && bare(a) === bare(b);
@@ -32,6 +39,8 @@ for (const [i, p] of list.entries()) {
     const r = await fetch(p.url, { headers: { 'User-Agent': 'BricksVault scan eval' }, signal: AbortSignal.timeout(30_000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     let buf = Buffer.from(await r.arrayBuffer());
+    if (holdout && createHash('sha256').update(buf).digest('hex') !== p.sha256.toLowerCase())
+      throw new Error('Photo bytes changed');
     if (hasConvert) {
       writeFileSync('/tmp/in.jpg', buf);
       execFileSync('convert', ['/tmp/in.jpg', '-resize', '1024x1024>', '-quality', '85', '/tmp/out.jpg']);
@@ -80,9 +89,9 @@ for (const [i, p] of list.entries()) {
 }
 
 const ok = rows.filter((r) => !r.error);
-const tally = (key) => {
+const tally = (key, group = ok) => {
   const t = { right: 0, wrong: 0, ai: 0, siglipRight: 0, siglipWrong: 0 };
-  for (const r of ok) {
+  for (const r of group) {
     const a = r[key];
     if (a.step === 'ai') t.ai++;
     else if (same(a.id, r.set)) { t.right++; if (a.step === 'siglip') t.siglipRight++; }
@@ -94,7 +103,7 @@ const unsure = ok.filter((r) => r.b_kind !== 'accepted');
 const top1 = (key) => unsure.filter((r) => same(r[key]?.ranked?.[0]?.id, r.set)).length;
 const bAccepted = ok.filter((r) => r.b_kind === 'accepted');
 const lines = [
-  `# SigLIP live check (${new Date().toISOString().slice(0, 16)}Z)`,
+  `# SigLIP ${holdout ? 'independent photo check' : 'baseline check'} (${new Date().toISOString().slice(0, 16)}Z)`,
   '',
   `${ok.length} of ${rows.length} photos checked (${rows.length - ok.length} failed to download/check). SigLIP vector for ${ok.filter((r) => r.vector).length}.`,
   `Brickognize confident: ${bAccepted.length} (right ${bAccepted.filter((r) => same(r.b_top, r.set)).length}). Unsure: ${unsure.length} (right set in its top 5: ${unsure.filter((r) => r.b_in_top5).length}).`,
@@ -106,6 +115,14 @@ const lines = [
     return `| ${label} | ${t.right} | ${t.wrong} | ${t.ai} | ${t.siglipRight} / ${t.siglipWrong} | ${top1(f)} of ${unsure.length} |`;
   }),
   '',
+  '| View | Checked | Right | Wrong | To AI |',
+  '|---|---|---|---|---|',
+  ...['built', 'box', 'partial'].map(kind => {
+    const group = ok.filter(r => r.kind === kind);
+    const t = tally('app_views', group);
+    return `| ${kind} | ${group.length} | ${t.right} | ${t.wrong} | ${t.ai} |`;
+  }),
+  '',
   'Wrong SigLIP answers:',
   ...ok.filter((r) => (r.app_views.step === 'siglip' && !same(r.app_views.id, r.set)) || (r.app_catalog.step === 'siglip' && !same(r.app_catalog.id, r.set)))
     .map((r) => `- ${r.set} (${r.kind}) views -> ${r.app_views.id ?? 'AI'}, catalog -> ${r.app_catalog.id ?? 'AI'}; Brickognize top ${r.b_top} ${r.b_score}; ${r.url}`),
@@ -114,3 +131,4 @@ writeFileSync('scan-eval-out/siglip-live.json', JSON.stringify(rows, null, 1));
 writeFileSync('scan-eval-out/siglip-live.md', lines.join('\n') + '\n');
 console.log('\n' + lines.join('\n'));
 if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n', { flag: 'a' });
+if (holdout && ok.length < MIN_HOLDOUT) throw new Error('Fewer than 500 photos completed the check');

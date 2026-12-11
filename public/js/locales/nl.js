@@ -1819,6 +1819,13 @@ Object.assign(nl.portfolio, { crackVault: 'Kraak de Brickvault', crackVaultLabel
 Object.assign(nl.market, {"pcAttributionNew": "Nieuwstaat gewaardeerd met PriceCharting", "pcAttributionUsed": "Gebruikte staat gewaardeerd met PriceCharting", "pcAttributionHomepage": " — bronhomepage: pricecharting.com", "estimatedNotRealized": "Geschatte waarde — geen gerealiseerde opbrengst", "historySnapshotNote": "Dagelijkse momentopnamen van de gecombineerde waarde, geen ruwe brongegevens", "sourcesGeneric": "Databronnen en partners"});
 Object.assign(nl.detail, {"historyValue": "Waarde", "historyMarket": "Markt", "historyResale": "Doorverkoop", "estimateNoSales": "Schatting — nog geen recente marktverkopen voor deze set"});
 
+Object.assign(nl.market, { guideBasis: "Prijsgids" });
+Object.assign(nl.bvFirst, {
+  valueTitle: "Hoeveel is je LEGO-collectie waard?",
+  valueLead: "Scan een streepjescode of zoek een set om de geschatte verkoopwaarde te zien.",
+  preferences: "Voorkeuren",
+  importCollection: "Collectie importeren",
+});
 export default nl;
 Object.assign(nl.detail, { movementUp: '{pct}% hoger in {days} dagen', movementDown: '{pct}% lager in {days} dagen', movementResaleUp: ' · doorverkoopprijzen stegen ook', movementResaleDown: ' · doorverkoopprijzen daalden ook', movementMarketUp: ' · de marktprijs steeg ook', movementMarketDown: ' · de marktprijs daalde ook' });
 

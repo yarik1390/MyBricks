@@ -39,7 +39,10 @@ test('a fresh device lands in Welcome; choices apply in place and finishing mark
   await page.goto('/#/', { waitUntil: 'domcontentloaded' });
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/welcome');
   await expect(page.locator('#welTitle')).toHaveText('Welcome, Sam');
-  await expect(page.locator('.bv-wel__step')).toHaveText('Step 1 of 2');
+  await expect(page.locator('#welScan')).toBeVisible();
+  await expect(page.locator('#welSearch')).toBeVisible();
+  await expect(page.locator('#welCurrency')).toBeHidden();
+  await page.locator('#welPrefs summary').click();
 
   await page.locator('#welCurrency').click();
   await page.locator('#welCurrencySelect').selectOption('EUR');
@@ -135,6 +138,10 @@ test('offline says when values are from and what will sync; an unreachable serve
   });
   await page.goto('/#/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#setList .bv-setrow')).toHaveCount(1);
+  // Offline browser contexts can still receive a successful mocked response.
+  // Disconnect the API fixture too, until the simulated reconnect below.
+  const disconnect = route => route.abort('internetdisconnected');
+  await page.route('**/api/**', disconnect);
   await page.context().setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   const bannerText = page.locator('#offlineBanner .offline-banner__text');
@@ -145,6 +152,7 @@ test('offline says when values are from and what will sync; an unreachable serve
   await expect(bannerText).toContainText(/3 changes will sync when you’re back$/);
   // (Drop the queued changes so reconnecting doesn't replay them and reload the vault.)
   await page.evaluate(() => localStorage.removeItem('bv_outbox'));
+  await page.unroute('**/api/**', disconnect);
   await page.context().setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('bv:api-ok')));
   await expect(page.locator('#offlineBanner')).toBeHidden();
@@ -218,4 +226,59 @@ test.describe('large screens', () => {
     await expect(pane).toHaveCount(0);
     await expect(page.locator('body')).not.toHaveClass(/bv-two-pane/);
   });
+});
+
+test('guest sees the same built price and gain after adding, editing and reloading', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem('bv_session');
+    if (location.hash === '#/welcome') localStorage.removeItem('bv_setup_v1');
+    localStorage.setItem('bv_first_detected', '1');
+    localStorage.setItem('bv_guest_prefs', JSON.stringify({ currency: 'EUR', retail_market: 'FR' }));
+  });
+  const guide = { provider_family: 'ebay_market', signal_type: 'sold', sources: ['pricecharting'], identity_verified: true };
+  const quote = { confidence: 'medium', independent_family_count: 1, sample_count: 5, basis: [guide] };
+  await page.route('**/api/sets/75192-1', route => json(route, { set: {
+    set_num: '75192-1', name: 'Millennium Falcon', theme: 'Star Wars', year: 2017, pieces: 7541,
+    retail_price: 849.99, retail_local: { market: 'FR', currency: 'EUR', price: 849.99 },
+    current_value: 725, market_value: 830, values_withheld: true,
+    valuation: { read_enabled: true, new: { ...quote, fair_value: 830, low: 760, high: 900 },
+      used: { ...quote, fair_value: 654, low: 600, high: 700 } },
+  } }));
+  await page.goto('/#/welcome');
+  await page.locator('#welSearch').click();
+  await expect(page.locator('#catalogSearch')).toBeVisible();
+  await page.goto('/#/set/75192-1');
+  await expect(page.locator('.bv-valuecard__value')).toHaveText('€764');
+  await expect(page.locator('.bv-valuecard__facts')).toContainText('€849.99');
+  await page.locator('#addBtn').click();
+  await page.locator('#manageBtn').click();
+  await page.getByRole('button', { name: 'RRP €849.99' }).click();
+  await expect(page.locator('#qePrice')).toHaveValue('849.99');
+  await page.locator('#qeCondition [data-value="used_good"]').click();
+  await expect(page.locator('[data-qe-market]')).toContainText('€601.68');
+  await page.locator('#qeSave').click();
+  await expect(page.locator('.bv-valuecard__value')).toHaveText('€602');
+  await page.locator('[data-set-sheet="why"]').first().click();
+  await expect(page.locator('#whySheet')).toContainText('Price guide');
+  await expect(page.locator('#whySheet')).not.toContainText('5 verified sales');
+  await page.keyboard.press('Escape');
+  await page.goto('/#/');
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(page.locator('#heroValue')).toHaveText('€602');
+    await expect(page.locator('#vaultHeroSub')).toContainText('−€248');
+    await expect(page.locator('#setList')).toContainText('€602');
+  }
+  await page.locator('#vaultHero').click();
+  await expect(page.locator('#insightsPage')).toContainText('€602');
+  await expect(page.locator('#insightsPage')).toContainText('−€248');
+});
+
+test('insurance preview uses the owned price and number of copies', async ({ page }) => {
+  await page.route('**/api/collection', route => json(route, { items: [
+    { set_num: '75192-1', name: 'Falcon', condition: 'used_good', quantity: 2, market_value: 764, holding_market_value: 601 },
+  ], total_value: 1202, count: 1 }));
+  await page.route('**/api/minifigs?**', route => json(route, { minifigs: [], hasMore: false }));
+  await page.goto('/#/me/insurance');
+  await expect(page.locator('.bv-insprev__total')).toContainText('$1,202');
 });
