@@ -138,9 +138,10 @@ test('offline says when values are from and what will sync; an unreachable serve
   });
   await page.goto('/#/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#setList .bv-setrow')).toHaveCount(1);
-  // Let startup mocks settle. Playwright can fulfill intercepted API calls
-  // even when the browser is offline, sending a false reconnect signal.
-  await page.waitForLoadState('networkidle');
+  // Offline browser contexts can still receive a successful mocked response.
+  // Disconnect the API fixture too, until the simulated reconnect below.
+  const disconnect = route => route.abort('internetdisconnected');
+  await page.route('**/api/**', disconnect);
   await page.context().setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   const bannerText = page.locator('#offlineBanner .offline-banner__text');
@@ -151,6 +152,7 @@ test('offline says when values are from and what will sync; an unreachable serve
   await expect(bannerText).toContainText(/3 changes will sync when you’re back$/);
   // (Drop the queued changes so reconnecting doesn't replay them and reload the vault.)
   await page.evaluate(() => localStorage.removeItem('bv_outbox'));
+  await page.unroute('**/api/**', disconnect);
   await page.context().setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('bv:api-ok')));
   await expect(page.locator('#offlineBanner')).toBeHidden();
