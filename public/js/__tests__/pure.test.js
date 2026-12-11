@@ -183,9 +183,19 @@ describe('sold evidence pricing card', () => {
       basis({ sources: ['ebay_sold'], value: 120, sample_count: 4 }),
     ] } } });
 
-    assert.equal(result.sampleCount, 6);
+    // Only the actual eBay observations are countable, not the guide weight.
+    assert.equal(result.sampleCount, 4);
     assert.equal(result.familyCount, 1);
-    assert.equal(result.families[0].conditions[0].value, 130);
+    assert.equal(result.families[0].conditions[0].value, 120);
+  });
+
+  it('never counts guide weights as individual sales across conditions', () => {
+    const guide = { basis: [basis({ sources: ['pricecharting'], sample_count: 5 })] };
+    const set = { valuation: { new: guide, used: guide } };
+    assert.equal(deriveSoldEvidence(set).sampleCount, 0);
+    const html = soldEvidenceHTML(set);
+    assert.match(html, /PriceCharting/);
+    assert.doesNotMatch(html, /verified sales|eBay/);
   });
 
   it('excludes asking, unverified, and invalid-value basis entries', () => {

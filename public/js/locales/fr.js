@@ -1831,6 +1831,13 @@ Object.assign(fr.detail, {
   estimateNoSales: 'Estimation — aucune vente de marché récente pour ce set',
 });
 
+Object.assign(fr.market, { guideBasis: "Guide des prix" });
+Object.assign(fr.bvFirst, {
+  valueTitle: "Combien vaut votre collection LEGO ?",
+  valueLead: "Scannez un code-barres ou recherchez un set pour estimer sa valeur de revente.",
+  preferences: "Préférences",
+  importCollection: "Importer une collection",
+});
 export default fr;
 Object.assign(fr.detail, { movementUp: 'En hausse de {pct} % sur {days} jours', movementDown: 'En baisse de {pct} % sur {days} jours', movementResaleUp: ' · les prix de revente ont aussi augmenté', movementResaleDown: ' · les prix de revente ont aussi baissé', movementMarketUp: ' · le prix du marché a aussi augmenté', movementMarketDown: ' · le prix du marché a aussi baissé' });
 

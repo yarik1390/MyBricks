@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { optionalMember, requireMember } from '../auth';
 import { publicSetDetail } from '../lib/public-set-detail';
-import { edgeCached, invalidateSetDetail, setDetailCacheKey } from '../lib/edge-cache';
+import { edgeCached, invalidateSetDetail, RETAIL_MARKETS, setDetailCacheKey } from '../lib/edge-cache';
 import { formulaValuation, valuationExpiryModifier, isPlausibleMarketValue, independentRetailAnchor, plausibleAskValue } from '../lib/valuation';
 import { fetchSetPricing, fetchUsedPricing } from '../lib/bricklink';
 import { SORTS, NON_SET_DEMOTION, CATALOG_COLS, MARKET_EXT_JOIN, attachCatalogValuationState, toFtsPrefixQuery } from './sets-sql';
@@ -12,7 +12,7 @@ import { beDetailsFromRow } from '../lib/brickeconomy-stored';
 import { spendQuota } from '../lib/api-quota';
 import { getCachedPriceTrend } from '../lib/price-trend';
 import { fetchTracked } from '../lib/http';
-import { brickEconomyOn, enrichSetRecord, persistBlendedValue } from '../lib/market-sources';
+import { brickEconomyOn, enrichSetRecord, holdingValueForRollout, persistBlendedValue } from '../lib/market-sources';
 import { applySourceConfig } from '../lib/source-config';
 import { recentValueMedian } from '../lib/price-trend';
 import { isSearchIndexCorruption, rebuildSearchIndex } from '../lib/search-index';
@@ -626,7 +626,9 @@ app.get('/:setnum', async (c) => {
       ).bind(userId, setnum, `${setnum}-1`).first().catch(() => null)
       : Promise.resolve(null),
   ]);
-  const retailMarket = String(prefsRes?.retail_market || 'FR');
+  const guestMarket = String(c.req.query('market') || '').toUpperCase();
+  const retailMarket = !userId && RETAIL_MARKETS.includes(guestMarket)
+    ? guestMarket : String(prefsRes?.retail_market || 'FR');
 
   // 15 minutes, not 2. Measured on production: only 3.81% of sets change value
   // on any given day (532 changes across 16,008 day-pairs of snapshot history),
@@ -648,6 +650,13 @@ app.get('/:setnum', async (c) => {
   c.header('Vary', 'Authorization', { append: true });
   if (!userId && shared.set && typeof shared.set === 'object') {
     shared.set = publicSetDetail(shared.set as Record<string, unknown>);
+  }
+  // Only attach a quote to the private entry, outside the shared cache.
+  const quotes = shared._holdingQuotes as Record<string, number> | undefined;
+  delete shared._holdingQuotes;
+  if (entry && quotes) {
+    const condition = String(entry.condition);
+    entry.holding_market_value = quotes[condition.startsWith('used') ? 'used' : condition === 'new' ? 'new' : 'sealed'];
   }
   return c.json({ ...shared, entry: entry || null });
 });
@@ -872,7 +881,15 @@ async function buildSharedSetDetail(
     // set_minifigs, the trend and the trailing-history median were all fetched in
     // the opening wave above; `brickset` is null because enrichment now runs in
     // waitUntil (the frontend reads the persisted brickset_* columns on the set).
+    // Use the same raw inputs as the collection, before the display freshness
+    // filter removes older source fields. Never put an owner's data in cache.
+    const quote = (condition: string) => holdingValueForRollout({
+      ...resultSet, condition,
+      v3_new_fair: (resultSet.__valuation_new as { fair_value?: unknown } | undefined)?.fair_value,
+      v3_used_fair: (resultSet.__valuation_used as { fair_value?: unknown } | undefined)?.fair_value,
+    }, Number(c.env.PRICING_V3_READ_PERCENT || 0));
     return c.json({
+      _holdingQuotes: comingSoon ? undefined : { used: quote('used_good'), new: quote('new'), sealed: quote('sealed') },
       set: enrichSetRecord(
         { ...resultSet, retired: !!resultSet.retired, coming_soon: comingSoon, upcoming_price: upcomingPrice, trend, brickset: null },
         valueHistory,

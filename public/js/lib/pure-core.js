@@ -46,6 +46,37 @@ export function isRepeatedSignup(d) {
   return Array.isArray(user.identities) && user.identities.length === 0;
 }
 
+/**
+ * Value of an OPENED copy (condition "new": box open, not built). BrickLink's
+ * new-sale average includes opened boxes, so when it has sales it caps the
+ * sealed value; with no BrickLink new sales the sealed value stands. Mirrors
+ * openedHoldingValue() in worker/src/lib/market-sources.ts.
+ * @param {Record<string, any>} set
+ */
+export function openedCopyValue(set = {}, sealedValue = 0) {
+  const sealed = Number(sealedValue) || 0;
+  const bl = Number(set.bl_new_value);
+  if (!(bl > 0) || !(Number(set.bl_new_qty) > 0)) return sealed;
+  return sealed > 0 ? Math.min(sealed, bl) : bl;
+}
+
+/** Per-copy USD. A server valuation applies only to the saved condition.
+ * @param {Record<string, any>} row
+ * @param {string} [condition]
+ */
+export function holdingValue(row = {}, condition = row.condition) {
+  if (row.value_withheld) return 0;
+  if (condition === row.condition && row.holding_market_value != null && Number(row.holding_market_value) >= 0)
+    return Number(row.holding_market_value);
+  if (row.coming_soon) return Number(row.upcoming_price) || Number(row.be_retail) || Number(row.retail_price) || 0;
+  const v3 = row.valuation?.read_enabled ? row.valuation : null;
+  const sealed = Number(v3?.new?.fair_value) || displayValueOf(row) || 0;
+  if (String(condition || '').startsWith('used')) {
+    return Number(v3?.used?.fair_value) || Number(row.ebay_used_value) || Number(row.used_value) || sealed;
+  }
+  return condition === 'new' ? openedCopyValue(row, sealed) : sealed;
+}
+
 // THE single source of a set/collection row's display value on the client:
 // the blended market value when present, then the persisted blend column, then
 // the formula current_value. Every surface (catalog card, vault row, set

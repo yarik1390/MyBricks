@@ -1819,6 +1819,13 @@ Object.assign(es.portfolio, { crackVault: 'Abre Brickvault', crackVaultLabel: 'J
 Object.assign(es.market, {"pcAttributionNew": "Estado nuevo valorado con PriceCharting", "pcAttributionUsed": "Estado usado valorado con PriceCharting", "pcAttributionHomepage": " — página de la fuente: pricecharting.com", "estimatedNotRealized": "Valor estimado — no son ingresos realizados", "historySnapshotNote": "Instantáneas diarias del valor combinado, no datos brutos de fuentes individuales", "sourcesGeneric": "Fuentes de datos y socios"});
 Object.assign(es.detail, {"historyValue": "Valor", "historyMarket": "Mercado", "historyResale": "Reventa", "estimateNoSales": "Estimación — aún no hay ventas recientes de este set"});
 
+Object.assign(es.market, { guideBasis: "Guía de precios" });
+Object.assign(es.bvFirst, {
+  valueTitle: "¿Cuánto vale tu colección de LEGO?",
+  valueLead: "Escanea un código de barras o busca un set para ver su valor de reventa estimado.",
+  preferences: "Preferencias",
+  importCollection: "Importar una colección",
+});
 export default es;
 Object.assign(es.detail, { movementUp: 'Sube un {pct} % en {days} días', movementDown: 'Baja un {pct} % en {days} días', movementResaleUp: ' · los precios de reventa también subieron', movementResaleDown: ' · los precios de reventa también bajaron', movementMarketUp: ' · el precio de mercado también subió', movementMarketDown: ' · el precio de mercado también bajó' });
 

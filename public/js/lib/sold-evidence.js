@@ -12,7 +12,20 @@
 // are collapsed so sales are never double-counted as independent.
 
 import { t, tPlural } from './i18n.js';
+import { pricechartingContributes } from './partner-attribution.js';
 import { escapeHtml } from './pure.js';
+
+// A guide's annual turnover is capped internally for weighting. Even a
+// mixed family has no defensible count of individual sales in this payload.
+export function usesAggregateGuide(item) {
+  return item?.provider_family === 'pricecharting' || pricechartingContributes([item]);
+}
+
+export function evidenceLabel(state) {
+  const basis = Array.isArray(state?.basis) ? state.basis : [];
+  if (basis.some(usesAggregateGuide)) return t('market.guideBasis');
+  return Number(state?.sample_count) > 0 ? tPlural('market.sales', Number(state.sample_count)) : '';
+}
 
 const SOLD_FAMILY_LABELS = {
   bricklink: 'BrickLink',
@@ -55,7 +68,8 @@ export function deriveSoldEvidence(set) {
       && Number(item.value) > 0;
     if (!valid) continue;
     const family = String(item.provider_family || 'market');
-    const count = Math.max(0, Number(item.sample_count) || 0);
+    const guide = usesAggregateGuide(item);
+    const count = guide ? 0 : Math.max(0, Number(item.sample_count) || 0);
     let conditions = families.get(family);
     if (!conditions) {
       conditions = new Map();
@@ -67,13 +81,14 @@ export function deriveSoldEvidence(set) {
       // as one source: keep the row with the largest sample and never sum
       // sales that aren't independent. Any fresh signal makes the row fresh.
       existing.fresh = existing.fresh || item.fresh === true;
-      if (count >= existing.saleCount) {
+      if (count > existing.saleCount || (count === existing.saleCount && !guide)) {
+        existing.guide = guide;
         existing.saleCount = count;
         existing.value = Number(item.value);
       }
     } else {
       conditions.set(condition, {
-        condition, value: Number(item.value), saleCount: count, fresh: item.fresh === true,
+        condition, value: Number(item.value), saleCount: count, guide, fresh: item.fresh === true,
       });
     }
   }
@@ -116,18 +131,18 @@ export function soldEvidenceHTML(set, fmtMoney = (n) => (Number.isFinite(Number(
         <p class="sold-evidence-note" style="margin:0;line-height:1.5;">${escapeHtml(t(withheld ? 'market.soldEvidenceSignedOut' : 'market.soldEvidenceFallback'))}</p>
       </article>`;
   }
-  const headline = escapeHtml(t('market.soldEvidenceHeadline', {
+  const headline = !evidence.sampleCount ? escapeHtml(t('market.soldEvidenceTitle')) : escapeHtml(t('market.soldEvidenceHeadline', {
     sales: tPlural('market.soldEvidenceSales', evidence.sampleCount),
     markets: tPlural('market.soldEvidenceMarketplaces', evidence.familyCount),
   }));
   const rows = evidence.families.map((family) => {
-    const label = escapeHtml(SOLD_FAMILY_LABELS[family.providerFamily] || 'Marketplace');
+    const label = escapeHtml(family.conditions.every(row => row.guide) ? 'PriceCharting' : (SOLD_FAMILY_LABELS[family.providerFamily] || 'Marketplace'));
     const condRows = family.conditions.map((cond) => `
       <div class="sold-evidence-row">
         <span>${escapeHtml(cond.fresh ? t('market.soldEvidenceFresh') : t('market.soldEvidenceOlder'))}</span>
         <span>${escapeHtml(soldConditionLabel(cond.condition))}</span>
         <strong>${fmtMoney(cond.value)}</strong>
-        <span class="sold-evidence-note">${escapeHtml(tPlural('market.soldEvidenceSales', cond.saleCount))}</span>
+        <span class="sold-evidence-note">${cond.guide ? escapeHtml(t('market.guideBasis')) : cond.saleCount ? escapeHtml(tPlural('market.soldEvidenceSales', cond.saleCount)) : '—'}</span>
       </div>`).join('');
     return `
       <section class="sold-evidence-family" aria-label="${label}">

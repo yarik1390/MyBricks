@@ -5,7 +5,7 @@ import { alertEmailHTML, type AlertEmailSet } from '../lib/alert-email';
 import { sendDiscordAlert } from '../lib/discord';
 import { sendWebPush } from '../lib/webpush';
 import { sendNativePushToUser } from '../lib/firebase-push';
-import { holdingValueForRollout } from '../lib/market-sources';
+import { holdingValueForRollout, pricingV3ReadEnabled, type HoldingValuationRow } from '../lib/market-sources';
 import { earlyAccessPro } from '../lib/early-access';
 import { isSynthesizedRetail } from '../lib/valuation';
 
@@ -115,52 +115,82 @@ async function loadAlertPrefs(env: Env, userIds: string[]): Promise<Map<string, 
   return byId;
 }
 
+type PriceRow = HoldingValuationRow & {
+  user_id: string; set_num: string; set_name: string; image_url: string | null;
+  retail_price: number | null; theme: string | null; year: number | null; pieces: number | null;
+  v3_new_confidence?: string; v3_used_confidence?: string;
+  blended_confidence?: string; valuation_method?: string;
+};
+
+// A price and its trust check must refer to the same condition and rollout.
+type TrustFields = HoldingValuationRow & {
+  blended_confidence?: unknown; valuation_method?: unknown;
+  v3_new_confidence?: unknown; v3_used_confidence?: unknown;
+};
+
+function trustedPrice(row: TrustFields, percent: number) {
+  const value = holdingValueForRollout(row, percent);
+  if (!(value > 0)) return null;
+  const used = String(row.condition || '').startsWith('used');
+  const v3 = pricingV3ReadEnabled(row.set_num, percent) || Number(row.pc_new_value) > 0 || Number(row.pc_complete_value) > 0;
+  // A sealed fallback alone is insufficient to page a used-copy owner.
+  if (used && !(Number(row.ebay_used_value) > 0 || Number(row.used_value) > 0 || (v3 && Number(row.v3_used_fair) > 0))) return null;
+  if (v3 && Number(used ? row.v3_used_fair : row.v3_new_fair) > 0) {
+    const confidence = used ? row.v3_used_confidence : row.v3_new_confidence;
+    return confidence === 'high' || confidence === 'medium' ? value : null;
+  }
+  const trusted = row.blended_confidence === 'high' || row.blended_confidence === 'medium'
+    || (!(Number(row.blended_value) > 0) && !['formula_bulk', 'local', 'ai'].includes(String(row.valuation_method ?? '')));
+  return trusted ? value : null;
+}
+
+const priceColumns = `
+  ls.name AS set_name, ls.image_url, ls.retail_price, ls.theme, ls.year, ls.pieces,
+  ls.blended_value, ls.current_value, ls.blended_confidence, ls.valuation_method,
+  ls.pc_new_value, ls.pc_complete_value, svn.fair_value AS v3_new_fair, svn.confidence AS v3_new_confidence`;
+
+// Evaluate trust before counting a match toward the send limit. Use a cursor
+// so a block of low-confidence prices cannot hide later eligible collectors.
+async function* priceCandidates<T>(env: Env, sql: string, id: 'w.id' | 'uc.id') {
+  const pageSize = 200;
+  const query = env.DB.prepare(sql + ` AND ${id} > ? ORDER BY ${id} LIMIT ?`);
+  let cursor = 0;
+  while (true) {
+    const { results } = await query.bind(cursor, pageSize).all<T & { id?: number; collection_id?: number }>();
+    for (const row of results) yield row;
+    if (results.length < pageSize) return;
+    const last = results[results.length - 1];
+    cursor = Number(last.id ?? last.collection_id);
+  }
+}
+
 export async function runWishlistAlerts(env: Env) {
-  // Market-value leg fires on the BLENDED value (the same number the UI shows —
-  // withDisplayValue prefers blended) and only when that value is trustworthy:
-  // blend confidence high/medium, or (no blend yet) a real market valuation
-  // method. A raw single-source current_value dipping below target must not
-  // page anyone. The LIVE-OFFER leg stays ungated — an in-stock retail offer at
-  // or under target is always actionable regardless of valuation confidence.
-  const { results: rawResults } = await env.DB.prepare(`
-    SELECT w.id, w.user_id, w.set_num, w.target_price, w.alerted_at,
-           s.name as set_name, s.image_url, s.retail_price, s.theme, s.year, s.pieces,
-           COALESCE(NULLIF(s.blended_value, 0), s.current_value) AS current_value,
+  const percent = Number(env.PRICING_V3_READ_PERCENT || 0);
+  type TargetRow = PriceRow & { id: number; target_price: number; pa_lowest_offer: number | null; pa_in_stock: number; pa_best_merchant: string | null };
+  const rawResults = priceCandidates<TargetRow>(env, `
+    SELECT w.id, w.user_id, w.set_num, w.target_price, w.alerted_at, ${priceColumns},
            ext.pa_lowest_offer, ext.pa_in_stock, ext.pa_best_merchant
     FROM user_wishlist w
-    JOIN lego_sets s ON s.set_num = w.set_num
+    JOIN lego_sets ls ON ls.set_num = w.set_num
     LEFT JOIN set_market_ext ext ON ext.set_num = w.set_num
-    WHERE w.target_price IS NOT NULL
-      AND COALESCE(w.notify_target, 1) = 1
-      AND (
-        (
-          COALESCE(NULLIF(s.blended_value, 0), s.current_value) <= w.target_price
-          AND (
-            s.blended_confidence IN ('high', 'medium')
-            OR (
-              (s.blended_value IS NULL OR s.blended_value = 0)
-              AND COALESCE(s.valuation_method, '') NOT IN ('formula_bulk', 'local', 'ai')
-            )
-          )
-        )
-        OR (ext.pa_in_stock = 1 AND ext.pa_lowest_offer IS NOT NULL AND ext.pa_lowest_offer <= w.target_price)
-      )
+    LEFT JOIN set_valuation_state svn ON svn.set_num = w.set_num AND svn.condition = 'new_sealed'
+    WHERE w.target_price > 0 AND COALESCE(w.notify_target, 1) = 1
+      AND (COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) <= w.target_price
+        OR svn.fair_value <= w.target_price
+        OR (ext.pa_in_stock = 1 AND ext.pa_lowest_offer > 0 AND ext.pa_lowest_offer <= w.target_price))
       AND (w.alerted_at IS NULL OR w.alerted_at < datetime('now', '-7 days'))
-    LIMIT ?
-  `).bind(ALERTS_PER_KIND).all<{ id: number; user_id: string; set_num: string; target_price: number; set_name: string; current_value: number; image_url: string | null; retail_price: number | null; theme: string | null; year: number | null; pieces: number | null; pa_lowest_offer: number | null; pa_in_stock: number | null; pa_best_merchant: string | null }>();
+  `, 'w.id');
 
-  // The buyable price that triggered the alert: the lower of market value and the
-  // live pricesAPI offer (when in stock). When the live offer is the cheaper one,
-  // carry its merchant so the notification can name where to buy.
-  const results = rawResults.map((r) => {
-    const liveOffer = Number(r.pa_in_stock) === 1 ? r.pa_lowest_offer : null;
-    const buyPrice = liveOffer != null && liveOffer < r.current_value ? liveOffer : r.current_value;
-    return {
-      ...r,
-      current_value: buyPrice,
-      buy_merchant: buyPrice === liveOffer ? r.pa_best_merchant : null,
-    };
-  });
+  // Only an actual offer can be advertised as available at a merchant.
+  const results = [];
+  for await (const row of rawResults) {
+    const offer = Number(row.pa_lowest_offer);
+    const live = row.pa_in_stock === 1 && offer > 0 && offer <= row.target_price;
+    const value = live ? offer : trustedPrice(row, percent);
+    if (!value || value > row.target_price) continue;
+    results.push({ ...row, current_value: value, buy_merchant: live ? row.pa_best_merchant : null, live });
+    if (results.length >= ALERTS_PER_KIND) break;
+  }
 
   if (!results.length) {
     const spike = await runSpikeAlerts(env);
@@ -211,7 +241,7 @@ export async function runWishlistAlerts(env: Env) {
         sendDiscordAlert(prefs.discord_webhook_url, {
           host: appHost(env),
           title: `Price target reached: ${row.set_name}`,
-          description: `**${row.set_num}** is now available at **${fmt(row.current_value)}**${at}, at or below your target of ${fmt(row.target_price)}.`,
+          description: `**${row.set_num}** ${row.live ? "is available at" : "has an estimated value of"} **${fmt(row.current_value)}**${at}, at or below your target of ${fmt(row.target_price)}.`,
           color: 0x22c55e,
           imageUrl: row.image_url ?? undefined,
           url: appLink(env, `#/set/${encodeURIComponent(row.set_num)}`),
@@ -239,35 +269,30 @@ export async function runWishlistAlerts(env: Env) {
 }
 
 async function runSpikeAlerts(env: Env): Promise<{ fired: number }> {
-  // Same trust rules as the drop leg: spike on the blended value the UI shows,
-  // and only when it's corroborated (high/medium) or a market method filled the
-  // gap — a single-source current_value jumping 30% is exactly the false-positive
-  // this job used to fire on.
-  const { results } = await env.DB.prepare(`
-    SELECT uc.id as collection_id, uc.user_id, uc.set_num, uc.purchase_price,
-           ls.name as set_name, ls.image_url, ls.retail_price, ls.theme, ls.year, ls.pieces,
-           COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) AS current_value
+  const percent = Number(env.PRICING_V3_READ_PERCENT || 0);
+  const candidates = priceCandidates<PriceRow & { collection_id: number; purchase_price: number }>(env, `
+    SELECT uc.id AS collection_id, uc.user_id, uc.set_num, uc.purchase_price, uc.condition,
+           ${priceColumns}, ls.used_value, ls.ebay_used_value, ls.bl_new_value, ls.bl_new_qty,
+           svu.fair_value AS v3_used_fair, svu.confidence AS v3_used_confidence
     FROM user_collection uc
     JOIN lego_sets ls ON ls.set_num = uc.set_num
+    LEFT JOIN set_valuation_state svn ON svn.set_num = ls.set_num AND svn.condition = 'new_sealed'
+    LEFT JOIN set_valuation_state svu ON svu.set_num = ls.set_num AND svu.condition = 'used_complete'
     LEFT JOIN user_prefs up ON up.user_id = uc.user_id
-    WHERE uc.purchase_price > 0
+    WHERE uc.purchase_price > 0 AND uc.deleted_at IS NULL
       AND ${categoryWanted('up', 'notify_big_moves')}
-      AND COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) > 1.30 * uc.purchase_price
-      AND (
-        ls.blended_confidence IN ('high', 'medium')
-        OR (
-          (ls.blended_value IS NULL OR ls.blended_value = 0)
-          AND COALESCE(ls.valuation_method, '') NOT IN ('formula_bulk', 'local', 'ai')
-        )
-      )
-      AND uc.deleted_at IS NULL
       AND (uc.spike_alerted_at IS NULL OR uc.spike_alerted_at < datetime('now', '-30 days'))
-    LIMIT ?
-  `).bind(ALERTS_PER_KIND).all<{
-    collection_id: number; user_id: string; set_num: string;
-    purchase_price: number; set_name: string; current_value: number; image_url: string | null;
-    retail_price: number | null; theme: string | null; year: number | null; pieces: number | null;
-  }>();
+      AND (ls.blended_value > 1.30 * uc.purchase_price OR ls.current_value > 1.30 * uc.purchase_price
+        OR svn.fair_value > 1.30 * uc.purchase_price OR svu.fair_value > 1.30 * uc.purchase_price
+        OR ls.used_value > 1.30 * uc.purchase_price OR ls.ebay_used_value > 1.30 * uc.purchase_price)
+  `, 'uc.id');
+  const results = [];
+  for await (const row of candidates) {
+    const value = trustedPrice(row, percent);
+    if (!value || value <= row.purchase_price * 1.30) continue;
+    results.push({ ...row, current_value: value });
+    if (results.length >= ALERTS_PER_KIND) break;
+  }
 
   if (!results.length) return { fired: 0 };
 
@@ -341,12 +366,13 @@ async function runSpikeAlerts(env: Env): Promise<{ fired: number }> {
 // corroborated or market-method values fire.
 export async function runSellTargetAlerts(env: Env): Promise<{ fired: number }> {
   const rolloutPercent = Number(env.PRICING_V3_READ_PERCENT || 0);
-  const { results: holdings } = await env.DB.prepare(`
+  const holdings = priceCandidates<TrustFields & Record<string, unknown>>(env, `
     SELECT uc.id AS collection_id, uc.user_id, uc.set_num, uc.condition, uc.sell_target, uc.sell_target_alerted_at,
            ls.name AS set_name, ls.image_url, ls.blended_confidence, ls.valuation_method,
            ls.current_value, ls.blended_value, ls.used_value,
            ls.ebay_used_value, ls.pc_new_value, ls.pc_complete_value,
            svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ls.bl_new_value, ls.bl_new_qty,
+           svn.confidence AS v3_new_confidence, svu.confidence AS v3_used_confidence,
            ${categoryWanted('up', 'notify_sell_targets')} AS wanted
     FROM user_collection uc
     JOIN lego_sets ls ON ls.set_num = uc.set_num
@@ -354,25 +380,24 @@ export async function runSellTargetAlerts(env: Env): Promise<{ fired: number }> 
     LEFT JOIN set_valuation_state svu ON svu.set_num = ls.set_num AND svu.condition = 'used_complete'
     LEFT JOIN user_prefs up ON up.user_id = uc.user_id
     WHERE uc.sell_target > 0 AND uc.deleted_at IS NULL
-  `).all<Record<string, unknown>>();
+  `, 'uc.id');
 
   const rearm: number[] = [];
   const results: {
     collection_id: number; user_id: string; set_num: string; sell_target: number;
     set_name: string; current_value: number; image_url: string | null;
   }[] = [];
-  for (const h of holdings || []) {
-    const value = holdingValueForRollout(h, rolloutPercent);
+  for await (const h of holdings) {
+    const value = trustedPrice(h, rolloutPercent);
+    if (!value) continue;
     const target = Number(h.sell_target);
     if (h.sell_target_alerted_at != null) {
       // Re-arm holdings whose value dropped back under their target.
       if (target > value) rearm.push(Number(h.collection_id));
       continue;
     }
-    const trusted = h.blended_confidence === 'high' || h.blended_confidence === 'medium'
-      || (!(Number(h.blended_value) > 0) && !['formula_bulk', 'local', 'ai'].includes(String(h.valuation_method ?? '')));
     // A switched-off category records nothing (see categoryWanted).
-    if (!Number(h.wanted) || !(value > 0) || value < target || !trusted || results.length >= ALERTS_PER_KIND) continue;
+    if (!Number(h.wanted) || !(value > 0) || value < target || results.length >= ALERTS_PER_KIND) continue;
     results.push({
       collection_id: Number(h.collection_id), user_id: String(h.user_id), set_num: String(h.set_num),
       sell_target: target, set_name: String(h.set_name ?? h.set_num), current_value: value,

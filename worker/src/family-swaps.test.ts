@@ -61,8 +61,8 @@ describe('family vault', () => {
     expect(view.vault.shared).toBe(1);
     const explorer = view.vault.sets.find((s: any) => s.set_num === '10497-1');
     expect(explorer.owners).toEqual([{ name: 'You', quantity: 1 }, { name: 'Alex', quantity: 2 }]);
-    // Same per-holding values as each member's own Vault total.
-    expect(view.vault.total_value).toBe(900 + 100 + 200 + 250);
+    // No V3 used quote yet. Use the Tree House's used price (180), not sealed (250).
+    expect(view.vault.total_value).toBe(900 + 100 + 200 + 180);
   });
 
   it('keeps one household per member and lets only the owner manage it', async () => {

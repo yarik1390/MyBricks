@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { requireMember } from '../auth';
 import { formulaValuation } from '../lib/valuation';
 import { fetchTracked } from '../lib/http';
-import { enrichSetRecord, holdingValueForRollout, openedHoldingValue, type HoldingValuationRow } from '../lib/market-sources';
+import { enrichSetRecord, holdingValueForRollout, type HoldingValuationRow } from '../lib/market-sources';
 import { logEvent } from '../lib/analytics';
 import type { Env, Variables } from '../types';
 import { runSyncProcess } from './google-sync';
@@ -139,21 +139,6 @@ app.get('/', async (c) => {
     trends[setNum] = { trend, slope: slopePctPerWeek };
   }
 
-  // Portfolio basis (Approach A): blended fair value where available, else the
-  // formula current_value. Used holdings are valued at their used-market price
-  // (real used comps when present), so condition affects the holding's worth —
-  // mirrors marketValueForCondition() on the front end.
-  const conditionValue = (r: Record<string, unknown>): number => {
-    const valuation = r.valuation as any;
-    const v3Enabled = valuation?.read_enabled === true;
-    const base = (v3Enabled ? Number(valuation?.new?.fair_value) : 0)
-      || Number(r.market_value) || Number(r.blended_value) || Number(r.current_value) || 0;
-    if (!String(r.condition || '').startsWith('used')) return openedHoldingValue(r, base);
-    const used = (v3Enabled ? Number(valuation?.used?.fair_value) : 0) || Number(r.ebay_used_value) || Number(r.used_value)
-      || 0;
-    return used || base;
-  };
-
   const stateFromColumns = (row: Record<string, unknown>, prefix: 'v3_new' | 'v3_used', condition: 'new_sealed' | 'used_complete') => {
     if (row[`${prefix}_fair`] == null) return undefined;
     const parse = (value: unknown) => { try { return JSON.parse(String(value || '[]')); } catch { return []; } };
@@ -183,10 +168,7 @@ app.get('/', async (c) => {
     // The payload's 24h BrickLink display gate strips bl_new_value / used_value
     // from `enriched`; the holding's worth must not change with that display
     // window (the daily snapshot reads the raw columns), so value it on them.
-    const marketVal = conditionValue({
-      ...enriched,
-      bl_new_value: row.bl_new_value, bl_new_qty: row.bl_new_qty, used_value: row.used_value,
-    });
+    const marketVal = holdingValueForRollout(row, Number(c.env.PRICING_V3_READ_PERCENT || 0));
     let annualizedRoi = null;
     if (row.purchased_at && Number(row.purchase_price) > 0 && marketVal > 0) {
       const years = (Date.now() - new Date(row.purchased_at as string).getTime()) / (365.25 * 24 * 3600 * 1000);
@@ -495,7 +477,7 @@ app.post('/sell', async (c) => {
 
 app.post('/import', async (c) => {
   const userId = c.get('userId');
-  const body = await c.req.json<{ rows?: unknown[]; overwrite?: boolean }>();
+  const body = await c.req.json<{ rows?: unknown[]; overwrite?: boolean; receipt?: boolean }>();
   const { rows, overwrite = false } = body;
   if (!Array.isArray(rows) || rows.length === 0) return c.json({ error: 'rows array required' }, 400);
   if (rows.length > 500) return c.json({ error: 'max 500 rows per import' }, 400);
@@ -534,7 +516,8 @@ app.post('/import', async (c) => {
     for (const r of results) known.add(r.set_num);
   }
 
-  for (const row of rows as Record<string, unknown>[]) {
+  const accepted: number[] = [];
+  for (const [index, row] of (rows as Record<string, unknown>[]).entries()) {
     const set_num = String(row.set_num || '').trim();
     if (!set_num) { errors.push({ row, reason: 'missing set_num' }); continue; }
 
@@ -614,6 +597,7 @@ app.post('/import', async (c) => {
         deleted_at = NULL
     `).bind(userId, set_num, quantity, condition, purchase_price, purchased_at,
         notes, storage_location, acquisition_source, is_complete, missing_pieces, sell_target));
+    accepted.push(index);
     if (!overwrite) ownedSets.add(key);
   }
 
@@ -628,7 +612,7 @@ app.post('/import', async (c) => {
     c.executionCtx.waitUntil(triggerGoogleSync(userId, c));
     scheduleBuildCacheRecompute(c.env, userId, c.executionCtx);
   }
-  return c.json({ imported, skipped, errors: errors.slice(0, 20), allDuplicates });
+  return c.json({ imported, skipped, errors: errors.slice(0, 20), allDuplicates, ...(body.receipt === true ? { accepted } : {}) });
 });
 
 // GET /api/collection/:id

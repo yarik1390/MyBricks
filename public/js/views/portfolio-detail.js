@@ -6,8 +6,9 @@ import { icon as kitIcon, iconBtn as kitIconBtn, row as kitRow, seg as kitSeg, f
 import { localMoneyToUsd, usdMoneyInputValue } from '../lib/money-input.js';
 import { derivePartOutDecision } from '../lib/part-out-decision.js';
 import { priceStripHTML, marketConfidenceHTML, marketSpreadHTML, marketDepthHTML, dealSignalHTML, partOutHTML, investmentPricingHTML, investmentPricingDetailHTML, soldEvidenceHTML } from './portfolio-detail-market.js';
-import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, openedCopyValue, estMark, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
+import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
 import { t, tPlural, getLocale, kidsXpMessage, kidsBadgeLabel } from '../lib/i18n.js';
+import { evidenceLabel } from '../lib/sold-evidence.js';
 import { pricechartingAttributionHTML } from '../lib/partner-attribution.js';
 import { figAvatarSVG } from '../lib/fig-avatar.js';
 import { state, invalidatePortfolio, markSetOwned } from '../state.js';
@@ -329,10 +330,16 @@ function titleBlockHTML(set) {
   </div>`;
 }
 
+function shopRetail(set) {
+  const local = set.retail_local;
+  const shop = String(state.me?.retail_market || "FR").toUpperCase();
+  return Number(local?.price) > 0 && local.currency && String(local.market || "").toUpperCase() === shop ? local : null;
+}
+
 function valueCardHTML(set, entry) {
   const v = copyValue(set, entry);
   const est = !(set.valuation?.read_enabled && Number(set.valuation?.new?.fair_value) > 0) && !!estMark(set);
-  const conf = valuationConfidencePresentation(set);
+  const conf = valuationConfidencePresentation(set, isUsedCopy(entry) ? "used" : "new");
   const range = set.coming_soon ? null : valueRange(set, entry);
   const forecast = set.coming_soon ? 0 : realForecast(set);
   const label = set.coming_soon ? t("bvSet.announcedRetail")
@@ -354,7 +361,7 @@ function valueCardHTML(set, entry) {
     // No range to draw: say where the number comes from instead.
     const note = set.coming_soon
       ? `<span class="detail-summary-src">Retail price, not resale value</span>`
-      : valueProvenanceHTML(set).replace(/^<div class="detail-summary-src">([\s\S]*)<\/div>$/, '<span class="detail-summary-src">$1</span>')
+      : valueProvenanceHTML(set, entry).replace(/^<div class="detail-summary-src">([\s\S]*)<\/div>$/, '<span class="detail-summary-src">$1</span>')
         || `<span class="detail-summary-src">${escapeHtml(t("bvSet.noRange"))}</span>`;
     rangeHTML = `<div class="bv-range__legend">${note}${why}</div>`;
   }
@@ -366,15 +373,13 @@ function valueCardHTML(set, entry) {
     const target = Number(entry.sell_target) > 0 ? Number(entry.sell_target) : null;
     facts.push(`<button type="button" class="bv-valuecard__fact bv-valuecard__fact--btn" data-set-sheet="target" id="sellTargetBtn"><span class="bv-label">${escapeHtml(t("bvSet.sellTarget"))}</span>
       <span class="bv-valuecard__factval">${target ? `<span class="bv-num">${escapeHtml(money0(target))}</span>` : `<span class="bv-valuecard__hint">${escapeHtml(t("bvSet.setTarget"))}</span>`}${kitIcon("edit", { size: 16 })}</span></button>`);
-  } else if (!entry && !set.coming_soon && Number(set.retail_price) > 0) {
+  } else if (!entry && !set.coming_soon && (shopRetail(set) || Number(set.retail_price) > 0)) {
     // LEGO.com's own price in the shop country when we hold it; otherwise the
     // US list price, labelled as such outside the US instead of passing a
     // converted "£513.49" off as the UK retail price.
-    const local = set.retail_local;
-    const shop = String(state.me?.retail_market || "FR").toUpperCase();
-    const localOk = local && Number(local.price) > 0 && local.currency && String(local.market || "").toUpperCase() === shop;
-    const retailLabel = localOk || shop === "US" ? t("bvSet.retail") : t("qa.retailUs");
-    const retailText = localOk ? fmtMoneyIn(Number(local.price), local.currency) : fmtMoney(Number(set.retail_price));
+    const local = shopRetail(set);
+    const retailLabel = local || state.me?.retail_market === "US" ? t("bvSet.retail") : t("qa.retailUs");
+    const retailText = local ? fmtMoneyIn(Number(local.price), local.currency) : fmtMoney(Number(set.retail_price));
     facts.push(`<div class="bv-valuecard__fact"><span class="bv-label">${escapeHtml(retailLabel)}</span><span class="bv-num">${escapeHtml(retailText)}</span></div>`);
   }
   const chip = isSimpleMode() || set.coming_soon ? "" : `<button type="button" class="bv-conf bv-conf--${escapeHtml(conf.tone)}" data-set-sheet="why" title="${escapeHtml(conf.detail)}">${conf.tone === "good" ? kitIcon("check", { size: 16, stroke: 2.4 }) : ""}<span>${escapeHtml(conf.label)}</span>${kitIcon("chev", { size: 14, stroke: 2.4 })}</button>`;
@@ -511,19 +516,27 @@ function repaintWith(set, entry) {
 // date bought and copies. Saves optimistically; offline edits go to the outbox.
 function openEditSheet(set, entry) {
   const ctx = capturedMoneyContext();
-  const market = setDisplayValue(set);
-  const rrp = Number(set.retail_price) || 0;
+  const market = copyValue(set, entry);
+  const local = shopRetail(set);
+  // Only prefill a local list price with a known conversion. Never substitute
+  // a converted US MSRP for a known local price if exchange rates are missing.
+  const source = local && capturedMoneyContext({ currency: local.currency });
+  const rrp = local ? (source.fallback ? 0 : Number(local.price) / source.rate) : Number(set.retail_price) || 0;
   const cond = entry.condition || "sealed";
+  const priceLabel = usd => fmtMoneyIn(usd * ctx.rate, ctx.currency);
+  const marketLabel = usd => t("bvSet.chipMarket", { price: priceLabel(usd) });
   const chips = [
-    rrp > 0 ? { usd: rrp, label: t("bvSet.chipRrp", { price: fmtMoney(rrp) }) } : null,
-    market > 0 ? { usd: market, label: t("bvSet.chipMarket", { price: money0(market) }) } : null,
+    rrp > 0 ? { usd: rrp, label: local || state.me?.retail_market === "US"
+      ? t("bvSet.chipRrp", { price: priceLabel(rrp) })
+      : t("qa.retailUs") + " " + priceLabel(rrp) } : null,
+    market > 0 ? { usd: market, label: marketLabel(market), market: true } : null,
     { usd: 0, label: t("bvSet.chipGift", { price: money0(0) }) },
   ].filter(Boolean);
   showSheet(kitSheetBody({
     title: t("bvSet.editTitle"),
     inner: `<form class="bv-form" id="quickEditForm" novalidate>
       ${kitField({ id: "qePrice", label: t("bvSet.pricePaid"), value: usdMoneyInputValue(entry.purchase_price, ctx), placeholder: "0.00", mono: true, prefix: moneySymbol(ctx), inputmode: "decimal", autocomplete: "off" })}
-      <div class="bv-chips bv-chips--wrap">${chips.map(c => `<button type="button" class="bv-chip" data-qe-price="${escapeHtml(usdMoneyInputValue(c.usd, ctx))}">${escapeHtml(c.label)}</button>`).join("")}</div>
+      <div class="bv-chips bv-chips--wrap">${chips.map(c => `<button type="button" class="bv-chip" data-qe-price="${escapeHtml(usdMoneyInputValue(c.usd, ctx))}"${c.market ? ' data-qe-market' : ''}>${escapeHtml(c.label)}</button>`).join("")}</div>
       <div class="bv-field"><span class="bv-field__label">${escapeHtml(t("bvSet.condition"))}</span>
         ${kitSeg(CONDITION_SEG.map(([value, key]) => ({ label: t(key), value, current: cond === value })), { label: t("bvSet.condition"), id: "qeCondition" })}</div>
       <div class="bv-form-grid">
@@ -543,6 +556,12 @@ function openEditSheet(set, entry) {
   $$("#sheet [data-qe-price]").forEach(b => b.addEventListener("click", () => { $("#qePrice").value = b.dataset.qePrice; haptic("light"); }));
   $$("#qeCondition [data-value]").forEach(b => b.addEventListener("click", () => {
     $$("#qeCondition [data-value]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    const chip = $("#quickEditForm [data-qe-market]");
+    if (chip) {
+      const value = b.dataset.value === entry?.condition ? copyValue(set, entry) : holdingValue(set, b.dataset.value);
+      chip.dataset.qePrice = usdMoneyInputValue(value, ctx);
+      chip.textContent = marketLabel(value);
+    }
     haptic("light");
   }));
   $("#qeMore")?.addEventListener("click", () => hideSheet());
@@ -763,13 +782,13 @@ function openRecordSaleSheet(set, entry) {
 // market evidence that used to sit behind "Pricing details".
 function openWhySheet(set, entry) {
   const v = copyValue(set, entry);
-  const conf = valuationConfidencePresentation(set);
+  const conf = valuationConfidencePresentation(set, isUsedCopy(entry) ? "used" : "new");
   showSheet(kitSheetBody({
     title: t("bvSet.whyPrice", { price: money0(v) }),
     id: "whySheet",
     inner: `<div class="bv-why__head"><span class="bv-num bv-why__value">${escapeHtml(money0(v))}</span>${isSimpleMode() ? "" : `<span class="bv-conf bv-conf--${escapeHtml(conf.tone)}">${escapeHtml(conf.label)}</span>`}</div>
       <p class="bv-sheet__sub bv-why__detail">${escapeHtml(conf.detail)}</p>
-      ${valueProvenanceHTML(set)}
+      ${valueProvenanceHTML(set, entry)}
       ${isSimpleMode() ? "" : `<div class="pricing-details-sheet bv-why__body">${pricingDetailsHTML(set, entry)}</div>`}
       <div class="bv-btn-row">
         <a class="bv-btn bv-btn--outline" href="/methodology.html">${kitIcon("info", { size: 20 })}<span>${escapeHtml(t("bvSet.howWePrice"))}</span></a>
@@ -982,27 +1001,16 @@ async function shareSet(set) {
 const isUsedCopy = (entry) => String(entry?.condition || "").startsWith("used");
 const isOpenedCopy = (entry) => entry?.condition === "new";
 
-// The value of YOUR copy, as the Vault row and /api/collection value it: a
-// built or parts copy is worth the used market (the v3 used fair value when
-// the v3 read is on, else the legacy used chain); an opened copy is capped at
-// BrickLink's new-sale average; sealed copies — and sets you don't own — use
-// the page's sealed value.
 function copyValue(set, entry) {
-  if (set.coming_soon) return setDisplayValue(set);
-  if (isOpenedCopy(entry)) return openedCopyValue(set, setDisplayValue(set));
-  if (!isUsedCopy(entry)) return setDisplayValue(set);
-  if (set.valuation?.read_enabled) return Number(set.valuation?.used?.fair_value) || setDisplayValue(set);
-  return Number(marketValueForCondition(set, entry.condition)) || setDisplayValue(set);
+  if (entry?.holding_market_value != null && !set.coming_soon) return holdingValue(entry);
+  return holdingValue(set, entry?.condition || "sealed");
 }
 
 // The value the page actually displays: the shared displayValueOf chain
 // (market_value → blended_value → current_value) so the headline, the add
 // button, the catalog card and the vault row all show the SAME number.
 function setDisplayValue(set) {
-  // Coming-soon sets aren't released yet — there's no market, so show the
-  // announced retail (from the upcoming feed, else MSRP), not a formula estimate.
-  if (set.coming_soon) return Number(set.upcoming_price) || Number(set.be_retail) || Number(set.retail_price) || 0;
-  return (set.valuation?.read_enabled && Number(set.valuation?.new?.fair_value)) || displayValueOf(set);
+  return holdingValue(set, "sealed");
 }
 
 
@@ -1042,18 +1050,20 @@ function packagingLabel(v) {
 
 // Provenance under the headline value: where the number comes from, in one
 // plain line. Market values cite the signal count + range; estimates say so.
-function valueProvenanceHTML(set) {
+function valueProvenanceHTML(set, entry) {
   if (set.coming_soon) return '';
-  const v3 = set.valuation?.read_enabled ? set.valuation?.new : null;
+  const condition = isUsedCopy(entry) ? 'used' : 'new';
+  const v3 = set.valuation?.read_enabled ? set.valuation[condition] : null;
   if (Number(v3?.fair_value) > 0) {
     const families = Number(v3.independent_family_count || 0);
-    const sales = Number(v3.sample_count || 0);
+    const sales = evidenceLabel(v3);
     const lo = Number(v3.low), hi = Number(v3.high);
     const range = lo > 0 && hi > 0
       ? t('detail.likelyRange', { low: fmtMoney(lo, { cents: 0 }), high: fmtMoney(hi, { cents: 0 }) })
       : '';
-    return `<div class="detail-summary-src">${tPlural('market.families', families)} · ${tPlural('market.sales', sales)}${range} · <a href="/methodology.html" style="color:inherit;text-decoration:underline;">How we price</a>${pcCreditHTML(set)}</div>`;
+    return `<div class="detail-summary-src">${tPlural('market.families', families)}${sales ? ' · ' + escapeHtml(sales) : ''}${range} · <a href="/methodology.html" style="color:inherit;text-decoration:underline;">How we price</a>${pcCreditHTML(set, condition)}</div>`;
   }
+  if (condition === "used") return "";
   if (Number(set.market_value) > 0) {
     const n = Array.isArray(set.market_value_basis) ? set.market_value_basis.length : 0;
     const lo = Number(set.market_value_low), hi = Number(set.market_value_high);
@@ -1075,8 +1085,8 @@ function valueProvenanceHTML(set) {
 // PriceCharting partner credit — renders only when PC actually contributes to
 // the valuation basis. Verified numeric id → direct product link; otherwise a
 // clearly-labeled homepage fallback. Guest-safe: renders '' without fields.
-function pcCreditHTML(set) {
-  const attribution = pricechartingAttributionHTML(set);
+function pcCreditHTML(set, conditionBasis = 'new') {
+  const attribution = pricechartingAttributionHTML(set, { conditionBasis });
   return attribution ? ` · <span class="pc-credit">${attribution}</span>` : '';
 }
 
@@ -1540,13 +1550,13 @@ function pricingDetailsHTML(set, entry) {
   if (set.coming_soon) return investmentPricingDetailHTML(set);
   return `${set.valuation?.read_enabled ? investmentPricingDetailHTML(set) : ""}
     ${dealSignalHTML(set)}
-    ${priceStripHTML(set, entry)}
+    ${set.valuation?.read_enabled ? "" : priceStripHTML(set, entry)}
     ${marketSpreadHTML(set)}
     ${soldEvidenceHTML(set)}
     ${marketDepthHTML(set)}
     ${partOutHTML(set)}
     ${recentlySoldHTML(set)}
-    ${marketConfidenceHTML(set)}`;
+    ${marketConfidenceHTML(set, isUsedCopy(entry) ? "used" : "new")}`;
 }
 
 function recentlySoldHTML(set) {

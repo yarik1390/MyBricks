@@ -64,3 +64,21 @@ Brickognize, live Vectorize index with 1,831 extra official views).
   (same answers with SIGLIP_VIEWS=0).
 - Embedding a photo on a warm container: 0.6-1.4 s. Cold container: the scan's
   3 s budget runs out and SigLIP is skipped (fixed by POST /api/scan/warm, #249).
+
+## Independent photo evaluation
+
+Keep the original 78 photos for development. Use a separate JSON array with
+at least 500 independently labeled photos that were never used to tune the
+scanner. Each record needs `set`, `kind` (built, box or partial), a public
+HTTPS `url` approved for sharing, and `sha256` of the original download.
+Keep a record of sources and permission. The live runner sends photos to
+recognition services and writes URLs to its output.
+
+Run `node scripts/scan-eval/holdout.mjs path/to/photos.json` offline first.
+It checks labels, count, duplicate hashes and URLs, including alternative
+Flickr sizes of baseline photos. Review crops, reuploads, rights and training
+overlap separately. For a live check, set `HOLDOUT_FILE` to that path in the
+existing SigLIP runner environment and leave `LIMIT` unset. Use a session
+long enough for the full run. At the default pacing, delays alone take
+25 minutes for 500 photos. An incomplete run with fewer than 500 checked
+photos fails. The report separates wrong answers and referrals to AI by view.

@@ -403,18 +403,7 @@ export function ebaySoldSummary(set = {}) {
   };
 }
 
-/**
- * Value of an OPENED copy (condition "new": box open, not built). BrickLink's
- * new-sale average includes opened boxes, so when it has sales it caps the
- * sealed value; with no BrickLink new sales the sealed value stands. Mirrors
- * openedHoldingValue() in worker/src/lib/market-sources.ts.
- */
-export function openedCopyValue(set = {}, sealedValue = 0) {
-  const sealed = Number(sealedValue) || 0;
-  const bl = positiveNumber(set.bl_new_value);
-  if (!bl || !(Number(set.bl_new_qty) > 0)) return sealed;
-  return sealed > 0 ? Math.min(sealed, bl) : bl;
-}
+export { openedCopyValue, holdingValue } from './pure-core.js';
 
 export function marketValueForCondition(set = {}, condition = "new") {
   const summary = ebaySoldSummary(set);
@@ -546,12 +535,12 @@ export function estimateAccuracyClass(set = {}, nowYear = new Date().getFullYear
 // One vocabulary for the confidence badge on every set surface. Catalog cards
 // used valuationTrust() ("Market price") while detail used its own wording
 // ("Good estimate") for the same medium-confidence row.
-export function valuationConfidencePresentation(set = {}) {
+export function valuationConfidencePresentation(set = {}, condition = "new") {
   if (set.coming_soon) {
     return { label: "Coming soon", tone: "ok", detail: "Not released yet — showing the announced retail price" };
   }
-  const v3 = set.valuation?.read_enabled && set.valuation?.new ? set.valuation.new : null;
-  const method = set.valuation_method;
+  const v3 = set.valuation?.read_enabled ? set.valuation[condition] : null;
+  const method = v3?.confidence ? null : set.valuation_method;
   // Mirror valuationTrust's defaulting when the API sends no explicit
   // confidence: a lone BrickEconomy scrape stays "low" so it can never be
   // presented as a corroborated market price.

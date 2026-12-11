@@ -6,7 +6,7 @@ import { $, $$, escapeHtml, haptic, toast, fmtMoney, thumbImg, setHue } from '..
 import { state, hasProAccess } from '../state.js';
 import { api } from '../api.js';
 import { t, tPlural, getLocale } from '../lib/i18n.js';
-import { displayValueOf } from '../lib/pure.js';
+import { holdingValue } from '../lib/pure.js';
 import { topbar, toggle, btn, skeletonRows } from '../ui/kit.js';
 import { buildInsuranceReport } from '../lib/insurance-report.js';
 import { getCapacitorPlugin, isNativeCapacitor } from '../lib/native-auth.js';
@@ -33,7 +33,7 @@ async function loadData() {
   const items = coll.items
     .map((s) => {
       const qty = Number(s.quantity) || 1;
-      const unit = Number(displayValueOf(s)) || 0;
+      const unit = Number(holdingValue(s)) || 0;
       return { set: s, qty, unit, total: unit * qty, paid: Number(s.purchase_price) > 0 ? Number(s.purchase_price) * qty : null };
     })
     .sort((a, b) => b.total - a.total);

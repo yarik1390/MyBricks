@@ -12,7 +12,7 @@ describe('runWeeklyDigest', () => {
   beforeEach(async () => {
     await applyTestTables(db, [
       'lego_sets', 'user_collection', 'user_prefs', 'portfolio_snapshots',
-      'set_value_history', 'wishlist_alerts', 'push_subscriptions',
+      'set_valuation_history_v2', 'wishlist_alerts', 'push_subscriptions',
     ]);
   });
 

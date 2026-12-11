@@ -8,7 +8,7 @@ import { amazonSlotHTML } from '../lib/amazon-affiliate.js';
 import { ebaySoldSummary, displayValueOf } from '../lib/pure.js';
 import { escapeHtml, fmtMoney, fmtPct, fmtDateUpdated, trendBadgeHTML } from '../utils.js';
 import { t, tPlural, intlLocale } from '../lib/i18n.js';
-import { deriveSoldEvidence, soldEvidenceHTML as soldEvidenceHTMLImpl } from '../lib/sold-evidence.js';
+import { deriveSoldEvidence, usesAggregateGuide, soldEvidenceHTML as soldEvidenceHTMLImpl } from '../lib/sold-evidence.js';
 import { partOutDecisionHTML } from '../lib/part-out-decision.js';
 export { deriveSoldEvidence };
 
@@ -16,6 +16,7 @@ function genericSourceLabel(s) {
   const id = String((s && s.id) || '');
   const cond = String((s && s.condition) || '');
   const name = String((s && s.name) || '');
+  if (id === 'pricecharting') return 'PriceCharting';
   if (id.includes('ask')) return 'eBay asking';
   if (id.includes('ebay_legacy')) return 'Legacy eBay avg';
   if (id.includes('sold') || id.includes('ebay')) return cond === 'used' ? 'eBay sold used' : 'eBay sold new';
@@ -154,6 +155,7 @@ const flagLabel = (flag) => FLAG_LABELS[flag] || String(flag).replaceAll('_', ' 
 function conditionStateHTML(state, label) {
   if (!state) return '';
   const basis = Array.isArray(state.basis) ? state.basis : [];
+  const guide = basis.some(usesAggregateGuide);
   const primaryType = basis.find((item) => item.signal_type === 'sold')?.signal_type || basis[0]?.signal_type || 'estimate';
   const flags = Array.isArray(state.flags) ? state.flags : [];
   const range = Number(state.low) > 0 && Number(state.high) > 0
@@ -172,8 +174,8 @@ function conditionStateHTML(state, label) {
         </dl>
       </div>
       <dl class="pricing-condition-metrics">
-        <div><dt>Basis</dt><dd>${escapeHtml(sourceTypeLabel(primaryType))}</dd></div>
-        <div><dt>Sales</dt><dd>${Number(state.sample_count || 0).toLocaleString()}</dd></div>
+        <div><dt>Basis</dt><dd>${escapeHtml(guide ? t('market.guideBasis') : sourceTypeLabel(primaryType))}</dd></div>
+        <div><dt>Sales</dt><dd>${guide ? '—' : Number(state.sample_count || 0).toLocaleString()}</dd></div>
         <div><dt>Independent families</dt><dd>${Number(state.independent_family_count || 0)}</dd></div>
         <div><dt>As of</dt><dd>${state.as_of ? escapeHtml(fmtDateUpdated(state.as_of)) : 'Pending'}</dd></div>
       </dl>
@@ -367,7 +369,7 @@ export function investmentPricingDetailHTML(set) {
     </section>`;
 }
 
-export function marketConfidenceHTML(set) {
+export function marketConfidenceHTML(set, condition = 'new') {
   const fallbackSources = () => {
     const primaryName = set.valuation_method === 'brickeconomy' ? 'Market guide'
       : set.valuation_method === 'market' ? 'BrickLink'
@@ -383,15 +385,15 @@ export function marketConfidenceHTML(set) {
     if (ebay.usedValue) out.push({ id: 'ebay_sold_used', name: 'eBay sold used', value: ebay.usedValue, condition: 'used', sample_count: ebay.usedSampleCount });
     return out;
   };
-  const v3State = set.valuation?.read_enabled ? set.valuation?.new : null;
+  const v3State = set.valuation?.read_enabled ? set.valuation[condition] : null;
   const sources = Array.isArray(v3State?.basis) && v3State.basis.length
     ? v3State.basis.map((basis) => ({
-        id: basis.provider_family,
+        id: usesAggregateGuide(basis) ? 'pricecharting' : basis.provider_family,
         name: basis.provider_family,
         value: basis.value,
-        condition: 'new',
-        sample_count: basis.sample_count,
-        note: sourceTypeLabel(basis.signal_type),
+        condition,
+        sample_count: usesAggregateGuide(basis) ? null : basis.sample_count,
+        note: usesAggregateGuide(basis) ? t('market.guideBasis') : sourceTypeLabel(basis.signal_type),
       }))
     : Array.isArray(set.market_sources) && set.market_sources.length
       ? set.market_sources.filter(s => s.id !== 'retail')

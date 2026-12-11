@@ -334,10 +334,13 @@ export interface DigestEmailData {
   setCount: number;
   mover?: { setNum: string; name: string; delta: number; imageUrl?: string | null } | null;
   wishlistDrops?: number;
+  retiring?: number;
+  hasBaseline?: boolean;
 }
 
 /** The Sunday weekly vault digest. */
 export function weeklyDigestEmailHTML(d: DigestEmailData, baseUrl: string = DEFAULT_APP_ORIGIN): string {
+  const hasBaseline = d.hasBaseline !== false;
   const up = d.delta >= 0;
   const pct = d.nowValue - d.delta > 0 ? (d.delta / (d.nowValue - d.delta)) * 100 : null;
   const deltaColor = Math.abs(d.delta) < 0.005 ? C.ink : up ? C.up : C.down;
@@ -375,17 +378,18 @@ export function weeklyDigestEmailHTML(d: DigestEmailData, baseUrl: string = DEFA
   const body = `
   <tr><td style="padding:26px 28px 0;">
     <div style="font-family:${SANS};font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${C.mute};">Your week in the vault</div>
-    <div style="font-family:${SERIF};font-size:40px;line-height:1.15;font-weight:700;color:${deltaColor};margin-top:6px;">${up ? '+' : '−'}${money(d.delta)}</div>
-    <div style="font-family:${SANS};font-size:14px;color:${C.soft};margin-top:4px;">${Math.abs(d.delta) < 0.005 ? 'Your vault held steady this week.' : `Your vault ${up ? 'gained' : 'lost'} value this week.`}</div>
+    <div style="font-family:${SERIF};font-size:40px;line-height:1.15;font-weight:700;color:${deltaColor};margin-top:6px;">${hasBaseline ? (up ? '+' : '−') + money(d.delta) : money(d.nowValue)}</div>
+    <div style="font-family:${SANS};font-size:14px;color:${C.soft};margin-top:4px;">${!hasBaseline ? 'Your latest estimated collection value.' : 'Change in total value, including any sets added or removed.'}</div>
   </td></tr>
   <tr><td style="height:18px;line-height:18px;font-size:0;">&nbsp;</td></tr>
   ${statsRow(stats)}
   ${moverRow}
   ${dropsRow}
+  ${d.retiring ? `<tr><td style="padding:14px 28px 0;font-family:${SANS};color:${C.soft};">${d.retiring} of your sets ${d.retiring === 1 ? 'is' : 'are'} retiring soon.</td></tr>` : ''}
   <tr><td align="center" style="padding:24px 28px 28px;">${button(baseUrl + '/#/', 'Open my vault')}</td></tr>`;
 
   return shell({
-    preheader: `Your vault ${up ? 'gained' : 'lost'} ${money(d.delta)} this week · ${money(d.nowValue)} total`,
+    preheader: `Your estimated collection value this week is ${money(d.nowValue)}.`,
     body,
     baseUrl,
     footerReason: 'You asked for this weekly summary. Turn it off any time in Settings → Notifications.',

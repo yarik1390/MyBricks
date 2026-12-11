@@ -1,6 +1,6 @@
 import { state, invalidatePortfolio, earlyAccessPro } from './state.js';
 import { bvIDB, toast, track, fmtMoney } from './utils.js';
-import { jwtSub, displayValueOf, isCredentialAuthFailure, isRepeatedSignup } from './lib/pure-core.js';
+import { jwtSub, holdingValue, isCredentialAuthFailure, isRepeatedSignup } from './lib/pure-core.js';
 import { t, tPlural } from './lib/i18n.js';
 import { getProviderCredential } from './lib/provider-credentials.js';
 import { confirmedMinifigHoldingResponse, mergeMinifigHolding, minifigHoldingsCSV, normalizeMinifigHolding } from './lib/minifig-holding.js';
@@ -434,11 +434,9 @@ const SET_FIELDS = [
   'ebay_value','ebay_new_value','ebay_used_value','ebay_new_qty','ebay_used_qty',
   'ebay_new_cached_at','ebay_used_cached_at','cached_at','valuation_method','bl_new_value','bl_new_qty','bl_used_qty',
   'source','brickset','trend','market_sources','primary_value_source','confidence',
+  'value_withheld','coming_soon','upcoming_price','be_retail','retail_local',
   'freshness','valuation_explanation','valuation_expires_at','ebay_cached_at'
 ];
-
-// Display-value chain lives in lib/pure.js (displayValueOf) — imported above
-// and re-used here for guest-vault math so every surface shows one number.
 
 export function isGuestMode() {
   return !_authSession?.access_token;
@@ -478,7 +476,14 @@ function pickSetFields(set = {}) {
   for (const k of SET_FIELDS) {
     if (set[k] !== undefined) out[k] = set[k];
   }
-  if (!out.set_num && set.set_num) out.set_num = set.set_num;
+  // Keep the condition prices, not the full evidence and forecast payload.
+  if (set.valuation) {
+    out.valuation = {
+      read_enabled: !!set.valuation.read_enabled,
+      new: { fair_value: set.valuation.new?.fair_value ?? null },
+      used: { fair_value: set.valuation.used?.fair_value ?? null },
+    };
+  }
   return out;
 }
 
@@ -487,7 +492,7 @@ function readGuestCollection() {
 }
 
 function writeGuestCollection(items) {
-  writeLocalJSON(GUEST_COLLECTION_KEY, items);
+  localStorage.setItem(GUEST_COLLECTION_KEY, JSON.stringify(items));
 }
 
 function readGuestWishlist() {
@@ -600,15 +605,39 @@ export async function migrateGuestVault(snapshot = snapshotGuestVault()) {
   };
   const result = { migrated: 0, errors: [], collection: null, wishlist: 0, minifigs: 0 };
 
+  // Keep the original guest vault as a backup. Retry only unconfirmed rows
+  // so an already imported set or figure never becomes its own conflict.
+  const pending = new Set((snapshot.collection || []).map((_, i) => i));
+  const remaining = { wishlist: [], ownedFigs: [], figDetails: {}, prefs: {} };
   if (snapshot.collection?.length) {
     assertMigrationOwner();
     try {
-      result.collection = await api("/api/collection/import", {
-        method: "POST",
-        body: { rows: snapshot.collection, overwrite: false },
-      });
-      assertMigrationOwner();
-      result.migrated += Number(result.collection?.imported || 0);
+      const totals = { imported: 0, skipped: 0, errors: [] };
+      result.collection = totals;
+      for (let i = 0; i < snapshot.collection.length; i += 500) {
+        assertMigrationOwner();
+        const rows = snapshot.collection.slice(i, i + 500);
+        const receipt = await api("/api/collection/import", {
+          method: "POST", body: { rows, overwrite: false, receipt: true }, offlineQueue: false,
+        });
+        assertMigrationOwner();
+        const imported = Number(receipt?.imported || 0);
+        totals.imported += imported;
+        totals.skipped += Number(receipt?.skipped || 0);
+        totals.errors.push(...(receipt?.errors || []));
+        result.migrated += imported;
+        // A 200 response may include collisions or unresolved catalog rows.
+        // Leave the local copy intact until every row is accounted for.
+        if (imported !== rows.length || receipt?.errors?.length || receipt?.skipped) {
+          const accepted = new Set(Array.isArray(receipt?.accepted) ? receipt.accepted : []);
+          if (accepted.size === imported && [...accepted].every(n => Number.isInteger(n) && n >= 0 && n < rows.length)) {
+            for (const n of accepted) pending.delete(i + n);
+          }
+          result.errors.push(`Collection: ${imported}/${rows.length} imported. Local copies retained for review.`);
+        } else {
+          rows.forEach((_, n) => pending.delete(i + n));
+        }
+      }
     } catch (e) {
       if (e?.code === 'OUTBOX_OWNER_CHANGED') throw e;
       result.errors.push(`Collection: ${e.message}`);
@@ -636,6 +665,7 @@ export async function migrateGuestVault(snapshot = snapshotGuestVault()) {
       result.migrated++;
     } catch (e) {
       if (e?.code === 'OUTBOX_OWNER_CHANGED') throw e;
+      remaining.wishlist.push(item);
       result.errors.push(`Wishlist ${setNum}: ${e.message}`);
     }
   }
@@ -647,6 +677,10 @@ export async function migrateGuestVault(snapshot = snapshotGuestVault()) {
   ].map(v => String(v || "").trim()).filter(Boolean))];
   for (const figNum of figNums) {
     assertMigrationOwner();
+    const retainFig = () => {
+      remaining.ownedFigs.push(figNum);
+      if (figDetails[figNum]) remaining.figDetails[figNum] = figDetails[figNum];
+    };
     try {
       const holding = normalizeMinifigHolding(figDetails[figNum]?.holding) || {
         quantity: 1, condition: 'unknown', purchase_price: null, purchased_at: null, notes: null,
@@ -654,6 +688,7 @@ export async function migrateGuestVault(snapshot = snapshotGuestVault()) {
       const existing = await api(`/api/minifigs/${encodeURIComponent(figNum)}`);
       assertMigrationOwner();
       if (existing?.holding) {
+        retainFig();
         result.errors.push(`Minifig ${figNum}: already exists in this account; local details were kept for manual reconciliation`);
         continue;
       }
@@ -669,6 +704,7 @@ export async function migrateGuestVault(snapshot = snapshotGuestVault()) {
       result.migrated++;
     } catch (e) {
       if (e?.code === 'OUTBOX_OWNER_CHANGED') throw e;
+      retainFig();
       result.errors.push(`Minifig ${figNum}: ${e.message}`);
     }
   }
@@ -677,6 +713,7 @@ export async function migrateGuestVault(snapshot = snapshotGuestVault()) {
   const prefPatch = {};
   if (prefs.display_name && prefs.display_name !== "Guest Collector") prefPatch.display_name = prefs.display_name;
   if (prefs.currency) prefPatch.currency = prefs.currency;
+  if (prefs.retail_market) prefPatch.retail_market = prefs.retail_market;
   if (prefs.notify_price_drops !== undefined) prefPatch.notify_price_drops = !!prefs.notify_price_drops;
   for (const key of ['notify_sell_targets', 'notify_big_moves', 'notify_retiring', 'notify_back_in_stock', 'quiet_hours']) {
     if (typeof prefs[key] === 'boolean') prefPatch[key] = prefs[key];
@@ -688,12 +725,14 @@ export async function migrateGuestVault(snapshot = snapshotGuestVault()) {
       assertMigrationOwner();
     } catch (e) {
       if (e?.code === 'OUTBOX_OWNER_CHANGED') throw e;
+      remaining.prefs = prefs;
       result.errors.push(`Preferences: ${e.message}`);
     }
   }
 
   assertMigrationOwner();
   if (!result.errors.length) clearGuestVault();
+  else result.remaining = { ...remaining, collection: (snapshot.collection || []).filter((_, i) => pending.has(i)) };
   if (result.migrated) invalidatePortfolio();
   return result;
 }
@@ -714,7 +753,7 @@ function guestCollectionEntry(setNum) {
 
 function normalizeCollectionItem(item) {
   const quantity = Math.max(1, parseInt(String(item.quantity ?? 1), 10) || 1);
-  const current = displayValueOf(item);
+  const current = holdingValue(item);
   const paid = Number(item.purchase_price) || 0;
   let annualized = null;
   if (item.purchased_at && paid > 0 && current > 0) {
@@ -738,7 +777,7 @@ function guestCollectionPayload() {
   const items = readGuestCollection()
     .map(normalizeCollectionItem)
     .sort((a, b) => new Date(b.added_at || 0) - new Date(a.added_at || 0));
-  const totalValue = items.reduce((s, r) => s + displayValueOf(r) * Number(r.quantity || 1), 0);
+  const totalValue = items.reduce((s, r) => s + holdingValue(r) * Number(r.quantity || 1), 0);
   const totalPaid = items.reduce((s, r) => s + (Number(r.purchase_price) || 0) * Number(r.quantity || 1), 0);
   const minifigCount = items.reduce((s, r) => s + (Number(r.minifigs) || 0) * Number(r.quantity || 1), 0);
   const figDetails = readGuestFigDetails();
@@ -878,6 +917,14 @@ async function fetchGuestPublicJSON(path, opts = {}) {
   return r.json();
 }
 
+function fetchGuestDetail(path) {
+  const market = readGuestPrefs().retail_market;
+  if (!market || market === 'FR') return fetchGuestPublicJSON(path);
+  const url = new URL(path, location.origin);
+  url.searchParams.set('market', market);
+  return fetchGuestPublicJSON(url.pathname + url.search);
+}
+
 async function guestHydrateSet(setNum) {
   const sources = [
     ...Object.values(state.detail.cache || {}).map(hit => hit?.set),
@@ -886,9 +933,9 @@ async function guestHydrateSet(setNum) {
     ...(state.wishlist || []),
   ].filter(Boolean);
   let set = sources.find(s => sameSetNum(s.set_num, setNum));
-  if (!set) {
+  if (!set?.valuation) {
     try {
-      const data = await fetchGuestPublicJSON("/api/sets/" + encodeURIComponent(setNum));
+      const data = await fetchGuestDetail("/api/sets/" + encodeURIComponent(setNum));
       set = data?.set || data;
     } catch {}
   }
@@ -930,8 +977,9 @@ async function guestAddCollection(body = {}) {
   if (!existing && items.length === 0) seedGuestHistoryBaseline();
   const set = await guestHydrateSet(setNum);
   const item = normalizeCollectionItem({
-    ...pickSetFields(set),
     ...(existing || {}),
+    ...pickSetFields(set),
+    price_checked_at: set.valuation ? Date.now() : 0,
     id: existing?.id || nextLocalId(items),
     set_num: set.set_num || setNum,
     quantity,
@@ -1013,52 +1061,58 @@ function guestDeleteCollection(ref) {
   return null;
 }
 
-// One-time heal for guest vaults created before the blended market value was
-// stored locally: re-fetch it from the public set API so a vault card shows the
-// SAME price as the catalog, and assign an id to any legacy row missing one (so
-// bulk delete/location/export can address it). Runs at most once per device per
-// version; offline-safe — if any fetch fails we don't mark it done, so it
-// retries on a later online launch. Returns true if anything changed.
-const GUEST_BACKFILL_KEY = 'bv_guest_backfill_v';
-const GUEST_BACKFILL_VERSION = '2';
+// Re-read after the network request so concurrent edits and deletions survive.
+function refreshGuestPrices(updates, checkedAt = Date.now()) {
+  if (!isGuestMode() || !updates.size) return false;
+  const items = readGuestCollection();
+  let changed = false;
+  let checked = false;
+  for (const item of items) {
+    if (Number(item.price_checked_at) > checkedAt) continue;
+    const set = updates.get(item.set_num);
+    if (!set?.set_num || !sameSetNum(set.set_num, item.set_num)) continue;
+    const fields = pickSetFields(set);
+    if (!fields.valuation && !fields.value_withheld && !(holdingValue(fields) > 0)) continue;
+    checked = true;
+    item.price_checked_at = checkedAt;
+    for (const key of ['valuation','value_withheld','current_value','market_value','blended_value',
+      'used_value','ebay_used_value','bl_new_qty','bl_new_value','coming_soon','upcoming_price','retail_local']) {
+      if (JSON.stringify(fields[key]) === JSON.stringify(item[key])) continue;
+      if (fields[key] === undefined) delete item[key];
+      else item[key] = fields[key];
+      changed = true;
+    }
+  }
+  if (checked) writeGuestCollection(items);
+  if (changed) state.portfolio = null;
+  return changed;
+}
 
 export async function backfillGuestVault() {
   if (!isGuestMode()) return false;
-  try {
-    if (localStorage.getItem(GUEST_BACKFILL_KEY) === GUEST_BACKFILL_VERSION) return false;
-    const items = readGuestCollection();
-    if (!items.length) { localStorage.setItem(GUEST_BACKFILL_KEY, GUEST_BACKFILL_VERSION); return false; }
-
-    let changed = false;
-    let networkFailed = false;
-
-    // 1) Heal missing ids (no network) so bulk actions never skip a row.
-    let maxId = items.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0);
-    for (const it of items) {
-      if (!it.id) { it.id = ++maxId; changed = true; }
-    }
-
-    // 2) Re-hydrate the blended value for rows that predate it. Fetch the public
-    //    set directly — guestHydrateSet would prefer the (stale) in-memory copy.
-    const stale = items
-      .filter(it => !(Number(it.market_value) > 0) && !(Number(it.blended_value) > 0))
-      .slice(0, 200);
-    for (const it of stale) {
-      try {
-        const data = await fetchGuestPublicJSON('/api/sets/' + encodeURIComponent(it.set_num));
-        const set = data?.set || data || {};
-        if (Number(set.market_value) > 0) { it.market_value = Number(set.market_value); changed = true; }
-        if (Number(set.blended_value) > 0) { it.blended_value = Number(set.blended_value); changed = true; }
-        if (set.market_value_confidence) { it.market_value_confidence = set.market_value_confidence; changed = true; }
-        if (Number(set.current_value) > 0) { it.current_value = Number(set.current_value); changed = true; }
-      } catch { networkFailed = true; }
-    }
-
-    if (changed) writeGuestCollection(items);
-    if (!networkFailed) localStorage.setItem(GUEST_BACKFILL_KEY, GUEST_BACKFILL_VERSION);
-    if (changed) state.portfolio = null; // force a fresh render with healed values
-    return changed;
-  } catch { return false; }
+  const owner = getSessionOwnerSnapshot();
+  const items = readGuestCollection();
+  let maxId = items.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0);
+  let changed = false;
+  for (const it of items) {
+    if (!it.id) { it.id = ++maxId; changed = true; }
+  }
+  if (changed) { writeGuestCollection(items); state.portfolio = null; }
+  // Limit background traffic. Failed or outstanding rows retry on next boot.
+  const checkedAt = Date.now();
+  const lastCheck = item => Number(item.price_checked_at) || 0;
+  const missing = items.filter(it => checkedAt - lastCheck(it) >= 86400000)
+    .sort((a, b) => lastCheck(a) - lastCheck(b));
+  const updates = new Map();
+  for (const it of missing.slice(0, 40)) {
+    if (!isGuestMode() || owner.generation !== getSessionOwnerSnapshot().generation) return false;
+    try {
+      const data = await fetchGuestDetail('/api/sets/' + encodeURIComponent(it.set_num));
+      updates.set(it.set_num, data?.set || data);
+    } catch { /* offline: keep local prices */ }
+  }
+  if (owner.generation !== getSessionOwnerSnapshot().generation) return false;
+  return refreshGuestPrices(updates, checkedAt) || changed;
 }
 
 async function guestImportCollection(rows = [], overwrite = false) {
@@ -1101,7 +1155,7 @@ function guestCollectionCSV() {
   };
   const rows = guestCollectionPayload().items.map(r => {
     const pp = Number(r.purchase_price);
-    const cv = displayValueOf(r);
+    const cv = holdingValue(r);
     const roi = pp > 0 && cv > 0 ? ((cv - pp) / pp * 100).toFixed(2) : '';
     return [
       r.set_num, r.name, r.theme, r.year, r.pieces, r.minifigs,
@@ -1127,8 +1181,8 @@ async function guestAddWishlist(body = {}) {
   const existing = idx >= 0 ? items[idx] : null;
   const set = await guestHydrateSet(setNum);
   const item = {
-    ...pickSetFields(set),
     ...(existing || {}),
+    ...pickSetFields(set),
     id: existing?.id || nextLocalId(items),
     set_num: set.set_num || setNum,
     target_price: body.target_price !== undefined ? numberOrNull(body.target_price) : (existing?.target_price ?? null),
@@ -1172,7 +1226,7 @@ async function guestMinifigs(path) {
 
 function guestAdvisorResponse(q = '') {
   const p = guestCollectionPayload();
-  const items = (p.items || []).map((i) => ({ ...i, current_value: displayValueOf(i) }));
+  const items = (p.items || []).map((i) => ({ ...i, current_value: holdingValue(i) }));
   // Amounts in the currency the app shows (they used to be hard-coded "$").
   const money = (usd) => fmtMoney(Number(usd) || 0, { cents: 0 });
   const label = (s) => `${s.name} (${s.set_num})`;
@@ -1242,8 +1296,12 @@ async function guestSetDetail(path) {
   const setNum = decodeURIComponent(path.split('/').pop() || '');
   const localEntry = guestCollectionEntry(setNum);
   try {
-    const data = await fetchGuestPublicJSON(path);
+    const data = await fetchGuestDetail(path);
     const set = data?.set || data;
+    if (localEntry) {
+      try { refreshGuestPrices(new Map([[localEntry.set_num, set]])); }
+      catch { /* A full device must not prevent viewing the live price. */ }
+    }
     return { ...data, set, entry: guestCollectionEntry(set?.set_num || setNum) };
   } catch (e) {
     if (localEntry) return { set: pickSetFields(localEntry), entry: localEntry };
