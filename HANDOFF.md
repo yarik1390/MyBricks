@@ -49,6 +49,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
+| Codex | codex/portfolio-consistency-20261211 | Guest and member values, pricing evidence, alerts, first run and tests | 2026-12-11 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
