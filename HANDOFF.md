@@ -31,12 +31,11 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v668** (`https://bricksvault.app/sw.js`), Android
-  versionName 1.0.660. Last merge: #253 (2026-12-07).
-- Android: production access on Google Play was granted 2026-11-09; a production
-  DRAFT of 1.0.668 (versionCode 100325) was staged 2026-12-09 via the manual
-  "Play production release" workflow (#255); rollout waits on the owner.
-  CI uploads new builds to the internal testing track only.
+- [BricksVault web](https://bricksvault.app) is on **v669** after #257 (2026-12-11).
+- Google Play internal testers have Android **1.0.669** (versionCode 100326).
+  The public rollout remains on hold. The previous production draft was
+  1.0.668 (versionCode 100325), staged on 2026-12-09 via #255.
+  Keep new builds on the internal track pending explicit approval.
 - Early access: Pro is unlocked for everyone (`EARLY_ACCESS_PRO = "1"` in
   `worker/wrangler.toml`); gold cosmetics stay for real buyers only.
 - AI: 14-day trial, then free models (Workers AI, Groq) for every feature; BYOK
@@ -49,7 +48,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Codex | codex/portfolio-consistency-20261211 | Guest and member values, pricing evidence, alerts, first run, scanner evaluation | 2026-12-11 | waiting on owner for review. Local browser and accessibility suites passed. Independent scan photos still needed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -62,6 +60,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- [#257](https://github.com/yarik1390/MyBricks/pull/257) (v669, 2026-12-11) aligned condition values, shop prices, price alerts and weekly digests, protected partial guest imports and simplified first run. Production checks and 325 browser tests passed. The independent scanner benchmark still needs 500 new labeled photos.
 - #253 (2026-12-07, worker only): Brickset Firecrawl lane reads raw HTML (no LLM extraction); unreleased sets never get reviews/old launch dates; db-hygiene scrubs invented Brickset fields (1,226 rows cleared and re-queued).
 - #251 (2026-12-07, no sw bump): catalog piece-count retail placeholder ($11 on unreleased sets) never shown or kept over real prices; Brickset MSRP > LEGO.com price; prod data healed.
 - #249 (v668, 2026-12-03): photo scanner wakes the SigLIP container (`POST /api/scan/warm`); scan_outcome names the step (local-ocr/brickognize/siglip); admin `POST /api/scan/siglip-check` + "SigLIP check" workflow (78 photos: 61 right, 1 wrong, 16 to AI; see scripts/scan-eval/RESULTS.md).
