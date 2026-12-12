@@ -79,9 +79,9 @@ for (const width of [320, 390, 1024]) {
   });
 }
 
-test('BrickLink sales import explains anonymous community pricing before upload', async ({ page }) => {
+test('BrickLink import explains which prices are excluded before upload', async ({ page }) => {
   await page.goto('/#/me/data');
-  await expect(page.locator('#root')).toContainText('anonymous community medians');
+  await expect(page.locator('#root')).toContainText('Imported prices stay out of anonymous community medians');
   await expect(page.locator('#root')).toContainText('at least five collectors');
 });
 

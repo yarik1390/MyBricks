@@ -1,8 +1,8 @@
 import { test, expect } from './fixtures.mjs';
 test.use({ locale: 'de-DE' });
-test('German BrickLink sales import discloses opt-in anonymous community medians', async ({ page }) => {
+test('German BrickLink import explains the exclusion of unverified prices', async ({ page }) => {
   await page.goto('/#/me/data');
-  await expect(page.locator('#root')).toContainText('anonymen Community-Medianen');
+  await expect(page.locator('#root')).toContainText('Importierte Preise bleiben bei den anonymen Community-Medianen außen vor');
   await expect(page.locator('#root')).toContainText('mindestens fünf Sammler');
 });
 test('device locale drives the UI language', async ({ page }) => {

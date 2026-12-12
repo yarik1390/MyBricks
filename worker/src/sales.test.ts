@@ -41,15 +41,15 @@ describe('summarizeSales', () => {
 });
 
 describe('valueCheck', () => {
-  it('waits for enough sales, then reports median error and hit rates without outliers', () => {
+  it('waits for enough sales, then reports median error and hit rates including large misses', () => {
     expect(valueCheck([{ value: 100, price: 100 }], 20)).toMatchObject({ ready: false, sales: 1 });
     const pairs = Array.from({ length: 20 }, (_, i) => ({ value: 100, price: i < 10 ? 100 : 125 }));
-    pairs.push({ value: 100, price: 1000 }); // a bundle: dropped
+    pairs.push({ value: 100, price: 1000 }); // large miss, still counts
     const r = valueCheck(pairs, 20) as any;
     expect(r.ready).toBe(true);
-    expect(r.sales).toBe(20);
-    expect(r.within_10_pct).toBe(50);
-    expect(r.within_20_pct).toBe(100);
+    expect(r.sales).toBe(21);
+    expect(r.within_10_pct).toBe(47.6);
+    expect(r.within_20_pct).toBe(95.2);
   });
 });
 
@@ -98,6 +98,38 @@ describe('/api/sales', () => {
   it('serves the public value check without sign-in', async () => {
     const { status, body } = await call('GET', '/value-check', null);
     expect(status).toBe(200);
-    expect(body).toMatchObject({ ready: false, sales: 2 });
+    expect(body).toMatchObject({ ready: false, sales: 0 });
+  });
+
+  it('compares only opted-in sealed sales with a strictly earlier dated reference', async () => {
+    for (let i = 0; i < 5; i++) {
+      await db.prepare('INSERT INTO user_prefs(user_id, contribute_community_comps) VALUES (?,1)').bind('seller'+i).run();
+      for (const [condition, age] of [['sealed', '-1 day'], ['new', '-1 day'], ['sealed', '-15 days'], ['sealed', '0 days']]) {
+        await db.prepare(`INSERT INTO realized_sales(user_id,set_num,condition,sold_price,sold_at,value_at_sale,value_snapshot_date)
+          VALUES (?,'1-1',?,95,date('now'),100,date('now',?))`).bind('seller'+i,condition,age).run();
+      }
+    }
+    expect((await call('GET', '/value-check', null)).body).toMatchObject({ ready: false, sales: 5 });
+  });
+
+  it('gates exact market and grade, weights sellers equally, and hides sparse counts', async () => {
+    const path = '/regional/1-1?market=FR&condition=sealed';
+    const get = async () => (await call('GET', path, null)).body;
+    const insert = (user: string, total: number, market: string | null = 'FR', grade = 'sealed', age = '-1 day') =>
+      db.prepare(`INSERT INTO realized_sales (user_id,set_num,quantity,condition,sold_price,sold_at,sale_market)
+        VALUES (?, '1-1', 2, ?, ?, date('now',?), ?)`).bind(user,grade,total,age,market);
+    await db.batch([
+      ...[1,2,3,4,5,6].map(i => db.prepare('INSERT INTO user_prefs(user_id, contribute_community_comps) VALUES (?,?)').bind('u'+i, i === 6 ? 0 : 1)),
+      ...[1,2,3,4].map(i => insert('u'+i, 200*i)),
+      ...Array.from({ length: 10 }, () => insert('u1', 200)),
+      insert('u5', 50, 'DE'), insert('u5', 30, null), insert('u5', 40, 'FR', 'new'),
+      insert('u5', 20, 'FR', 'sealed', '+1 day'), insert('u5', 20, 'FR', 'sealed', '-365 days'), insert('u6', 20),
+    ]);
+    expect(await get()).toEqual({ market: 'FR', condition: 'sealed', window_days: 365, comparison: null });
+    await insert('u5', 1000).run();
+    expect((await get()).comparison).toEqual({ median_usd: 300, sales: 15 });
+    await db.prepare("UPDATE realized_sales SET deleted_at=datetime('now') WHERE user_id='u5'").run();
+    expect((await get()).comparison).toBeNull();
+    expect((await call('GET', path.replace('FR','EUR'), null)).status).toBe(400);
   });
 });

@@ -420,7 +420,15 @@ export const en = {
     saved: 'Saved',
     saveTarget: 'Save target',
     saleTitle: 'Record the sale',
-    saleNote: 'The set leaves your vault and the gain moves to Insights. Sale prices also improve community values — anonymized, never shown individually.',
+    invalidSaleDate: "Enter a valid sale date no later than today.",
+    invalidSaleMarket: "Choose a listed country or leave it blank.",
+    saleMarket: "Sale country (optional)",
+    marketUnknown: "Leave unspecified",
+    regionalMedian: "{market} · {condition} · Median per set {price} across {sales} reported sales in 365 days. Each seller counts equally.",
+    regionalPending: "{market} · {condition} · Too few reported sales for a local median.",
+    checkMethod: "We compare sealed sales shared by collectors with the most recent valuation from 1–14 days before each sale.",
+    checkMinimum: "Results need {min} eligible sales from at least five collectors in the past year.",
+    saleNote: "The set leaves your vault and the gain appears in Insights. If you enable Share prices, your sale can contribute to anonymous price summaries.",
     saleDate: 'Date',
     reviews: 'Reviews',
     retiringSoon: 'Retiring soon',
@@ -2165,7 +2173,7 @@ Object.assign(en.bvSet, {
 });
 Object.assign(en.data, {
   blSalesTitle: 'Import BrickLink sales',
-  blSalesSub: 'Export “Orders Received” from your BrickLink store as CSV. Sold sets leave your vault with their sale price, which counts toward realized gains. Prices also contribute to anonymous community medians, published only after at least five collectors contribute.',
+  blSalesSub: 'Export “Orders Received” from BrickLink as CSV. Sold sets leave your vault and count toward realized gains. Imported prices stay out of anonymous community medians because BrickLink does not confirm seals or completeness.',
   blSalesPick: 'Choose sales CSV',
   blSalesImport: 'Import sales',
   blSalesResult: '✓ {sold}, {skipped}. {errors}',
@@ -2210,7 +2218,7 @@ Object.assign(en.detail, {"estimateAccNew": "Our model's estimate, worked out fr
 en.dp = {"paid": "Paid", "gain": "Gain", "sets": "Sets", "today": "Today", "daysAgoOne": "{n} day ago", "daysAgoOther": "{n} days ago", "biggestMovers": "Biggest movers", "sinceBought": "Since you bought", "radarRetiredOne": "set already retired", "radarRetiredOther": "sets already retired", "radarRetiringOne": "retires soon on LEGO.com", "radarRetiringOther": "retire soon on LEGO.com", "available": "Available", "status": "Status", "setAlert": "Set alert", "toBuyAll": "To buy all", "priceAlerts": "Price alerts", "retBannerOne": "{n} of your sets leaves LEGO.com soon", "retBannerOther": "{n} of your sets leave LEGO.com soon", "retBannerSub": "Worth {amount} today. Retired sets often gain value.", "seeAll": "See all", "hide": "Hide", "swapEmpty": "Nothing yet. You can still offer a set.", "earlyAccess": "Early access", "setFound": "Set found", "marketValueLower": "market value", "marketValue": "Market value", "retailPrice": "Retail price", "other": "Other", "typeAmount": "Type amount", "checkThis": "Check this one", "pointAt": "Point your camera at…", "tileBarcode": "Fastest, for boxed sets", "tilePhoto": "Built, loose or boxed", "tileShelf": "Every box in one photo", "quotaDay": "Barcode scans are unlimited. Photo scans left today: {photo}. Shelf scans left today: {shelf}.", "quotaMonth": "Barcode scans are unlimited. Photo scans left today: {photo}. Shelf scans left this month: {shelf}.", "gallery": "Gallery", "typeNumber": "Type number", "loginHead": "Your whole collection, valued every day.", "loginBody": "Daily market values for thousands of LEGO sets, retirement alerts, and a wishlist that tells you when the price drops."};
 
 // Data & import → Share prices (community comps consent).
-Object.assign(en.data, {"shareTitle": "Share prices", "shareLabel": "Share my prices anonymously", "shareSub": "What you paid and sold for helps price sets for everyone. Only medians are published, and only once at least five collectors share a set. Off by default.", "shareOn": "Thanks — your prices now count toward community medians", "shareOff": "Your prices are no longer shared", "blSalesSub": "Export “Orders Received” from your BrickLink store as CSV. Sold sets leave your vault with their sale price, which counts toward realized gains. If you turn on Share prices, they also count toward anonymous community medians."});
+Object.assign(en.data, {"shareTitle": "Share prices", "shareLabel": "Share my prices anonymously", "shareSub": "What you paid and sold for helps price sets for everyone. Only medians are published, and only once at least five collectors share a set. Off by default.", "shareOn": "Thanks — your prices now count toward community medians", "shareOff": "Your prices are no longer shared", "blSalesSub": "Export “Orders Received” from BrickLink as CSV. Sold sets leave your vault and count toward realized gains. Imported prices stay out of anonymous community medians because BrickLink does not confirm seals or completeness."});
 Object.assign(en.data, {"trainTitle": "Photo recognition", "trainLabel": "Help improve photo recognition", "trainSub": "Keep the photos you scan, with the set you then add, to train BricksVault's own recognition. Stored privately, never shown or shared. Photos you don't add a set from are deleted after 30 days. Turning this off deletes all of them. Off by default.", "trainOn": "Thanks! Your next photo scans will help train recognition", "trainOff": "Your scan photos were deleted and are no longer kept"});
 
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,

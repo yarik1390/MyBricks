@@ -1,3 +1,4 @@
+import { MARKETS } from '../lib/region-detect.js';
 import { holdingQuote } from '../lib/pure-core.js';
 import { isProxyBasis, USED_REFERENCE_RATIO } from '../lib/condition-pricing.js';
 import { $, $$, haptic, escapeHtml, fmtShortDate, toast, undoToast, fmtMoney, fmtMoneyIn, fmtPct, clamp, celebrate, setHue, fmtDateUpdated, setBtnLoading, drawSparkline, bricklinkBuyURL, CURRENCY_SYMBOLS, getExchangeRate, mount, cacheSetDetail, getCachedSetDetail, lastPortfolioMilestone, recordPortfolioMilestone, publicOrigin, proxyImg, capturedMoneyContext, advisorEnabled } from '../utils.js';
@@ -727,6 +728,11 @@ function openSellOptionsSheet(set, entry) {
   $("#sellMarkSold")?.addEventListener("click", () => openRecordSaleSheet(set, entry));
 }
 
+function marketName(code) {
+  try { return new Intl.DisplayNames([getLocale()], { type: "region" }).of(code) || code; }
+  catch { return code; }
+}
+
 // Record the sale: price, date and fees → realized gain (net of fees). The
 // holding leaves the vault; the anonymized price feeds community comps.
 function openRecordSaleSheet(set, entry) {
@@ -747,6 +753,12 @@ function openRecordSaleSheet(set, entry) {
       <div class="bv-form-grid">
         <div class="bv-field"><label for="saleDate">${escapeHtml(t("bvSet.saleDate"))}</label><div class="bv-field__box">${kitIcon("cal", { size: 20 })}<input id="saleDate" type="date" value="${today}" max="${today}"></div></div>
         ${kitField({ id: "saleFees", label: t("bvSet.fees"), placeholder: fees ? wholeLocal(fees * qty) : "0", mono: true, prefix: moneySymbol(ctx), inputmode: "decimal", autocomplete: "off" })}
+      </div>
+      <div class="bv-field"><label for="saleMarket">${escapeHtml(t("bvSet.saleMarket"))}</label>
+        <div class="bv-field__box"><select id="saleMarket">
+          <option value="">${escapeHtml(t("bvSet.marketUnknown"))}</option>
+          ${MARKETS.map(code => `<option value="${code}">${escapeHtml(marketName(code))}</option>`).join("")}
+        </select></div>
       </div>
       <div class="bv-salegain" id="saleGain" hidden><span class="bv-salegain__text"><strong>${escapeHtml(t("bvSet.realizedGain"))}</strong><small id="saleGainSub"></small></span><span class="bv-num" id="saleGainVal"></span></div>
       <p class="bv-field__help">${escapeHtml(t("bvSet.saleNote"))}</p>
@@ -775,8 +787,11 @@ function openRecordSaleSheet(set, entry) {
     const { price, fee } = read();
     if (!price.valid) { toast(t("bvSet.priceInvalid"), "error"); $("#exitSoldPrice")?.focus(); return; }
     if (!fee.valid || (!fee.blank && fee.usd >= price.usd)) { toast(t("bvSet.feesInvalid"), "error"); $("#saleFees")?.focus(); return; }
+    if (!$("#saleDate")?.reportValidity()) return;
     const soldPrice = Math.round(price.usd * 100) / 100;
     const body = { set_num: set.set_num, sold_price: soldPrice, sold_at: $("#saleDate")?.value || today };
+    const saleMarket = $("#saleMarket")?.value;
+    if (saleMarket) body.sale_market = saleMarket;
     if (!fee.blank && fee.usd > 0) body.sold_fees = Math.round(fee.usd * 100) / 100;
     haptic("heavy");
     const submit = $("#exitConfirmSold");
@@ -796,6 +811,26 @@ function openRecordSaleSheet(set, entry) {
   });
 }
 
+// Request on demand. A regional comparison never replaces the holding quote.
+// Keep the original element so a late reply cannot paint a different sheet.
+async function showRegionalSales(set, entry) {
+  const box = $("#regionalSales");
+  const market = state.me?.retail_market || "FR";
+  const condition = entry?.condition || "sealed";
+  if (!box || !MARKETS.includes(market) || !Object.hasOwn(CONDITION_WORD, condition)) return;
+  const query = new URLSearchParams({ market, condition });
+  const result = await api(`/api/sales/regional/${encodeURIComponent(set.set_num)}?${query}`).catch(() => null);
+  if (!box.isConnected || result?.market !== market || result.condition !== condition || result.window_days !== 365) return;
+  const fields = { market: marketName(market), condition: conditionWord(condition) };
+  const comp = result.comparison;
+  if (comp === null) {
+    box.textContent = t("bvSet.regionalPending", fields);
+  } else if (Number.isFinite(comp?.median_usd) && comp.median_usd > 0 && Number.isInteger(comp.sales) && comp.sales >= 5) {
+    box.textContent = t("bvSet.regionalMedian", { ...fields, price: fmtMoney(comp.median_usd), sales: comp.sales });
+  } else return;
+  box.hidden = false;
+}
+
 // Why this price: the plain-language confidence read, provenance and the full
 // market evidence that used to sit behind "Pricing details".
 function openWhySheet(set, entry) {
@@ -807,6 +842,7 @@ function openWhySheet(set, entry) {
     inner: `<div class="bv-why__head"><span class="bv-num bv-why__value">${escapeHtml(money0(v))}</span>${isSimpleMode() ? "" : `<span class="bv-conf bv-conf--${escapeHtml(conf.tone)}">${escapeHtml(conf.label)}</span>`}</div>
       <p class="bv-sheet__sub bv-why__detail">${escapeHtml(conf.detail)}</p>
       ${valueProvenanceHTML(set, entry)}
+      <p class="bv-sheet__sub" id="regionalSales" aria-live="polite" hidden></p>
       ${isSimpleMode() ? "" : `<div class="pricing-details-sheet bv-why__body">${pricingDetailsHTML(set, entry)}</div>`}
       <div class="bv-btn-row">
         <a class="bv-btn bv-btn--outline" href="/methodology.html">${kitIcon("info", { size: 20 })}<span>${escapeHtml(t("bvSet.howWePrice"))}</span></a>
@@ -814,6 +850,7 @@ function openWhySheet(set, entry) {
       </div>`,
   }));
   $("#sheet")?.setAttribute("aria-label", t("bvSet.whyPrice", { price: money0(v) }));
+  void showRegionalSales(set, entry);
   $("#whyReportSale")?.addEventListener("click", () => { hideSheet(); openDataFixSheet(set.set_num); });
 }
 

@@ -406,7 +406,7 @@ CREATE INDEX IF NOT EXISTS idx_holding_copies_user_set ON holding_copies(user_id
 -- single-copy sales. user_collection's sold_* columns are overwritten when a
 -- sold set is added again, so this ledger is the durable record the tax report
 -- and the public value check read. cost_basis is the total paid for the units
--- sold; value_at_sale is our displayed per-unit value on the sale day.
+-- sold; value_snapshot_date identifies a strictly earlier, condition-matched quote.
 CREATE TABLE IF NOT EXISTS realized_sales (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
@@ -419,12 +419,15 @@ CREATE TABLE IF NOT EXISTS realized_sales (
   sold_fees REAL,
   sold_at DATE NOT NULL,
   value_at_sale REAL,
+  value_snapshot_date DATE,
+  sale_market TEXT,
   source TEXT NOT NULL DEFAULT 'holding',
   source_ref TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   deleted_at DATETIME
 );
 CREATE INDEX IF NOT EXISTS idx_realized_sales_user ON realized_sales(user_id, sold_at);
+CREATE INDEX IF NOT EXISTS idx_realized_sales_set ON realized_sales(set_num, condition, sold_at);
 CREATE INDEX IF NOT EXISTS idx_realized_sales_date ON realized_sales(sold_at);
 
 -- Live prices at big US stores (jobs/store-offers.ts). price NULL = checked,

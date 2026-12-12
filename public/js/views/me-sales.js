@@ -54,10 +54,11 @@ function rowsHTML(rows) {
 
 function checkHTML(c) {
   if (!c) return '';
+  const method = t('bvSet.checkMethod');
   const body = c.ready
     ? `<p>${escapeHtml(t('sales.checkReady', { sales: Number(c.sales), w10: Number(c.within_10_pct), w20: Number(c.within_20_pct), miss: Number(c.median_abs_error_pct) }))}</p>`
-    : `<p>${escapeHtml(t('sales.checkPending', { min: Number(c.min_sales), sales: Number(c.sales) }))}</p>`;
-  return `<h2 class="bv-h2">How close our values are</h2>${card(`${body}<p class="bv-field__help">Each sale is compared with the value we showed on the day it sold. Every sale you record makes this check, and our prices, more accurate.</p>`, { cls: 'bv-sales__check' })}`;
+    : `<p>${escapeHtml(t('bvSet.checkMinimum', { min: Number(c.min_sales) }))}</p>`;
+  return `<h2 class="bv-h2">How close our values are</h2>${card(`${body}<p class="bv-field__help">${escapeHtml(method)}</p>`, { cls: 'bv-sales__check' })}`;
 }
 
 function paint(me) {

@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { SALES_CTE } from '../lib/realized-sales';
-import { edgeCached } from '../lib/edge-cache';
+import { COPY_CONDITIONS } from '../lib/holding-copies';
+import { RETAIL_MARKETS } from '../lib/edge-cache';
 import { hasProAccess } from '../lib/early-access';
 
 // Sales & taxes (mounted at /api/sales).
@@ -67,10 +68,9 @@ export function summarizeSales(rows: SaleRow[]) {
 
 /** Pure: accuracy of value_at_sale against the per-unit price actually paid. */
 export function valueCheck(pairs: { value: number; price: number }[], minSales = 20) {
-  // A sale far off our value is usually a bundle, a damaged box or a typo, not
-  // a valuation miss; drop pairs outside 0.25x–4x so one outlier can't swing it.
+  // Never discard a miss based on the forecast being evaluated.
   const errs = pairs
-    .filter((p) => p.value > 0 && p.price > 0 && p.price / p.value >= 0.25 && p.price / p.value <= 4)
+    .filter((p) => Number.isFinite(p.value) && Number.isFinite(p.price) && p.value > 0 && p.price > 0)
     .map((p) => (p.value - p.price) / p.price);
   const n = errs.length;
   if (n < minSales) return { ready: false, sales: n, min_sales: minSales };
@@ -89,18 +89,55 @@ export function valueCheck(pairs: { value: number; price: number }[], minSales =
   };
 }
 
-// Public and identical for every caller, so it is safe to edge-cache.
-app.get('/value-check', (c) => edgeCached(c, 3600, async () => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT value_at_sale AS value, sold_price * 1.0 / MAX(1, quantity) AS price
-       FROM realized_sales
-      WHERE deleted_at IS NULL AND value_at_sale > 0 AND sold_price > 0
-        AND COALESCE(condition, 'sealed') IN ('sealed', 'new')
-        AND sold_at >= DATE('now', '-365 days')
-      LIMIT 20000`,
-  ).all<{ value: number; price: number }>();
-  return c.json(valueCheck(results || []));
-}));
+// Keep the opt-in check live. Legacy rows may contain a fallback from the
+// day of data entry. Only the dated snapshots prove a pre-sale comparison.
+app.get('/value-check', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const { results } = await c.env.DB.prepare(`
+    SELECT r.value_at_sale AS value, r.sold_price * 1.0 / r.quantity AS price, r.user_id
+      FROM realized_sales r JOIN user_prefs p ON p.user_id = r.user_id
+     WHERE p.contribute_community_comps = 1 AND r.deleted_at IS NULL
+       AND r.value_at_sale > 0 AND r.sold_price > 0 AND r.quantity > 0 AND r.condition = 'sealed'
+       AND r.value_snapshot_date BETWEEN DATE(r.sold_at, '-14 days') AND DATE(r.sold_at, '-1 day')
+       AND r.sold_at BETWEEN DATE('now', '-364 days') AND DATE('now')
+     ORDER BY r.sold_at DESC, r.id DESC LIMIT 20000
+  `).all<{ value: number; price: number; user_id: string }>();
+  return c.json(valueCheck(new Set(results.map(r => r.user_id)).size >= 5 ? results : []));
+});
+
+// Public, fixed-window comparison only. No account data or sub-threshold
+// counts leave the query. A prolific seller has one vote like everyone else.
+app.get('/regional/:setNum', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const market = c.req.query('market') || '';
+  const condition = c.req.query('condition') || '';
+  const setNum = c.req.param('setNum');
+  if (!RETAIL_MARKETS.includes(market) || !COPY_CONDITIONS.some(v => v === condition) || setNum.length > 64) {
+    return c.json({ error: 'Invalid set, market or condition' }, 400);
+  }
+  const comparison = await c.env.DB.prepare(`
+    WITH sales AS (
+      SELECT r.user_id, r.sold_price * 1.0 / r.quantity AS price
+        FROM realized_sales r JOIN user_prefs p ON p.user_id = r.user_id
+       WHERE r.set_num = ? AND r.condition = ? AND r.sale_market = ?
+         AND p.contribute_community_comps = 1 AND r.deleted_at IS NULL
+         AND r.quantity > 0 AND r.sold_price > 0
+         AND r.sold_at BETWEEN date('now','-364 days') AND date('now')
+    ), ranked AS (
+      SELECT user_id, price, row_number() OVER (PARTITION BY user_id ORDER BY price) AS pos,
+             count(*) OVER (PARTITION BY user_id) AS n FROM sales
+    ), sellers AS (
+      SELECT user_id, avg(price) AS price, max(n) AS sales FROM ranked
+       WHERE pos BETWEEN (n+1)/2 AND (n+2)/2 GROUP BY user_id
+    ), ordered AS (
+      SELECT price, row_number() OVER (ORDER BY price) AS pos, count(*) OVER () AS n,
+             sum(sales) OVER () AS sales FROM sellers
+    )
+    SELECT round(avg(price), 2) AS median_usd, max(sales) AS sales
+      FROM ordered WHERE pos BETWEEN (n+1)/2 AND (n+2)/2 HAVING max(n) >= 5
+  `).bind(setNum, condition, market).first<{ median_usd: number; sales: number }>();
+  return c.json({ market, condition, window_days: 365, comparison });
+});
 
 app.use('/', requireMember);
 app.use('/:id', requireMember);

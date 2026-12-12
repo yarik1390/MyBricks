@@ -411,7 +411,15 @@ export const zh = {
     saved: '已保存',
     saveTarget: '保存目标',
     saleTitle: '记录出售',
-    saleNote: '这套积木将移出藏库，收益会计入洞察。成交价也会改进社区估值——匿名处理，绝不单独展示。',
+    invalidSaleDate: "请输入有效的销售日期，不能晚于今天。",
+    invalidSaleMarket: "请选择列表中的国家或留空。",
+    saleMarket: "销售国家（选填）",
+    marketUnknown: "不指定",
+    regionalMedian: "{market} · {condition} · 过去365天共报告{sales}笔交易，每套中位价为{price}。每位卖家的权重相同。",
+    regionalPending: "{market} · {condition} · 报告的销售数据不足，无法计算当地中位价。",
+    checkMethod: "我们将收藏者分享的未拆封套装售价与售出前1至14天内的最新估价进行比较。",
+    checkMinimum: "过去一年需有至少五位收藏者提供{min}笔符合条件的销售记录。",
+    saleNote: "套装将移出藏库，收益会显示在分析中。开启价格分享后，这笔交易可能会计入匿名统计。",
     saleDate: '日期',
     reviews: '评论',
     retiringSoon: '即将停产',
@@ -1879,7 +1887,7 @@ Object.assign(zh.contributions, {
 
 // Sold-or-remove prompt and the BrickLink sales import.
 Object.assign(zh.bvSet, {"removeAskTitle": "你卖掉了吗？", "removeAskSub": "如果 {name} 已售出，请填写售价。售价保持私密，只以匿名平均值帮助大家的估值。", "removeAskSold": "是，记录这次出售", "removeAskJust": "否，仅移除"});
-Object.assign(zh.data, {"blSalesTitle": "导入 BrickLink 销售记录", "blSalesSub": "从你的 BrickLink 店铺导出 “Orders Received” CSV。已售套装会带着售价离开收藏，并计入已实现收益。 价格也会用于匿名的社区价格中位数，只有至少五位收藏者贡献数据后才会公布。", "blSalesPick": "选择销售 CSV", "blSalesImport": "导入销售记录", "blSalesResult": "✓ {sold}，{skipped}。{errors}", "salesRecordedCountOne": "已记录 {n} 笔销售", "salesRecordedCountOther": "已记录 {n} 笔销售"});
+Object.assign(zh.data, {"blSalesTitle": "导入 BrickLink 销售记录", "blSalesSub": "从 BrickLink 导出“Orders Received”CSV 文件。已售套装会从收藏中移除，并计入已实现收益。由于 BrickLink 无法确认套装是否未拆封或零件齐全，导入的价格不计入社区中位价。", "blSalesPick": "选择销售 CSV", "blSalesImport": "导入销售记录", "blSalesResult": "✓ {sold}，{skipped}。{errors}", "salesRecordedCountOne": "已记录 {n} 笔销售", "salesRecordedCountOther": "已记录 {n} 笔销售"});
 // Set page → Your copies (components/copies.js).
 zh.copies = {"paid": "购入价 {price}", "soldToast": "以 {price} 售出", "editN": "编辑第 {index} 件", "sellN": "出售第 {index} 件", "boxGrade": "盒子：{grade}", "boxShare": "通常约为完美盒子价格的 {share}%"};
 // Sales & taxes (views/me-sales.js).
@@ -1918,7 +1926,7 @@ Object.assign(zh.detail, {"estimateAccNew": "这是我们模型根据相似套�
 zh.dp = {"paid": "买入价", "gain": "收益", "sets": "套装", "today": "今天", "daysAgoOne": "{n} 天前", "daysAgoOther": "{n} 天前", "biggestMovers": "变动最大", "sinceBought": "自购买以来", "radarRetiredOne": "款套装已停产", "radarRetiredOther": "款套装已停产", "radarRetiringOne": "款即将在 LEGO.com 下架", "radarRetiringOther": "款即将在 LEGO.com 下架", "available": "在售", "status": "状态", "setAlert": "设置提醒", "toBuyAll": "全部买下", "priceAlerts": "价格提醒", "retBannerOne": "你有 {n} 款套装即将在 LEGO.com 下架", "retBannerOther": "你有 {n} 款套装即将在 LEGO.com 下架", "retBannerSub": "目前价值 {amount}。停产套装往往会升值。", "seeAll": "查看全部", "hide": "收起", "swapEmpty": "暂时没有。你仍然可以提出用一款套装交换。", "earlyAccess": "抢先体验", "setFound": "已找到套装", "marketValueLower": "市场价值", "marketValue": "市场价值", "retailPrice": "零售价", "other": "其他", "typeAmount": "输入金额", "checkThis": "请核对", "pointAt": "将相机对准…", "tileBarcode": "最快，适合盒装套装", "tilePhoto": "已拼好、散件或盒装", "tileShelf": "一张照片识别所有盒子", "quotaDay": "条码扫描不限次数。今天剩余拍照识别：{photo} 次。今天剩余货架识别：{shelf} 次。", "quotaMonth": "条码扫描不限次数。今天剩余拍照识别：{photo} 次。本月剩余货架识别：{shelf} 次。", "gallery": "相册", "typeNumber": "输入编号", "loginHead": "你的全部收藏，每日估值。", "loginBody": "数千款 LEGO 套装的每日市场价值、停产提醒，以及降价时通知你的心愿单。"};
 
 // Data & import → Share prices (community comps consent).
-Object.assign(zh.data, {"shareTitle": "分享价格", "shareLabel": "匿名分享我的价格", "shareSub": "你的买入价和卖出价能帮助为所有人估值套装。只公开中位数，并且仅在至少五位收藏者分享某套装后才公开。默认关闭。", "shareOn": "谢谢，你的价格现已计入社区中位数", "shareOff": "你的价格已不再分享", "blSalesSub": "从你的 BrickLink 店铺导出 “Orders Received” CSV。已售套装会带着售价离开你的收藏，并计入已实现收益。如果开启“分享价格”，这些价格也会计入匿名社区中位数。"});
+Object.assign(zh.data, {"shareTitle": "分享价格", "shareLabel": "匿名分享我的价格", "shareSub": "你的买入价和卖出价能帮助为所有人估值套装。只公开中位数，并且仅在至少五位收藏者分享某套装后才公开。默认关闭。", "shareOn": "谢谢，你的价格现已计入社区中位数", "shareOff": "你的价格已不再分享", "blSalesSub": "从 BrickLink 导出“Orders Received”CSV 文件。已售套装会从收藏中移除，并计入已实现收益。由于 BrickLink 无法确认套装是否未拆封或零件齐全，导入的价格不计入社区中位价。"});
 Object.assign(zh.data, {"trainTitle": "照片识别", "trainLabel": "帮助改进照片识别", "trainSub": "保存你扫描的照片以及你随后添加的套装，用于训练 BricksVault 自己的识别功能。私密存储，绝不展示或分享。未添加套装的照片会在 30 天后删除。关闭此项会删除全部照片。默认关闭。", "trainOn": "谢谢！你之后的照片扫描将帮助训练识别功能", "trainOff": "你的扫描照片已删除，今后不再保存"});
 
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,

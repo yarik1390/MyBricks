@@ -411,7 +411,15 @@ export const ja = {
     saved: '保存しました',
     saveTarget: '目標を保存',
     saleTitle: '販売を記録',
-    saleNote: 'セットは保管庫から外れ、利益はインサイトに移ります。販売価格はコミュニティの相場改善にも使われます（匿名化され、個別には表示されません）。',
+    invalidSaleDate: "今日以前の正しい売却日を入力してください。",
+    invalidSaleMarket: "一覧から国を選ぶか、空欄のままにしてください。",
+    saleMarket: "販売国（任意）",
+    marketUnknown: "指定しない",
+    regionalMedian: "{market} · {condition} · 過去365日間の販売報告{sales}件。1セットあたりの中央値は{price}です。各販売者を均等に扱います。",
+    regionalPending: "{market} · {condition} · 地域の中央値を算出するには販売報告が不足しています。",
+    checkMethod: "共有された未開封セットの販売価格を、販売日の1～14日前の最新の評価額と比較します。",
+    checkMinimum: "過去1年間に5人以上のコレクターから対象となる販売報告が{min}件必要です。",
+    saleNote: "セットは保管庫から削除され、利益がインサイトに表示されます。価格の共有を有効にすると、販売データが匿名の統計に使われる場合があります。",
     saleDate: '日付',
     reviews: 'レビュー',
     retiringSoon: 'まもなく廃番',
@@ -1884,7 +1892,7 @@ Object.assign(ja.contributions, {
 
 // Sold-or-remove prompt and the BrickLink sales import.
 Object.assign(ja.bvSet, {"removeAskTitle": "売却しましたか？", "removeAskSub": "{name} を売却した場合は価格を入力してください。価格は非公開で、匿名の平均としてのみ全員の評価に役立ちます。", "removeAskSold": "はい、売却を記録", "removeAskJust": "いいえ、削除のみ"});
-Object.assign(ja.data, {"blSalesTitle": "BrickLink の販売をインポート", "blSalesSub": "BrickLink ストアの「Orders Received」を CSV でエクスポートしてください。売却したセットは販売価格とともにコレクションから外れ、実現損益に計上されます。 価格は匿名のコミュニティ中央値にも使用され、少なくとも5人のコレクターが提供した後にのみ公開されます。", "blSalesPick": "販売 CSV を選択", "blSalesImport": "販売をインポート", "blSalesResult": "✓ {sold}、{skipped}。{errors}", "salesRecordedCountOne": "{n} 件の販売を記録", "salesRecordedCountOther": "{n} 件の販売を記録"});
+Object.assign(ja.data, {"blSalesTitle": "BrickLink の販売をインポート", "blSalesSub": "BrickLinkの「Orders Received」をCSVでエクスポートしてください。売却したセットはコレクションから外れ、実現損益に反映されます。未開封か、全部品が揃っているかをBrickLinkでは確認できないため、インポートした価格はコミュニティの中央値から除外されます。", "blSalesPick": "販売 CSV を選択", "blSalesImport": "販売をインポート", "blSalesResult": "✓ {sold}、{skipped}。{errors}", "salesRecordedCountOne": "{n} 件の販売を記録", "salesRecordedCountOther": "{n} 件の販売を記録"});
 // Set page → Your copies (components/copies.js).
 ja.copies = {"paid": "購入価格 {price}", "soldToast": "{price} で売却", "editN": "{index} 個目を編集", "sellN": "{index} 個目を売却", "boxGrade": "箱: {grade}", "boxShare": "状態の良い箱の価格のおよそ {share}% で売れることが多いです"};
 // Sales & taxes (views/me-sales.js).
@@ -1923,7 +1931,7 @@ Object.assign(ja.detail, {"estimateAccNew": "このセットではなく、似�
 ja.dp = {"paid": "購入額", "gain": "含み益", "sets": "セット", "today": "今日", "daysAgoOne": "{n}日前", "daysAgoOther": "{n}日前", "biggestMovers": "値動きの大きいセット", "sinceBought": "購入時から", "radarRetiredOne": "セットが販売終了済み", "radarRetiredOther": "セットが販売終了済み", "radarRetiringOne": "まもなくLEGO.comで販売終了", "radarRetiringOther": "まもなくLEGO.comで販売終了", "available": "販売中", "status": "状況", "setAlert": "アラート設定", "toBuyAll": "全部買うと", "priceAlerts": "価格アラート", "retBannerOne": "あなたのセット{n}点がまもなくLEGO.comで販売終了", "retBannerOther": "あなたのセット{n}点がまもなくLEGO.comで販売終了", "retBannerSub": "現在の価値は{amount}。販売終了したセットは値上がりすることがよくあります。", "seeAll": "すべて表示", "hide": "閉じる", "swapEmpty": "まだありません。セットを提案することはできます。", "earlyAccess": "早期アクセス", "setFound": "セットが見つかりました", "marketValueLower": "市場価値", "marketValue": "市場価値", "retailPrice": "定価", "other": "その他", "typeAmount": "金額を入力", "checkThis": "要確認", "pointAt": "カメラを向ける対象…", "tileBarcode": "最速。箱入りセット向け", "tilePhoto": "組立済み、バラ、箱入り", "tileShelf": "1枚の写真ですべての箱", "quotaDay": "バーコードスキャンは無制限です。写真スキャンの今日の残り: {photo}。棚スキャンの今日の残り: {shelf}。", "quotaMonth": "バーコードスキャンは無制限です。写真スキャンの今日の残り: {photo}。棚スキャンの今月の残り: {shelf}。", "gallery": "ギャラリー", "typeNumber": "番号を入力", "loginHead": "コレクション全体を毎日評価。", "loginBody": "数千のLEGOセットの市場価値を毎日更新。販売終了のお知らせと、値下がりを知らせるウィッシュリスト。"};
 
 // Data & import → Share prices (community comps consent).
-Object.assign(ja.data, {"shareTitle": "価格を共有", "shareLabel": "自分の価格を匿名で共有する", "shareSub": "購入価格と売却価格は、みんなのためのセット評価に役立ちます。公開されるのは中央値のみで、5人以上のコレクターが共有したセットに限ります。初期設定はオフです。", "shareOn": "ありがとうございます。あなたの価格がコミュニティの中央値に反映されます", "shareOff": "あなたの価格は共有されなくなりました", "blSalesSub": "BrickLinkストアの「Orders Received」をCSVでエクスポートしてください。売却したセットは売却価格とともにコレクションから外れ、実現利益に反映されます。「価格を共有」をオンにすると、匿名のコミュニティ中央値にも反映されます。"});
+Object.assign(ja.data, {"shareTitle": "価格を共有", "shareLabel": "自分の価格を匿名で共有する", "shareSub": "購入価格と売却価格は、みんなのためのセット評価に役立ちます。公開されるのは中央値のみで、5人以上のコレクターが共有したセットに限ります。初期設定はオフです。", "shareOn": "ありがとうございます。あなたの価格がコミュニティの中央値に反映されます", "shareOff": "あなたの価格は共有されなくなりました", "blSalesSub": "BrickLinkの「Orders Received」をCSVでエクスポートしてください。売却したセットはコレクションから外れ、実現損益に反映されます。未開封か、全部品が揃っているかをBrickLinkでは確認できないため、インポートした価格はコミュニティの中央値から除外されます。"});
 Object.assign(ja.data, {"trainTitle": "写真認識", "trainLabel": "写真認識の改善に協力する", "trainSub": "スキャンした写真と、その後に追加したセットを保存し、BricksVault独自の認識の学習に使います。非公開で保存され、表示や共有はされません。セットを追加しなかった写真は30日後に削除されます。オフにするとすべて削除されます。初期設定はオフです。", "trainOn": "ありがとうございます。次回からの写真スキャンが認識の学習に役立ちます", "trainOff": "スキャン写真を削除しました。今後は保存されません"});
 
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,

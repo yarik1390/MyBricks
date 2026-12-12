@@ -681,6 +681,8 @@ export const TABLE_DDL: Record<string, string> = {
   sold_fees REAL,
   sold_at DATE NOT NULL,
   value_at_sale REAL,
+  value_snapshot_date DATE,
+  sale_market TEXT,
   source TEXT NOT NULL DEFAULT 'holding',
   source_ref TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

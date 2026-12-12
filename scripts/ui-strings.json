@@ -2698,12 +2698,6 @@
     ]
   },
   {
-    "text": "Each sale is compared with the value we showed on the day it sold. Every sale you record makes this check, and our prices, more accurate.",
-    "files": [
-      "views/me-sales.js"
-    ]
-  },
-  {
     "text": "Edit",
     "files": [
       "components/copies.js",
@@ -4880,6 +4874,12 @@
     "text": "Local Gemma error:",
     "files": [
       "runtime-exact"
+    ]
+  },
+  {
+    "text": "Local comparisons use sales reported in the past 365 days for the same set, condition and sale country. We divide the gross price by the quantity and take the median for each seller, then the median across sellers. This comparison does not change your valuation.",
+    "files": [
+      "methodology.html"
     ]
   },
   {
@@ -12571,7 +12571,7 @@
     ]
   },
   {
-    "text": "have contributed, always anonymized (only medians and ranges are ever stored), and outlier-trimmed like every other source. As the community grows, this becomes a sold-price source that no marketplace outage or scraper block can take away.",
+    "text": "have contributed. Individual transactions stay private.",
     "files": [
       "methodology.html"
     ]
