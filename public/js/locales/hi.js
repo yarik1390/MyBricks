@@ -1932,3 +1932,11 @@ Object.assign(hi.data, {"trainTitle": "फ़ोटो पहचान", "trainL
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 hi.qa = {"soldForAllOne": "इतने में बिका, सभी {n} प्रतियाँ", "soldForAllHelpOne": "यह सभी {n} प्रतियों की बिक्री दर्ज करता है। सिर्फ़ एक बेची? आपकी प्रतियाँ में उस प्रति पर बेचें का इस्तेमाल करें।", "soldForAllOther": "इतने में बिका, सभी {n} प्रतियाँ", "soldForAllHelpOther": "यह सभी {n} प्रतियों की बिक्री दर्ज करता है। सिर्फ़ एक बेची? आपकी प्रतियाँ में उस प्रति पर बेचें का इस्तेमाल करें।", "futureDate": "खरीद की तारीख भविष्य की नहीं हो सकती।", "priceTooHigh": "यह कीमत टाइपो लगती है। राशि जाँचें।", "priceHighTitle": "क्या यह कीमत सही है?", "priceHighBody": "आपने {price} डाला, जो सेट के मूल्य {value} से बहुत ज़्यादा है।", "retailUs": "US खुदरा मूल्य", "listUnknown": "कैटलॉग में नहीं: {sets}। सेट नंबर जाँचें।", "nameEmpty": "नाम डालें। यह खाली नहीं हो सकता।"};
+
+Object.assign(hi.admin, {
+  "reviewError": "माध्यिका निरपेक्ष त्रुटि {pct}%",
+  "reviewAccuracy": "10% के भीतर {hit}% · माध्यिका विचलन {bias}% · बिक्री {sales}",
+  "reviewSource": "हाल के, सत्यापित और समान स्थिति वाले {usable}/{seen} · अंतर {conflicts}/{pairs}",
+  "reviewProgress": "स्कैन जारी · जाँचे गए सेट {sets}",
+  "reviewComplete": "पूर्ण · सेट {sets} · मूल्यांकन {quotes} · {market}"
+});

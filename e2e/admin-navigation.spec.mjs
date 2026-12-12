@@ -79,3 +79,65 @@ test('invalid admin hub and subview fall back to safe canonical state', async ({
   await expect(page.locator('#adminPricing')).toBeVisible();
   await expect(page.locator('#pricingCenterPanel')).toBeVisible();
 });
+
+test('admin reliability scans on demand, combines pages and inspects alerts on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const calls = [];
+  const quote = {
+    set_num: '42-1', name: 'Cafe <shop>', condition: 'new_sealed', price: 300, age: 2,
+    previous: 30, previous_date: '2026-12-10', volume: 8, proxy: true, score: 48, flags: ['jump'],
+    factors: { volume: 3, freshness: 20, agreement: 0, identity: 15, condition: 10, region: 0 },
+    sources: [{ family: 'ebay_market', value: 300, verified: true, exact: true, fresh: true }],
+  };
+  await page.route('**/api/sales/value-check', route => route.fulfill({ json: {
+    ready: true, median_abs_error_pct: 12.5, median_bias_pct: 2, sales: 30, within_10_pct: 41,
+  } }));
+  await page.route('**/api/admin/pricing/reliability?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    calls.push([params.get('market'), params.get('after')]);
+    return route.fulfill({ json: params.get('after') ? { sets: 2, next: null, quotes: [] } :
+      { sets: 2, next: '42-1', quotes: [quote] } });
+  });
+  await openAdmin(page, '#/me/admin?hub=pricing');
+  await page.locator('[data-target="pricingReliabilityPanel"]').click();
+  await expect(page).toHaveURL(/hub=pricing&view=reliability$/);
+  const panel = page.locator('#pricingReliabilityPanel');
+  expect(calls).toEqual([]);
+  await panel.locator('[data-market]').selectOption('FR');
+  await panel.locator('[data-scan]').click();
+  await expect(panel).toContainText('Complete · Sets 4 · Quotes 1 · FR');
+  expect(calls).toEqual([['FR', ''], ['FR', '42-1']]);
+  await expect(panel).toContainText('25%');
+  await expect(panel).toContainText('12.5% median absolute error');
+  await expect(panel).toContainText('100% usable');
+  await panel.getByText('42-1 · Cafe <shop>').click();
+  await expect(panel.getByText(/Previous \$30/)).toBeVisible();
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await panel.locator('[data-filter]').selectOption('thin');
+  await expect(panel).toContainText('No matching quotes.');
+  await panel.locator('[data-filter]').selectOption('all');
+  await expect(panel).toContainText('Price doubled');
+  await panel.locator('[data-market]').selectOption('US');
+  await expect(panel.locator('[data-queue]')).toBeHidden();
+});
+
+test('admin reliability discards partial results and allows a clean retry', async ({ page }) => {
+  let first = true;
+  await page.route('**/api/admin/pricing/reliability?*', route => {
+    const next = new URL(route.request().url()).searchParams.get('after');
+    if (next) {
+      first = false;
+      return route.fulfill({ json: { error: 'bad page' } });
+    }
+    return route.fulfill({ json: { sets: 1, quotes: [], next: first ? '42-1' : null } });
+  });
+  await page.route('**/api/sales/value-check', route => route.fulfill({ json: { ready: false } }));
+  await openAdmin(page, '#/me/admin?hub=pricing&view=reliability');
+  const panel = page.locator('#pricingReliabilityPanel');
+  await panel.locator('[data-scan]').click();
+  await expect(panel).toContainText('Scan incomplete');
+  await expect(panel.locator('[data-summary]')).toBeEmpty();
+  await panel.locator('[data-scan]').click();
+  await expect(panel).toContainText('Waiting for 20 dated sealed sales');
+  await expect(panel.locator('[data-queue]')).toBeHidden();
+});

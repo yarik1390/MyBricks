@@ -2224,3 +2224,11 @@ Object.assign(en.data, {"trainTitle": "Photo recognition", "trainLabel": "Help i
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 en.qa = {"soldForAllOne": "Sold for, {n} copy", "soldForAllHelpOne": "This records the sale of {n} copy.", "soldForAllOther": "Sold for, all {n} copies", "soldForAllHelpOther": "This records the sale of all {n} copies. Sold just one? Use Sell on that copy under Your copies.", "futureDate": "The purchase date can't be in the future.", "priceTooHigh": "That price looks like a typo. Check the amount.", "priceHighTitle": "Is that price right?", "priceHighBody": "You entered {price}, far above the set's value of {value}.", "retailUs": "US retail", "listUnknown": "Not in the catalog: {sets}. Check the set numbers.", "nameEmpty": "Enter a name. It can't be empty."};
+
+Object.assign(en.admin, {
+  "reviewError": "{pct}% median absolute error",
+  "reviewAccuracy": "{hit}% within 10% · {bias}% median bias · Sales {sales}",
+  "reviewSource": "Fresh, verified and grade-matched {usable}/{seen} · Conflicts {conflicts}/{pairs}",
+  "reviewProgress": "Scanning · Sets reviewed {sets}",
+  "reviewComplete": "Complete · Sets {sets} · Quotes {quotes} · {market}"
+});

@@ -1,3 +1,5 @@
+import { reliabilityPage } from '../lib/pricing-reliability';
+import { RETAIL_MARKETS } from '../lib/edge-cache';
 import { Hono } from 'hono';
 import { WORKERS_AI_SCAN_MODEL } from '../lib/workers-ai';
 import { requireAdmin } from '../auth';
@@ -795,6 +797,14 @@ app.get('/pricing/benchmark', async (c) => {
 });
 
 // Pricing Center: compact operational views over the normalized v3 side tables.
+app.get('/pricing/reliability', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  const after = c.req.query('after') || '';
+  const market = c.req.query('market') || 'US';
+  if (!RETAIL_MARKETS.includes(market) || after.length > 64) return c.json({ error: 'Invalid market or cursor' }, 400);
+  return c.json(await reliabilityPage(c.env.DB, after, market));
+});
+
 app.get('/pricing/quality', async (c) => {
   const [states, mappings, signals, anomalies, retail, legacyPc, figQueue, scanMetrics] = await Promise.all([
     c.env.DB.prepare(`

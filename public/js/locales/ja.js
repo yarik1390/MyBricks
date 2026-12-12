@@ -1937,3 +1937,11 @@ Object.assign(ja.data, {"trainTitle": "写真認識", "trainLabel": "写真認�
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 ja.qa = {"soldForAllOne": "販売価格（{n}個すべて）", "soldForAllHelpOne": "{n}個すべての販売として記録します。1個だけ売った場合は「あなたのコピー」でその1個の「売却」を使ってください。", "soldForAllOther": "販売価格（{n}個すべて）", "soldForAllHelpOther": "{n}個すべての販売として記録します。1個だけ売った場合は「あなたのコピー」でその1個の「売却」を使ってください。", "futureDate": "購入日を未来の日付にすることはできません。", "priceTooHigh": "入力ミスのようです。金額を確認してください。", "priceHighTitle": "この価格で合っていますか？", "priceHighBody": "{price}と入力されましたが、セットの価値{value}を大きく上回っています。", "retailUs": "米国定価", "listUnknown": "カタログにありません: {sets}。セット番号を確認してください。", "nameEmpty": "名前を入力してください。空にはできません。"};
+
+Object.assign(ja.admin, {
+  "reviewError": "絶対誤差の中央値 {pct}%",
+  "reviewAccuracy": "誤差10%以内 {hit}% · 偏りの中央値 {bias}% · 販売件数 {sales}",
+  "reviewSource": "最新・確認済み・状態一致 {usable}/{seen} · 不一致 {conflicts}/{pairs}",
+  "reviewProgress": "スキャン中 · 確認済みセット数 {sets}",
+  "reviewComplete": "完了 · セット数 {sets} · 評価件数 {quotes} · {market}"
+});

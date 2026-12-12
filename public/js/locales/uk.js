@@ -2072,3 +2072,11 @@ Object.assign(uk.data, {"trainTitle": "Розпізнавання фото", "tr
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 uk.qa = {"soldForAllOne": "Продано за (копій: {n})", "soldForAllFew": "Продано за (копій: {n})", "soldForAllMany": "Продано за (копій: {n})", "soldForAllOther": "Продано за (копій: {n})", "soldForAllHelpOne": "Це запише продаж усіх копій ({n}). Продали лише одну? Скористайтеся «Продати» для цієї копії в розділі «Ваші копії».", "soldForAllHelpFew": "Це запише продаж усіх копій ({n}). Продали лише одну? Скористайтеся «Продати» для цієї копії в розділі «Ваші копії».", "soldForAllHelpMany": "Це запише продаж усіх копій ({n}). Продали лише одну? Скористайтеся «Продати» для цієї копії в розділі «Ваші копії».", "soldForAllHelpOther": "Це запише продаж усіх копій ({n}). Продали лише одну? Скористайтеся «Продати» для цієї копії в розділі «Ваші копії».", "futureDate": "Дата покупки не може бути в майбутньому.", "priceTooHigh": "Схоже на помилку в ціні. Перевірте суму.", "priceHighTitle": "Ціна правильна?", "priceHighBody": "Ви ввели {price}, набагато більше за вартість набору {value}.", "retailUs": "Роздрібна ціна США", "listUnknown": "Немає в каталозі: {sets}. Перевірте номери наборів.", "nameEmpty": "Введіть ім’я. Воно не може бути порожнім."};
+
+Object.assign(uk.admin, {
+  "reviewError": "Медіанна абсолютна похибка {pct}%",
+  "reviewAccuracy": "У межах 10% — {hit}% · Медіанне відхилення {bias}% · Продажі {sales}",
+  "reviewSource": "Актуальні, перевірені й у тому ж стані {usable}/{seen} · Розбіжності {conflicts}/{pairs}",
+  "reviewProgress": "Сканування · Перевірено наборів {sets}",
+  "reviewComplete": "Готово · Наборів {sets} · Оцінок {quotes} · {market}"
+});

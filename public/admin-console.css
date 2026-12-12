@@ -213,3 +213,15 @@
 .adm-advice .adm-btn { min-height: 40px; }
 /* Give the advice box the full row width on phones (it sits under the side label). */
 @media (max-width: 600px) { .adm-item-body .adm-advice { margin-right: -64px; } .adm-job-body .adm-advice { margin-right: 0; } }
+
+#pricingReliabilityPanel { overflow-wrap: anywhere; }
+#pricingReliabilityPanel .review-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px;
+}
+#pricingReliabilityPanel :is(input, select) {
+  min-width: 0; max-width: 100%; padding: 8px 10px; min-height: 44px;
+  color: var(--bv-ink); background: var(--adm-s); border: 1px solid var(--adm-line);
+  border-radius: 12px; font: inherit; font-size: 16px;
+}
+#pricingReliabilityPanel .review-controls > :is(input, select) { flex: 1 1 200px; }
+#pricingReliabilityPanel .btn-secondary { min-height: 44px; }

@@ -1932,3 +1932,11 @@ Object.assign(nl.data, {"trainTitle": "Fotoherkenning", "trainLabel": "Help foto
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 nl.qa = {"soldForAllOne": "Verkocht voor, alle {n} exemplaren", "soldForAllHelpOne": "Hiermee leg je de verkoop van alle {n} exemplaren vast. Maar één verkocht? Gebruik Verkopen bij dat exemplaar onder Je exemplaren.", "soldForAllOther": "Verkocht voor, alle {n} exemplaren", "soldForAllHelpOther": "Hiermee leg je de verkoop van alle {n} exemplaren vast. Maar één verkocht? Gebruik Verkopen bij dat exemplaar onder Je exemplaren.", "futureDate": "De aankoopdatum kan niet in de toekomst liggen.", "priceTooHigh": "Die prijs lijkt een typfout. Controleer het bedrag.", "priceHighTitle": "Klopt die prijs?", "priceHighBody": "Je vulde {price} in, ver boven de waarde van de set ({value}).", "retailUs": "Adviesprijs VS", "listUnknown": "Niet in de catalogus: {sets}. Controleer de setnummers.", "nameEmpty": "Vul een naam in. Die mag niet leeg zijn."};
+
+Object.assign(nl.admin, {
+  "reviewError": "Mediane absolute fout {pct}%",
+  "reviewAccuracy": "Binnen 10% {hit}% · Mediane afwijking {bias}% · Verkopen {sales}",
+  "reviewSource": "Actueel, gecontroleerd en in dezelfde staat {usable}/{seen} · Conflicten {conflicts}/{pairs}",
+  "reviewProgress": "Scannen · Gecontroleerde sets {sets}",
+  "reviewComplete": "Klaar · Sets {sets} · Waarderingen {quotes} · {market}"
+});

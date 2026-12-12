@@ -1944,3 +1944,11 @@ Object.assign(fr.data, {"trainTitle": "Reconnaissance photo", "trainLabel": "Aid
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 fr.qa = {"soldForAllOne": "Vendu pour, les {n} exemplaires", "soldForAllHelpOne": "Cela enregistre la vente des {n} exemplaires. Vous n’en avez vendu qu’un ? Utilisez « Vendre » sur cet exemplaire dans Vos exemplaires.", "soldForAllOther": "Vendu pour, les {n} exemplaires", "soldForAllHelpOther": "Cela enregistre la vente des {n} exemplaires. Vous n’en avez vendu qu’un ? Utilisez « Vendre » sur cet exemplaire dans Vos exemplaires.", "futureDate": "La date d’achat ne peut pas être dans le futur.", "priceTooHigh": "Ce prix ressemble à une faute de frappe. Vérifiez le montant.", "priceHighTitle": "Ce prix est-il correct ?", "priceHighBody": "Vous avez saisi {price}, bien au-dessus de la valeur du set ({value}).", "retailUs": "Prix de vente US", "listUnknown": "Absent du catalogue : {sets}. Vérifiez les numéros de set.", "nameEmpty": "Saisissez un nom. Il ne peut pas être vide."};
+
+Object.assign(fr.admin, {
+  "reviewError": "Erreur absolue médiane de {pct} %",
+  "reviewAccuracy": "À 10 % près {hit} % · Biais médian {bias} % · Ventes {sales}",
+  "reviewSource": "Données récentes, vérifiées et de même état {usable}/{seen} · Écarts {conflicts}/{pairs}",
+  "reviewProgress": "Analyse · Sets examinés {sets}",
+  "reviewComplete": "Terminé · Sets {sets} · Estimations {quotes} · {market}"
+});

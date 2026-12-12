@@ -1932,3 +1932,11 @@ Object.assign(zh.data, {"trainTitle": "照片识别", "trainLabel": "帮助改�
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 zh.qa = {"soldForAllOne": "售价（全部 {n} 套）", "soldForAllHelpOne": "这会记录全部 {n} 套的出售。只卖了一套？请在“你的副本”中对那一套使用“出售”。", "soldForAllOther": "售价（全部 {n} 套）", "soldForAllHelpOther": "这会记录全部 {n} 套的出售。只卖了一套？请在“你的副本”中对那一套使用“出售”。", "futureDate": "购买日期不能是未来的日期。", "priceTooHigh": "这个价格看起来输错了，请检查金额。", "priceHighTitle": "这个价格对吗？", "priceHighBody": "你输入了 {price}，远高于该套装的价值 {value}。", "retailUs": "美国零售价", "listUnknown": "目录中没有：{sets}。请检查套装编号。", "nameEmpty": "请输入名称，不能为空。"};
+
+Object.assign(zh.admin, {
+  "reviewError": "绝对误差中位数 {pct}%",
+  "reviewAccuracy": "误差在 10% 以内 {hit}% · 偏差中位数 {bias}% · 销售笔数 {sales}",
+  "reviewSource": "近期、已验证且成色一致 {usable}/{seen} · 冲突 {conflicts}/{pairs}",
+  "reviewProgress": "扫描中 · 已检查套装 {sets}",
+  "reviewComplete": "完成 · 套装 {sets} · 估值 {quotes} · {market}"
+});

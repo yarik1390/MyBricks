@@ -1950,3 +1950,11 @@ Object.assign(de.data, {"trainTitle": "Fotoerkennung", "trainLabel": "Fotoerkenn
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 de.qa = {"soldForAllOne": "Verkauft für, alle {n} Exemplare", "soldForAllHelpOne": "Damit wird der Verkauf aller {n} Exemplare erfasst. Nur eins verkauft? Nutze „Verkaufen“ bei diesem Exemplar unter „Deine Exemplare“.", "soldForAllOther": "Verkauft für, alle {n} Exemplare", "soldForAllHelpOther": "Damit wird der Verkauf aller {n} Exemplare erfasst. Nur eins verkauft? Nutze „Verkaufen“ bei diesem Exemplar unter „Deine Exemplare“.", "futureDate": "Das Kaufdatum darf nicht in der Zukunft liegen.", "priceTooHigh": "Dieser Preis sieht nach einem Tippfehler aus. Prüfe den Betrag.", "priceHighTitle": "Stimmt dieser Preis?", "priceHighBody": "Du hast {price} eingegeben, weit über dem Wert des Sets von {value}.", "retailUs": "UVP USA", "listUnknown": "Nicht im Katalog: {sets}. Prüfe die Setnummern.", "nameEmpty": "Gib einen Namen ein. Er darf nicht leer sein."};
+
+Object.assign(de.admin, {
+  "reviewError": "Medianer absoluter Fehler {pct} %",
+  "reviewAccuracy": "Innerhalb von 10 % {hit} % · Mediane Abweichung {bias} % · Verkäufe {sales}",
+  "reviewSource": "Aktuell, geprüft und zustandsgleich {usable}/{seen} · Konflikte {conflicts}/{pairs}",
+  "reviewProgress": "Analyse · Geprüfte Sets {sets}",
+  "reviewComplete": "Fertig · Sets {sets} · Bewertungen {quotes} · {market}"
+});

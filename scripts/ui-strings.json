@@ -48,6 +48,12 @@
     ]
   },
   {
+    "text": "0 results",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "0.5 ? 'bv-up' : d",
     "files": [
       "views/changes.js"
@@ -109,6 +115,12 @@
     ]
   },
   {
+    "text": "30-day maximum age",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "3D is unavailable in this browser",
     "files": [
       "components/empty-vault-brick-3d.js"
@@ -118,6 +130,12 @@
     "text": "3D is unavailable on low-memory devices",
     "files": [
       "components/empty-vault-brick-3d.js"
+    ]
+  },
+  {
+    "text": "5+ sellers · sealed only",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -580,10 +598,22 @@
     ]
   },
   {
+    "text": "Agreement",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "All",
     "files": [
       "views/me-admin-home.js",
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "All alerts",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -602,6 +632,18 @@
     "text": "All good",
     "files": [
       "views/me-admin-home.js"
+    ]
+  },
+  {
+    "text": "All markets · 365 days",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "All quotes",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -1314,6 +1356,12 @@
     ]
   },
   {
+    "text": "By source family",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "COLLECTION VALUATION",
     "files": [
       "lib/insurance-report.js"
@@ -1380,6 +1428,7 @@
       "components/scanner.js",
       "components/sheet.js",
       "views/login.js",
+      "views/me-admin-reliability.js",
       "views/me-integrations.js",
       "views/portfolio-detail.js"
     ]
@@ -1793,6 +1842,7 @@
       "components/copies.js",
       "lib/sales-report.js",
       "views/lot.js",
+      "views/me-admin-reliability.js",
       "views/portfolio-detail.js"
     ]
   },
@@ -2391,6 +2441,12 @@
     "text": "Data sources & partners",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "Date unknown",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -3396,6 +3452,12 @@
     ]
   },
   {
+    "text": "Find a set",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Find a user",
     "files": [
       "views/me-admin.js"
@@ -3477,6 +3539,12 @@
     "text": "Fix the highlighted values before saving.",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Flagged quotes",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -3569,6 +3637,12 @@
     "text": "Fresh value with corroborating market signals.",
     "files": [
       "lib/pure.js"
+    ]
+  },
+  {
+    "text": "Freshness",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -4108,6 +4182,12 @@
     ]
   },
   {
+    "text": "Identity",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Identity before price",
     "files": [
       "methodology.html"
@@ -4364,6 +4444,12 @@
     ]
   },
   {
+    "text": "Invalid page",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Investor insights: sell/buy signals, top movers, retirement radar",
     "files": [
       "components/onboarding.js"
@@ -4601,6 +4687,12 @@
     "text": "Last run",
     "files": [
       "views/me-admin-home.js"
+    ]
+  },
+  {
+    "text": "Latest 20,000 eligible opt-in sealed sales, compared with valuations recorded 1–14 days earlier. This measures the existing valuation engine.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -5039,6 +5131,7 @@
   {
     "text": "Market",
     "files": [
+      "views/me-admin-reliability.js",
       "views/portfolio-detail-market.js",
       "views/portfolio-detail.js"
     ]
@@ -5567,7 +5660,8 @@
   {
     "text": "Next",
     "files": [
-      "components/onboarding.js"
+      "components/onboarding.js",
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -5617,6 +5711,12 @@
     "text": "No active sets are currently approaching high retirement risk.",
     "files": [
       "components/advisor.js"
+    ]
+  },
+  {
+    "text": "No alerts",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -5701,6 +5801,12 @@
     "text": "No matches yet. Add sets you would swap away and keep your wishlist up to date. We match you as more collectors join.",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "No matching quotes.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -5846,6 +5952,12 @@
     "text": "No sets yet. Paste the listing or search above.",
     "files": [
       "views/lot.js"
+    ]
+  },
+  {
+    "text": "No sold source",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -6333,6 +6445,7 @@
   {
     "text": "Open set",
     "files": [
+      "views/me-admin-reliability.js",
       "views/me-admin.js"
     ]
   },
@@ -6830,6 +6943,12 @@
     ]
   },
   {
+    "text": "Pre-sale accuracy",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Prefer on-device (falls back to cloud)",
     "files": [
       "views/me-integrations.js"
@@ -6851,6 +6970,12 @@
     "text": "Preview updates instantly.",
     "files": [
       "components/onboarding.js"
+    ]
+  },
+  {
+    "text": "Previous",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -6881,6 +7006,18 @@
     "text": "Price checked",
     "files": [
       "runtime-exact"
+    ]
+  },
+  {
+    "text": "Price doubled",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Price halved",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -6978,6 +7115,12 @@
     "text": "Pricing anomaly",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Pricing confidence 2.0",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -7281,6 +7424,12 @@
     ]
   },
   {
+    "text": "Read only",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Reading your shelf...",
     "files": [
       "runtime-exact"
@@ -7482,6 +7631,12 @@
     ]
   },
   {
+    "text": "Regional support",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Reject",
     "files": [
       "views/me-admin.js"
@@ -7509,6 +7664,12 @@
     "text": "Released",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Reliability",
+    "files": [
+      "views/me-admin.js"
     ]
   },
   {
@@ -7940,9 +8101,27 @@
     ]
   },
   {
+    "text": "Review filter",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Review provider diagnostics",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Review quotes",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Review stored valuations across the catalog. Scores measure support for each quote. The scan leaves prices unchanged.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8150,6 +8329,12 @@
     ]
   },
   {
+    "text": "Sale accuracy unavailable. Run the scan again to retry.",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Sale date",
     "files": [
       "components/copies.js"
@@ -8284,9 +8469,33 @@
     ]
   },
   {
+    "text": "Scan cancelled.",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Scan catalog",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Scan incomplete. Run the scan again to retry.",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Scan to add",
     "files": [
       "components/onboarding.js"
+    ]
+  },
+  {
+    "text": "Scan to review this market.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8299,6 +8508,12 @@
     "text": "Scanning and the advisor use",
     "files": [
       "views/me-integrations.js"
+    ]
+  },
+  {
+    "text": "Scanning catalog…",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8320,6 +8535,18 @@
     ]
   },
   {
+    "text": "Score capped for limited or conflicting evidence.",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Score of 70 or more",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Scraping",
     "files": [
       "views/me-admin-config.js",
@@ -8336,7 +8563,8 @@
     "text": "Sealed",
     "files": [
       "runtime-exact",
-      "views/lot.js"
+      "views/lot.js",
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8344,6 +8572,12 @@
     "files": [
       "components/copies.js",
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Sealed coverage",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8625,6 +8859,12 @@
     "text": "Set number",
     "files": [
       "lib/sales-report.js"
+    ]
+  },
+  {
+    "text": "Set number or name",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -9016,6 +9256,12 @@
     ]
   },
   {
+    "text": "Sold evidence",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Sold for",
     "files": [
       "components/copies.js"
@@ -9138,6 +9384,12 @@
     ]
   },
   {
+    "text": "Sources differ by 50% or more",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Sources, roles and freshness",
     "files": [
       "methodology.html"
@@ -9177,6 +9429,12 @@
     "text": "Stale evidence",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Stale or undated",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -9236,7 +9494,8 @@
   {
     "text": "Stopped",
     "files": [
-      "lib/pure.js"
+      "lib/pure.js",
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -9280,6 +9539,12 @@
     "text": "Story, details, anything…",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Strong support",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -10303,6 +10568,7 @@
     "text": "Used",
     "files": [
       "components/contribute.js",
+      "views/me-admin-reliability.js",
       "views/portfolio-detail-market.js"
     ]
   },
@@ -10313,9 +10579,21 @@
     ]
   },
   {
+    "text": "Used above sealed",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Used and complete",
     "files": [
       "views/portfolio-detail-market.js"
+    ]
+  },
+  {
+    "text": "Used coverage",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -10506,6 +10784,18 @@
     ]
   },
   {
+    "text": "Volume",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Volume unknown",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "WALK AWAY",
     "files": [
       "components/scanner.js"
@@ -10527,6 +10817,12 @@
     "text": "Waiting",
     "files": [
       "lib/pure.js"
+    ]
+  },
+  {
+    "text": "Waiting for 20 dated sealed sales from at least five contributors.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -12559,6 +12855,18 @@
     ]
   },
   {
+    "text": "grade matched",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "grade uncertain",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "grant supporter status to",
     "files": [
       "runtime-exact"
@@ -12580,6 +12888,12 @@
     "text": "have sets",
     "files": [
       "views/me-admin-home.js"
+    ]
+  },
+  {
+    "text": "identity uncertain",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -12829,6 +13143,12 @@
     ]
   },
   {
+    "text": "q.score ? '",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "quantity must be an integer from 1 to 9999",
     "files": [
       "lib/minifig-holding.js"
@@ -12908,6 +13228,12 @@
     ]
   },
   {
+    "text": "stale or undated",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "story-item bv-story__item",
     "files": [
       "views/portfolio-detail.js"
@@ -12968,6 +13294,12 @@
     ]
   },
   {
+    "text": "with prior snapshots",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "with sets",
     "files": [
       "views/me-admin-home.js"
@@ -12989,6 +13321,12 @@
     "text": "your profile",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "· Check freshness",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
