@@ -836,3 +836,20 @@ test('web share target lands as a catalog search', async ({ page }) => {
   await expect(page.locator('#discoverPage h1')).toHaveText('Discover');
   await expect(page.locator('#catalogSearch')).toHaveValue('75192');
 });
+
+for (const condition of ['used_good', 'new']) {
+  test(`detail names the sealed fallback for ${condition} without a direct quote`, async ({ page }) => {
+    const valuation = { read_enabled: true, new: { fair_value: 850, confidence: 'medium' },
+      used: { fair_value: null, confidence: 'estimated' } };
+    await page.route('**/api/sets/75192-1', route => route.fulfill({ json: {
+      set: { ...SET, valuation }, entry: { id: 1, set_num: SET.set_num, quantity: 1, condition },
+    } }));
+    await page.goto('/#/set/75192-1', { waitUntil: 'domcontentloaded' });
+    const summary = page.locator('.detail-market-summary');
+    await expect(summary.locator('.detail-summary-lbl')).toHaveText('Estimated value (sealed)');
+    await expect(summary.locator('.detail-summary-val')).toHaveText('~$850');
+    await expect(summary.locator('.bv-range')).toHaveCount(0);
+    await summary.locator('.bv-linkbtn[data-set-sheet="why"]').click();
+    await expect(page.locator('#whySheet .bv-why__detail')).toContainText('No market price yet');
+  });
+}

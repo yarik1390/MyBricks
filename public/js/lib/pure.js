@@ -7,7 +7,7 @@ export { jwtSub, displayValueOf, withDisplayValue, shouldUseKeyboardShell, nextO
 // here (not merely forwarded) needs a real import as well. canonicalSetMarketMeta
 // called displayValueOf and threw "displayValueOf is not defined" at runtime,
 // in the browser as well as in tests.
-import { displayValueOf } from './pure-core.js';
+import { displayValueOf, holdingValue } from './pure-core.js';
 
 /**
  * Pure, stateless helper functions with no DOM, state, or network dependencies.
@@ -284,7 +284,7 @@ export function bricklinkBuyURL(setNum) {
  * verdict: 'great' | 'fair' | 'over'
  */
 export function computeDealScore(set, storePrice) {
-  const market = marketValueForCondition(set, set?.condition || "new");
+  const market = marketValueForCondition(set, set?.condition || "sealed");
   if (!market || !storePrice || storePrice <= 0) return null;
   const pct = (market - storePrice) / market;
   const greatThreshold = set.retired ? 0.05 : 0.15;
@@ -319,7 +319,7 @@ function positiveNumber(value) {
  * All values USD; the caller converts/formats for display.
  */
 export function computeStoreVerdict(set = {}, storePrice) {
-  const market = marketValueForCondition(set, set?.condition || "new");
+  const market = marketValueForCondition(set, set?.condition || "sealed");
   if (!market) return null;
   const estimated = isEstimatedValue(set);
   // Retired sets rarely discount, so a small cut is already a grab (mirrors
@@ -405,16 +405,23 @@ export function ebaySoldSummary(set = {}) {
 
 export { openedCopyValue, holdingValue } from './pure-core.js';
 
-export function marketValueForCondition(set = {}, condition = "new") {
-  const summary = ebaySoldSummary(set);
-  const isUsed = String(condition || "").startsWith("used");
-  if (isUsed) {
-    return summary.usedValue
-      || positiveNumber(set.used_value)
-      || summary.newValue
-      || positiveNumber(set.current_value);
+// A sealed fallback can keep a portfolio total stable, but cannot support
+// a recommendation for a used purchase or a resale profit calculation.
+export function marketValueForCondition(set = {}, condition = "sealed") {
+  if (set.value_withheld || set.coming_soon) return null;
+  if (condition === "used_acceptable") return null; // No parts-grade quote.
+  if (String(condition).startsWith("used")) {
+    const used = set.valuation?.read_enabled ? set.valuation.used : null;
+    if (!positiveNumber(used?.fair_value) && !positiveNumber(set.ebay_used_value) && !positiveNumber(set.used_value))
+      return null;
+    return positiveNumber(holdingValue(set, condition));
   }
-  return summary.newValue || positiveNumber(set.current_value);
+  // Old scanner payloads may only have raw sold comps and a formula.
+  if (!set.valuation?.read_enabled && !positiveNumber(set.market_value) && !positiveNumber(set.blended_value)
+      && set.holding_market_value == null) {
+    return ebaySoldSummary(set).newValue || positiveNumber(set.current_value);
+  }
+  return positiveNumber(holdingValue(set, condition));
 }
 
 /**
@@ -514,6 +521,10 @@ export function flipEconomics({ marketUsd, rate = 1, feePct = 13.25, paymentPct 
 // announced retail, which is a fact, not an estimate.
 export function isEstimatedValue(set = {}) {
   if (set.coming_soon || set.value_withheld) return false;
+  const condition = String(set.condition || "").startsWith("used") ? "used" : "new";
+  const state = set.valuation?.read_enabled ? set.valuation[condition] : null;
+  if (state?.confidence) return state.confidence === "estimated";
+  if (set.market_value_confidence === "estimated") return true;
   if (Number(set.market_value) > 0 || Number(set.blended_value) > 0) return false;
   const m = String(set.valuation_method || "");
   return m === "formula_bulk" || m === "local" || m === "ai" || m === "";
@@ -560,7 +571,7 @@ export function valuationConfidencePresentation(set = {}, condition = "new") {
   if (confidence === "medium") {
     return { label: "Good estimate", tone: "ok", detail: "Based on recent market data with limited corroboration" };
   }
-  if (confidence === "low") {
+  if (confidence === "low" || confidence === "estimated") {
     return { label: "Rough estimate", tone: "low", detail: "Limited recent market data — treat as a rough guide" };
   }
   return { label: "Market price", tone: "ok", detail: "Fresh price from a market source" };

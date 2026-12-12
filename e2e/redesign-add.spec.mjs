@@ -367,3 +367,43 @@ test('the last Coming soon and Retiring soon rows stay clear of the tab bar', as
     expect(last.y + last.height).toBeLessThanOrEqual(nav.y);
   }
 });
+
+test('scanner uses the selected quote once and clears stale deals when used evidence is missing', async ({ page }) => {
+  await page.goto('/#/add', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async () => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [], getVideoTracks: () => [] }) },
+    });
+    const scanner = await import('/js/components/scanner.js');
+    scanner.openScan('barcode', { deferStart: true });
+  });
+  const show = used => page.evaluate(async ({ base, used }) => {
+    const scanner = await import('/js/components/scanner.js');
+    scanner.showScanResult({ identified: true, set: { ...base, market_value: 150, ebay_new_value: 40,
+      valuation: { read_enabled: true, new: { fair_value: 150 }, used: { fair_value: used } } } });
+  }, { base: OTHER, used });
+  for (const used of [75, null]) {
+    await show(used);
+    await page.locator('#scanMarketChip').click();
+    await page.locator('.bv-scanres__more summary').click();
+    await page.locator('#dealPriceInput').fill('100');
+    await expect(page.locator('#dealBadge')).toHaveClass(/great/);
+    await page.locator('#scanCond [data-value="used_good"]').click();
+    await expect(page.locator('#scanMarketChip')).toHaveAttribute('aria-pressed', 'false');
+    if (used) {
+      await expect(page.locator('#dealBadge')).toHaveClass(/over/);
+      await expect(page.locator('#scanDetails [data-countup]')).toHaveText('$75');
+      await expect(page.locator('#scanFlipCalcContainer')).toContainText('$75.00');
+      await expect(page.locator('#scanMarketChip')).toHaveAttribute('data-price', '75');
+    } else {
+      await expect(page.locator('#scanMarketChip')).toBeHidden();
+      await expect(page.locator('#dealBadge')).toBeEmpty();
+      await expect(page.locator('#scanFlipCalcContainer')).toBeEmpty();
+      await expect(page.locator('#storeVerdictSlot')).toBeEmpty();
+    }
+    await page.locator('#scanCond [data-value="sealed"]').click();
+    await expect(page.locator('#dealBadge')).toHaveClass(/great/);
+    await expect(page.locator('#scanMarketChip')).toHaveAttribute('data-price', '150');
+  }
+});

@@ -336,14 +336,30 @@ function shopRetail(set) {
   return Number(local?.price) > 0 && local.currency && String(local.market || "").toUpperCase() === shop ? local : null;
 }
 
+function copyConfidence(set, entry) {
+  const used = isUsedCopy(entry);
+  const conf = valuationConfidencePresentation(set, used ? "used" : "new");
+  if (set.value_withheld || set.coming_soon) return conf;
+  const openedProxy = isOpenedCopy(entry) && !(Number(set.bl_new_value) > 0 && Number(set.bl_new_qty) > 0);
+  if (!used && !openedProxy) return conf;
+  const usedPrice = used && marketValueForCondition(set, "used_good");
+  if (usedPrice && entry.condition !== "used_acceptable") return conf;
+  // Name the proxy even in simple mode, which hides the confidence chip.
+  const proxy = usedPrice ? "used_good" : "sealed";
+  const label = t("bvSet.estimatedValue");
+  const detail = `${conditionWord(entry.condition)} — ${t("bvAlerts.noPrice")}. ${label} (${conditionWord(proxy)}).`;
+  return { label, detail, tone: "low", proxy };
+}
+
 function valueCardHTML(set, entry) {
   const v = copyValue(set, entry);
-  const est = !(set.valuation?.read_enabled && Number(set.valuation?.new?.fair_value) > 0) && !!estMark(set);
-  const conf = valuationConfidencePresentation(set, isUsedCopy(entry) ? "used" : "new");
-  const range = set.coming_soon ? null : valueRange(set, entry);
+  const conf = copyConfidence(set, entry);
+  const est = !!conf.proxy || !!estMark({ ...set, condition: entry?.condition || "sealed" });
+  const range = set.coming_soon || conf.proxy ? null : valueRange(set, entry);
   const forecast = set.coming_soon ? 0 : realForecast(set);
   const label = set.coming_soon ? t("bvSet.announcedRetail")
     : set.value_withheld ? t("bvAlerts.noPrice")
+    : conf.proxy ? `${t("bvSet.estimatedValue")} (${conditionWord(conf.proxy)})`
     : est ? t("bvSet.estimatedValue")
     : t("bvSet.marketValueCond", { condition: conditionWord(entry?.condition || "sealed") });
   const why = v > 0
@@ -782,7 +798,7 @@ function openRecordSaleSheet(set, entry) {
 // market evidence that used to sit behind "Pricing details".
 function openWhySheet(set, entry) {
   const v = copyValue(set, entry);
-  const conf = valuationConfidencePresentation(set, isUsedCopy(entry) ? "used" : "new");
+  const conf = copyConfidence(set, entry);
   showSheet(kitSheetBody({
     title: t("bvSet.whyPrice", { price: money0(v) }),
     id: "whySheet",
@@ -1770,7 +1786,7 @@ function manageTabHTML(set, entry) {
 function sellSignalFor(set, entry) {
   return computeSellSignal({
     purchasePrice: entry?.purchase_price,
-    currentValue: marketValueForCondition(set, entry?.condition || "new"),
+    currentValue: marketValueForCondition(set, entry?.condition || "sealed"),
     retired: !!set.retired,
     forecast2y: set.forecast_2y,
     trend: set.trend?.trend,
@@ -2492,14 +2508,7 @@ function wireFlipCalc(set, entry, containerEl = document) {
       const userCurrency = state.me?.currency || "USD";
       const rate = getExchangeRate(userCurrency);
       const symbol = CURRENCY_SYMBOLS[userCurrency] || "$";
-      const convertedMarket = market * rate;
-
-      let estPrice = convertedMarket;
-      if (condition.startsWith('used') && !set.ebay_used_value) {
-        const ratio = (set.used_value && set.current_value) ? (set.used_value / set.current_value) : 0.75;
-        estPrice = convertedMarket * ratio;
-      }
-
+      const estPrice = market * rate;
       const feePct = parseFloat(localStorage.getItem("bv_flip_fee_pct") ?? "13.25");
       const paymentPct = parseFloat(localStorage.getItem("bv_flip_payment_pct") ?? "2.9");
       const shipping = parseFloat(localStorage.getItem("bv_flip_shipping") ?? "5.00");
