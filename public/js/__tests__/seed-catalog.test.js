@@ -4,7 +4,7 @@ import { indexSeed, querySeed, detailFromSeed, headOfSeed } from '../lib/seed-ca
 import { searchSeedCatalog, getSeedSetDetail, seedCatalogHead } from '../lib/seed-catalog.js';
 
 const json = {
-  generated_at: '2026-11-11',
+  model_version: 'v5', valuation_generation: 'test-1', generated_at: new Date().toISOString(),
   sets: [
     { set_num: '10294-1', name: 'Titanic', theme: 'Icons', pieces: 9092, market_value: 571 },
     { set_num: '10276-1', name: 'Colosseum', theme: 'Icons', pieces: 9036, market_value: 1094 },
@@ -47,4 +47,19 @@ describe('offline seed catalog without Worker (in-process fallback)', () => {
       globalThis.fetch = realFetch;
     }
   });
+});
+
+it('keeps identification while removing expired, incompatible and withheld prices', () => {
+  for (const change of [{ generated_at: '2020-01-01' }, { model_version: 'v4' }, { generated_at: 'bad' }, {}]) {
+    const seed = indexSeed({ ...json, ...change, sets: [{ ...json.sets[0], barcodes: ['12345678'],
+      value_withheld: Object.keys(change).length === 0, forecast_2y: 735, deal_strong: true }] });
+    const row = detailFromSeed(seed, '10294-1').set;
+    assert.equal(row.name, 'Titanic');
+    assert.equal(row.market_value, undefined);
+    assert.equal(row.forecast_2y, undefined);
+    assert.equal(row.deal_strong, undefined);
+    assert.equal(row.value_withheld, true);
+    assert.equal(querySeed(seed).sets[0].market_value, undefined);
+    assert.deepEqual(row.barcodes, ['12345678']);
+  }
 });

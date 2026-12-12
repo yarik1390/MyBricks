@@ -50,6 +50,7 @@ notes in this file.
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
 | Codex | codex/portfolio-consistency-20261211 | Guest and member values, pricing evidence, alerts, first run, scanner evaluation | 2026-12-11 | waiting on owner for review. Local browser and accessibility suites passed. Independent scan photos still needed. |
+| Codex | codex/pricing-audit-20261212 | Offline pricing, regional resale evidence and sale accuracy | 2026-12-12 | waiting on owner. Draft #259 only. See [results and limits](docs/pricing-followup-2026-12-12.md). No launch. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before

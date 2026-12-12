@@ -1,5 +1,5 @@
 // Bump VERSION on every deploy that changes cached assets.
-const VERSION = "v669";
+const VERSION = "v672";
 const STATIC_CACHE = `brickvault-static-${VERSION}`;
 const API_CACHE = `brickvault-api-${VERSION}`;
 // Cross-origin product images live in their own UNVERSIONED, bounded cache:
@@ -15,7 +15,7 @@ const IMG_CACHE_MAX = 1800;
 // lives in its own UNVERSIONED cache — a service-worker VERSION bump must NOT
 // force web users to re-download it. Filled on-demand (cache-first), not
 // precached. The native app serves it straight from the APK bundle regardless.
-const DATA_CACHE = 'brickvault-data-v1';
+const DATA_CACHE = 'brickvault-data-v2';
 // Self-hosted web fonts (/fonts/*) never change in place, so they live in their
 // own UNVERSIONED cache, served cache-first: a VERSION bump doesn't refetch them.
 const FONT_CACHE = 'brickvault-fonts-v1';
@@ -85,6 +85,7 @@ const STATIC_ASSETS = [
   '/js/vendor/three-0.185.1.min.js',
   '/js/vendor/barcode-detector-3.2.5.js',
   '/js/vendor/three.core.min.js',
+  '/js/lib/condition-pricing.js',
   '/js/lib/pure-core.js',
   '/js/lib/pure.js',
   '/js/lib/money-input.js',
@@ -343,10 +344,19 @@ self.addEventListener('fetch', e => {
     e.respondWith(cacheFirst(request, FONT_CACHE));
     return;
   }
-  // Bundled offline seed catalog — large + rarely-changing, so cache-first in
-  // its own unversioned cache (never re-downloaded on a VERSION bump).
+  // Revalidate the snapshot on first use and preserve offline lookup on HTTP errors.
   if (url.origin === self.location.origin && url.pathname === '/data/seed-catalog.json') {
-    e.respondWith(cacheFirst(request, DATA_CACHE));
+    e.respondWith((async () => {
+      const cache = await caches.open(DATA_CACHE);
+      try {
+        const response = await fetch(request);
+        if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+          await cache.put(request, response.clone()).catch(() => {});
+          return response;
+        }
+      } catch { /* use the last offline copy */ }
+      return (await cache.match(request)) || Response.error();
+    })());
     return;
   }
 

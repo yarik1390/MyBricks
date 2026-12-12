@@ -1,8 +1,9 @@
+import { isProxyBasis } from '../../../public/js/lib/condition-pricing.js';
 import { Hono, type Context } from 'hono';
 import { requireMember } from '../auth';
 import { formulaValuation } from '../lib/valuation';
 import { fetchTracked } from '../lib/http';
-import { enrichSetRecord, holdingValueForRollout, type HoldingValuationRow } from '../lib/market-sources';
+import { enrichSetRecord, holdingQuoteForRollout, holdingValueForRollout, type HoldingValuationRow } from '../lib/market-sources';
 import { logEvent } from '../lib/analytics';
 import type { Env, Variables } from '../types';
 import { runSyncProcess } from './google-sync';
@@ -13,7 +14,7 @@ const FREE_TEXT_MAX = 500;
 import { awardXpForAdd } from '../lib/kids-xp';
 import { scheduleBuildCacheRecompute } from '../lib/build-matcher';
 import { activeCopies, applyHoldingFieldsToCopies, closeCopies, syncCopiesToQuantity, syncHoldingFromCopies } from '../lib/holding-copies';
-import { recordSale, preserveLegacySale } from '../lib/realized-sales';
+import { parseSaleBody, saleStatement, preserveLegacySale } from '../lib/realized-sales';
 import { hasProAccess } from '../lib/early-access';
 import { purchasePriceError, isFuturePurchaseDate } from '../lib/purchase-validate';
 
@@ -168,7 +169,7 @@ app.get('/', async (c) => {
     // The payload's 24h BrickLink display gate strips bl_new_value / used_value
     // from `enriched`; the holding's worth must not change with that display
     // window (the daily snapshot reads the raw columns), so value it on them.
-    const marketVal = holdingValueForRollout(row, Number(c.env.PRICING_V3_READ_PERCENT || 0));
+    const { value: marketVal, basis } = holdingQuoteForRollout(row, Number(c.env.PRICING_V3_READ_PERCENT || 0));
     let annualizedRoi = null;
     if (row.purchased_at && Number(row.purchase_price) > 0 && marketVal > 0) {
       const years = (Date.now() - new Date(row.purchased_at as string).getTime()) / (365.25 * 24 * 3600 * 1000);
@@ -176,7 +177,7 @@ app.get('/', async (c) => {
         annualizedRoi = Math.pow(marketVal / Number(row.purchase_price), 1 / years) - 1;
       }
     }
-    return { ...enriched, holding_market_value: marketVal, annualized_roi: annualizedRoi } as Record<string, unknown>;
+    return { ...enriched, holding_market_value: marketVal, holding_basis: basis, annualized_roi: annualizedRoi } as Record<string, unknown>;
   });
 
   const holdingValue = (r: Record<string, unknown>): number => Number(r.holding_market_value) || 0;
@@ -207,16 +208,16 @@ app.get('/', async (c) => {
   // anomaly-aware blend confidence, falling back to the trust-panel confidence.
   const priced = items.filter(r => holdingValue(r) > 0);
   const confOf = (r: Record<string, unknown>) => String(r.market_value_confidence || r.confidence || '');
-  const highMed = priced.filter(r => {
-    const cf = confOf(r as Record<string, unknown>);
-    return cf === 'high' || cf === 'medium';
-  }).length;
-  const confidenceWeight = (r: Record<string, unknown>): number => {
+  const copyConfidence = (r: Record<string, unknown>) => {
+    if (isProxyBasis(r.holding_basis)) return 'estimated';
     const valuation = r.valuation as any;
-    const state = valuation?.read_enabled === true
-      ? (String(r.condition || '').startsWith('used') ? valuation?.used : valuation?.new)
-      : null;
-    const confidence = String(state?.confidence || confOf(r));
+    const used = String(r.condition || '').startsWith('used');
+    const state = valuation?.read_enabled ? (used ? valuation.used : valuation.new) : null;
+    return String(state?.confidence || (used ? 'low' : confOf(r)));
+  };
+  const highMed = priced.filter(r => ['high', 'medium'].includes(copyConfidence(r))).length;
+  const confidenceWeight = (r: Record<string, unknown>): number => {
+    const confidence = copyConfidence(r);
     return confidence === 'high' ? 1 : confidence === 'medium' ? 0.75 : confidence === 'low' ? 0.25 : 0;
   };
   const quantityDenom = priced.reduce((sum, r) => sum + Number(r.quantity || 1), 0);
@@ -438,37 +439,37 @@ app.get('/history', async (c) => {
 // a data contribution.
 app.post('/sell', async (c) => {
   const userId = c.get('userId');
-  const body = await c.req.json<{ set_num?: string; sold_price?: number; sold_at?: string; sold_fees?: number }>().catch(() => ({} as Record<string, never>));
-  const { set_num, sold_price } = body;
-  if (!set_num) return c.json({ error: 'set_num required' }, 400);
-  if (typeof sold_price !== 'number' || !Number.isFinite(sold_price) || sold_price <= 0) {
-    return c.json({ error: 'sold_price must be a number > 0' }, 400);
-  }
-  const sold_at = body.sold_at ?? new Date().toISOString().slice(0, 10);
-  if (typeof sold_at !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(sold_at) || Number.isNaN(Date.parse(sold_at))) {
-    return c.json({ error: 'sold_at must be a valid YYYY-MM-DD date string' }, 400);
-  }
-  // Marketplace, payment and shipping costs, so realized gain is net. Optional.
-  const sold_fees = body.sold_fees ?? null;
-  if (sold_fees !== null && (typeof sold_fees !== 'number' || !Number.isFinite(sold_fees) || sold_fees < 0 || sold_fees >= sold_price)) {
-    return c.json({ error: 'sold_fees must be a number >= 0 and below the sold price' }, 400);
-  }
-  const holding = await c.env.DB.prepare(
-    'SELECT quantity, condition, purchase_price, purchased_at FROM user_collection WHERE user_id=? AND set_num=? AND deleted_at IS NULL'
-  ).bind(userId, set_num).first<{ quantity: number; condition: string; purchase_price: number | null; purchased_at: string | null }>();
-  const res = await c.env.DB.prepare(`
-    UPDATE user_collection
-    SET sold_price=?, sold_at=?, sold_fees=?, deleted_at=datetime('now'), last_modified=datetime('now')
-    WHERE user_id=? AND set_num=? AND deleted_at IS NULL
-  `).bind(sold_price, sold_at, sold_fees, userId, set_num).run();
-  if (!res.meta.changes || !holding) return c.json({ error: 'Set not in your vault' }, 404);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+  const set_num = body?.set_num;
+  if (typeof set_num !== 'string' || !set_num) return c.json({ error: 'set_num required' }, 400);
+  const sale = parseSaleBody(body);
+  if (!sale.ok) return c.json({ error: sale.error }, 400);
+  const { soldPrice: sold_price, soldAt: sold_at, soldFees: sold_fees, saleMarket } = sale;
+  // A mixed lot has no single grade, even if the holding has a majority grade.
+  const holding = await c.env.DB.prepare(`
+    SELECT id, quantity, purchase_price, purchased_at,
+      CASE WHEN NOT EXISTS (
+        SELECT 1 FROM holding_copies hc WHERE hc.user_id = uc.user_id AND hc.set_num = uc.set_num
+          AND hc.deleted_at IS NULL AND hc.sold_at IS NULL AND hc.condition IS NOT uc.condition
+      ) THEN condition END AS condition
+    FROM user_collection uc WHERE user_id=? AND set_num=? AND deleted_at IS NULL
+  `).bind(userId, set_num).first<{ id: number; quantity: number; condition: string | null; purchase_price: number | null; purchased_at: string | null }>();
+  if (!holding) return c.json({ error: 'Set not in your vault' }, 404);
   const qty = Math.max(1, Number(holding.quantity) || 1);
-  await recordSale(c.env.DB, {
-    userId, setNum: set_num, quantity: qty, condition: holding.condition,
-    costBasis: holding.purchase_price != null ? holding.purchase_price * qty : null,
-    purchasedAt: holding.purchased_at, soldPrice: sold_price, soldFees: sold_fees, soldAt: sold_at,
-    source: 'holding',
-  });
+  const [, res] = await c.env.DB.batch([
+    saleStatement(c.env.DB, {
+      userId, setNum: set_num, quantity: qty, condition: holding.condition, saleMarket,
+      costBasis: holding.purchase_price != null ? holding.purchase_price * qty : null,
+      purchasedAt: holding.purchased_at, soldPrice: sold_price, soldFees: sold_fees, soldAt: sold_at,
+      source: 'holding',
+    }, holding.id),
+    c.env.DB.prepare(`
+      UPDATE user_collection
+      SET sold_price=?, sold_at=?, sold_fees=?, deleted_at=datetime('now'), last_modified=datetime('now')
+      WHERE id=? AND user_id=? AND set_num=? AND deleted_at IS NULL
+    `).bind(sold_price, sold_at, sold_fees, holding.id, userId, set_num),
+  ]);
+  if (!res.meta.changes) return c.json({ error: 'Set not in your vault' }, 404);
   await closeCopies(c.env.DB, userId, set_num, { soldAt: sold_at });
   logEvent(c.env, 'set_sold', userId, { setNum: set_num });
   scheduleBuildCacheRecompute(c.env, userId, c.executionCtx);

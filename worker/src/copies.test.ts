@@ -51,7 +51,7 @@ describe('per-copy tracking', () => {
     (env as any).SUPABASE_JWT_SECRET = secret;
     (env as any).SUPABASE_URL = 'https://supabase.mock.io';
     (env as any).SUPABASE_ANON_KEY = 'fixture-anon-key';
-    await applyTestTables(db, ['lego_sets', 'user_collection', 'holding_copies', 'realized_sales', 'set_value_history', 'user_prefs']);
+    await applyTestTables(db, ['lego_sets', 'user_collection', 'holding_copies', 'set_valuation_history_v2', 'realized_sales', 'set_value_history', 'user_prefs']);
     await db.prepare(`INSERT INTO lego_sets (set_num, name, year, current_value) VALUES ('10305-1', 'Lion Knights Castle', 2022, 450)`).run();
     await db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition, purchase_price, purchased_at)
       VALUES (?, '10305-1', 2, 'sealed', 400, '2023-02-01')`).bind(OWNER).run();
@@ -85,16 +85,19 @@ describe('per-copy tracking', () => {
     const id = await holdingId();
     const { body } = await call('GET', `/${id}/copies`);
     const [first, second] = body.copies;
+    await db.prepare(`INSERT INTO set_valuation_history_v2 (set_num, condition, snapshot_date, fair_value) VALUES
+      ('10305-1', 'new_sealed', '2026-08-31', 412), ('10305-1', 'used_complete', '2026-08-31', 250),
+      ('10305-1', 'new_sealed', '2026-09-15', 490)`).run();
     await call('PATCH', `/${id}/copies/${second.id}`, { purchase_price: 420 });
-    const sold = await call('POST', `/${id}/copies/${first.id}/sell`, { sold_price: 500, sold_at: '2026-09-01', sold_fees: 50 });
+    const sold = await call('POST', `/${id}/copies/${first.id}/sell`, { sale_market: 'FR', sold_price: 500, sold_at: '2026-09-01', sold_fees: 50 });
     expect(sold.status).toBe(200);
     expect(sold.body.item).toMatchObject({ quantity: 1, purchase_price: 420 });
     const last = await call('POST', `/${id}/copies/${second.id}/sell`, { sold_price: 520, sold_at: '2026-09-15' });
     expect(last.body.item).toBeNull();
-    const sales = await db.prepare('SELECT quantity, cost_basis, sold_price, sold_fees, source, value_at_sale FROM realized_sales WHERE user_id=? ORDER BY id').bind(OWNER).all();
+    const sales = await db.prepare('SELECT quantity, cost_basis, sold_price, sold_fees, source, value_at_sale, sale_market FROM realized_sales WHERE user_id=? ORDER BY id').bind(OWNER).all();
     expect(sales.results).toEqual([
-      { quantity: 1, cost_basis: 400, sold_price: 500, sold_fees: 50, source: 'copy', value_at_sale: 450 },
-      { quantity: 1, cost_basis: 420, sold_price: 520, sold_fees: null, source: 'copy', value_at_sale: 450 },
+      { quantity: 1, cost_basis: 400, sold_price: 500, sold_fees: 50, source: 'copy', value_at_sale: 412, sale_market: 'FR' },
+      { quantity: 1, cost_basis: 420, sold_price: 520, sold_fees: null, source: 'copy', value_at_sale: null, sale_market: null },
     ]);
     const h = await db.prepare('SELECT sold_price, purchase_price, quantity, deleted_at FROM user_collection WHERE id=?').bind(id).first<any>();
     expect(h).toMatchObject({ sold_price: 520, purchase_price: 420, quantity: 1 });
@@ -119,6 +122,23 @@ describe('per-copy tracking', () => {
     expect((await call('DELETE', `/${id}/copies/${body.copies[0].id}`)).status).toBe(200);
     const again = await call('GET', `/${id}/copies`);
     expect((await call('DELETE', `/${id}/copies/${again.body.copies[0].id}`)).status).toBe(409);
+  });
+
+  it('rejects invalid sale dates and markets before closing a holding', async () => {
+    for (const extra of [{ sold_at: '2026-02-30' }, { sold_at: '2999-01-01' }, { sale_market: 'EUR' }]) {
+      expect((await call('POST', '/sell', { set_num: '10305-1', sold_price: 100, ...extra })).status).toBe(400);
+    }
+    expect(await holdingId()).toBeTruthy();
+    expect(await db.prepare('SELECT * FROM realized_sales').first()).toBeNull();
+  });
+
+  it('does not classify a mixed lot by its majority grade', async () => {
+    const id = await holdingId();
+    const { body } = await call('GET', `/${id}/copies`);
+    await call('PATCH', `/${id}/copies/${body.copies[0].id}`, { condition: 'used_good' });
+    expect((await call('POST', '/sell', { set_num: '10305-1', sold_price: 1000, sale_market: 'CA' })).status).toBe(200);
+    expect(await db.prepare('SELECT condition, sale_market, value_at_sale FROM realized_sales').first())
+      .toEqual({ condition: null, sale_market: 'CA', value_at_sale: null });
   });
 
   it('records whole-holding sales in the ledger and clears them when the set is added again', async () => {

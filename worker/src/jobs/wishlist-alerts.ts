@@ -5,7 +5,7 @@ import { alertEmailHTML, type AlertEmailSet } from '../lib/alert-email';
 import { sendDiscordAlert } from '../lib/discord';
 import { sendWebPush } from '../lib/webpush';
 import { sendNativePushToUser } from '../lib/firebase-push';
-import { holdingValueForRollout, pricingV3ReadEnabled, type HoldingValuationRow } from '../lib/market-sources';
+import { holdingQuoteForRollout, pricingV3ReadEnabled, type HoldingValuationRow } from '../lib/market-sources';
 import { earlyAccessPro } from '../lib/early-access';
 import { isSynthesizedRetail } from '../lib/valuation';
 
@@ -129,8 +129,8 @@ type TrustFields = HoldingValuationRow & {
 };
 
 function trustedPrice(row: TrustFields, percent: number) {
-  const value = holdingValueForRollout(row, percent);
-  if (!(value > 0)) return null;
+  const { value, basis } = holdingQuoteForRollout(row, percent);
+  if (!(value > 0) || basis === 'opened_midpoint' || basis === 'used_estimate') return null;
   const used = String(row.condition || '').startsWith('used');
   const v3 = pricingV3ReadEnabled(row.set_num, percent) || Number(row.pc_new_value) > 0 || Number(row.pc_complete_value) > 0;
   // A sealed fallback alone is insufficient to page a used-copy owner.

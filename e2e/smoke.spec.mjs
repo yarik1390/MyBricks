@@ -836,3 +836,41 @@ test('web share target lands as a catalog search', async ({ page }) => {
   await expect(page.locator('#discoverPage h1')).toHaveText('Discover');
   await expect(page.locator('#catalogSearch')).toHaveValue('75192');
 });
+
+for (const [condition, used, basis, price] of [
+  ['used_good', null, '59% × sealed', '~$502'],
+  ['new', null, 'sealed', '~$850'],
+  ['new', 510, '(built + sealed) ÷ 2', '~$680'],
+]) {
+  test(`detail names the ${basis} estimate for ${condition} without a direct quote`, async ({ page }) => {
+    const valuation = { read_enabled: true, new: { fair_value: 850, confidence: 'medium' },
+      used: { fair_value: used, confidence: 'estimated' } };
+    await page.route('**/api/sets/75192-1', route => route.fulfill({ json: {
+      set: { ...SET, valuation }, entry: { id: 1, set_num: SET.set_num, quantity: 1, condition },
+    } }));
+    await page.goto('/#/set/75192-1', { waitUntil: 'domcontentloaded' });
+    const summary = page.locator('.detail-market-summary');
+    await expect(summary.locator('.detail-summary-lbl')).toHaveText(`Estimated value (${basis})`);
+    await expect(summary.locator('.detail-summary-val')).toHaveText(price);
+    await expect(summary.locator('.bv-range')).toHaveCount(0);
+    await summary.locator('.bv-linkbtn[data-set-sheet="why"]').click();
+    await expect(page.locator('#whySheet .bv-why__detail')).toContainText('No market price yet');
+  });
+}
+
+test('the bundled catalog can search, identify a barcode and open detail without API access', async ({ page }) => {
+  await page.goto('/theme-init.js');
+  const result = await page.evaluate(async () => {
+    const { searchSeedCatalog, getSeedSetDetail, lookupSeedByBarcode } = await import('/js/lib/seed-catalog.js');
+    const page = await searchSeedCatalog({ limit: 500 });
+    const hit = page.sets.find(row => row.barcodes?.length);
+    if (!hit) return null;
+    const match = await lookupSeedByBarcode(hit.barcodes[0]);
+    const detail = await getSeedSetDetail(match.set_num);
+    return { count: page.total, name: detail.set.name, offline: detail.set._seed, code: detail.set.barcodes.includes(hit.barcodes[0]) };
+  });
+  expect(result.count).toBeGreaterThan(25000);
+  expect(result.name).toBeTruthy();
+  expect(result.code).toBe(true);
+  expect(result.offline).toBe(true);
+});

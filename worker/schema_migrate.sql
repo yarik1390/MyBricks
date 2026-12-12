@@ -803,3 +803,7 @@ ALTER TABLE cron_runs ADD COLUMN progress_step TEXT;
 ALTER TABLE cron_runs ADD COLUMN heartbeat_at TEXT;
 ALTER TABLE ai_trials ADD COLUMN ending_notified_at TEXT;
 ALTER TABLE ai_trials ADD COLUMN ended_notified_at TEXT;
+
+-- Never infer a sale location or certify an undated legacy estimate.
+ALTER TABLE realized_sales ADD COLUMN sale_market TEXT;
+ALTER TABLE realized_sales ADD COLUMN value_snapshot_date DATE;

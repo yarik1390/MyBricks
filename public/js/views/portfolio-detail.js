@@ -1,3 +1,6 @@
+import { MARKETS } from '../lib/region-detect.js';
+import { holdingQuote } from '../lib/pure-core.js';
+import { isProxyBasis, USED_REFERENCE_RATIO } from '../lib/condition-pricing.js';
 import { $, $$, haptic, escapeHtml, fmtShortDate, toast, undoToast, fmtMoney, fmtMoneyIn, fmtPct, clamp, celebrate, setHue, fmtDateUpdated, setBtnLoading, drawSparkline, bricklinkBuyURL, CURRENCY_SYMBOLS, getExchangeRate, mount, cacheSetDetail, getCachedSetDetail, lastPortfolioMilestone, recordPortfolioMilestone, publicOrigin, proxyImg, capturedMoneyContext, advisorEnabled } from '../utils.js';
 import { slidePanel, syncTabInk } from '../lib/motion.js';
 import { goBackOr } from '../lib/nav-history.js';
@@ -6,7 +9,7 @@ import { icon as kitIcon, iconBtn as kitIconBtn, row as kitRow, seg as kitSeg, f
 import { localMoneyToUsd, usdMoneyInputValue } from '../lib/money-input.js';
 import { derivePartOutDecision } from '../lib/part-out-decision.js';
 import { priceStripHTML, marketConfidenceHTML, marketSpreadHTML, marketDepthHTML, dealSignalHTML, partOutHTML, investmentPricingHTML, investmentPricingDetailHTML, soldEvidenceHTML } from './portfolio-detail-market.js';
-import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
+import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, estMark, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
 import { t, tPlural, getLocale, kidsXpMessage, kidsBadgeLabel } from '../lib/i18n.js';
 import { evidenceLabel } from '../lib/sold-evidence.js';
 import { pricechartingAttributionHTML } from '../lib/partner-attribution.js';
@@ -256,7 +259,7 @@ function valueRange(set, entry = null) {
     return l > 0 && h > l ? { low: l, high: h } : null;
   }
   // The sealed range doesn't describe an opened copy valued below it.
-  if (isOpenedCopy(entry) && openedCopyValue(set, setDisplayValue(set)) < setDisplayValue(set)) return null;
+  if (isOpenedCopy(entry) && copyValue(set, entry) !== setDisplayValue(set)) return null;
   const v3 = set.valuation?.read_enabled ? set.valuation?.new : null;
   for (const [lo, hi] of [[v3?.low, v3?.high], [set.market_value_low, set.market_value_high], [set.blended_low, set.blended_high]]) {
     const l = Number(lo), h = Number(hi);
@@ -336,14 +339,30 @@ function shopRetail(set) {
   return Number(local?.price) > 0 && local.currency && String(local.market || "").toUpperCase() === shop ? local : null;
 }
 
+function copyConfidence(set, entry) {
+  const used = isUsedCopy(entry);
+  const conf = valuationConfidencePresentation(set, used ? "used" : "new");
+  if (!entry || set.value_withheld || set.coming_soon) return conf;
+  const basis = entry.holding_basis || holdingQuote(set, entry.condition).basis;
+  if (!isProxyBasis(basis)) return conf;
+  const sealed = conditionWord("sealed"), built = conditionWord("used_good");
+  const proxy = basis === "opened_midpoint" ? `(${built} + ${sealed}) ÷ 2`
+    : basis === "used_estimate" ? `${Math.round(USED_REFERENCE_RATIO * 100)}% × ${sealed}`
+    : basis === "parts_reference" ? built : sealed;
+  const label = t("bvSet.estimatedValue");
+  const detail = `${conditionWord(entry.condition)} — ${t("bvAlerts.noPrice")}. ${label} (${proxy}).`;
+  return { label, detail, tone: "low", proxy };
+}
+
 function valueCardHTML(set, entry) {
   const v = copyValue(set, entry);
-  const est = !(set.valuation?.read_enabled && Number(set.valuation?.new?.fair_value) > 0) && !!estMark(set);
-  const conf = valuationConfidencePresentation(set, isUsedCopy(entry) ? "used" : "new");
-  const range = set.coming_soon ? null : valueRange(set, entry);
+  const conf = copyConfidence(set, entry);
+  const est = !!conf.proxy || !!estMark({ ...set, condition: entry?.condition || "sealed" });
+  const range = set.coming_soon || conf.proxy ? null : valueRange(set, entry);
   const forecast = set.coming_soon ? 0 : realForecast(set);
   const label = set.coming_soon ? t("bvSet.announcedRetail")
     : set.value_withheld ? t("bvAlerts.noPrice")
+    : conf.proxy ? `${t("bvSet.estimatedValue")} (${conf.proxy})`
     : est ? t("bvSet.estimatedValue")
     : t("bvSet.marketValueCond", { condition: conditionWord(entry?.condition || "sealed") });
   const why = v > 0
@@ -709,6 +728,11 @@ function openSellOptionsSheet(set, entry) {
   $("#sellMarkSold")?.addEventListener("click", () => openRecordSaleSheet(set, entry));
 }
 
+function marketName(code) {
+  try { return new Intl.DisplayNames([getLocale()], { type: "region" }).of(code) || code; }
+  catch { return code; }
+}
+
 // Record the sale: price, date and fees → realized gain (net of fees). The
 // holding leaves the vault; the anonymized price feeds community comps.
 function openRecordSaleSheet(set, entry) {
@@ -729,6 +753,12 @@ function openRecordSaleSheet(set, entry) {
       <div class="bv-form-grid">
         <div class="bv-field"><label for="saleDate">${escapeHtml(t("bvSet.saleDate"))}</label><div class="bv-field__box">${kitIcon("cal", { size: 20 })}<input id="saleDate" type="date" value="${today}" max="${today}"></div></div>
         ${kitField({ id: "saleFees", label: t("bvSet.fees"), placeholder: fees ? wholeLocal(fees * qty) : "0", mono: true, prefix: moneySymbol(ctx), inputmode: "decimal", autocomplete: "off" })}
+      </div>
+      <div class="bv-field"><label for="saleMarket">${escapeHtml(t("bvSet.saleMarket"))}</label>
+        <div class="bv-field__box"><select id="saleMarket">
+          <option value="">${escapeHtml(t("bvSet.marketUnknown"))}</option>
+          ${MARKETS.map(code => `<option value="${code}">${escapeHtml(marketName(code))}</option>`).join("")}
+        </select></div>
       </div>
       <div class="bv-salegain" id="saleGain" hidden><span class="bv-salegain__text"><strong>${escapeHtml(t("bvSet.realizedGain"))}</strong><small id="saleGainSub"></small></span><span class="bv-num" id="saleGainVal"></span></div>
       <p class="bv-field__help">${escapeHtml(t("bvSet.saleNote"))}</p>
@@ -757,8 +787,11 @@ function openRecordSaleSheet(set, entry) {
     const { price, fee } = read();
     if (!price.valid) { toast(t("bvSet.priceInvalid"), "error"); $("#exitSoldPrice")?.focus(); return; }
     if (!fee.valid || (!fee.blank && fee.usd >= price.usd)) { toast(t("bvSet.feesInvalid"), "error"); $("#saleFees")?.focus(); return; }
+    if (!$("#saleDate")?.reportValidity()) return;
     const soldPrice = Math.round(price.usd * 100) / 100;
     const body = { set_num: set.set_num, sold_price: soldPrice, sold_at: $("#saleDate")?.value || today };
+    const saleMarket = $("#saleMarket")?.value;
+    if (saleMarket) body.sale_market = saleMarket;
     if (!fee.blank && fee.usd > 0) body.sold_fees = Math.round(fee.usd * 100) / 100;
     haptic("heavy");
     const submit = $("#exitConfirmSold");
@@ -778,17 +811,38 @@ function openRecordSaleSheet(set, entry) {
   });
 }
 
+// Request on demand. A regional comparison never replaces the holding quote.
+// Keep the original element so a late reply cannot paint a different sheet.
+async function showRegionalSales(set, entry) {
+  const box = $("#regionalSales");
+  const market = state.me?.retail_market || "FR";
+  const condition = entry?.condition || "sealed";
+  if (!box || !MARKETS.includes(market) || !Object.hasOwn(CONDITION_WORD, condition)) return;
+  const query = new URLSearchParams({ market, condition });
+  const result = await api(`/api/sales/regional/${encodeURIComponent(set.set_num)}?${query}`).catch(() => null);
+  if (!box.isConnected || result?.market !== market || result.condition !== condition || result.window_days !== 365) return;
+  const fields = { market: marketName(market), condition: conditionWord(condition) };
+  const comp = result.comparison;
+  if (comp === null) {
+    box.textContent = t("bvSet.regionalPending", fields);
+  } else if (Number.isFinite(comp?.median_usd) && comp.median_usd > 0 && Number.isInteger(comp.sales) && comp.sales >= 5) {
+    box.textContent = t("bvSet.regionalMedian", { ...fields, price: fmtMoney(comp.median_usd), sales: comp.sales });
+  } else return;
+  box.hidden = false;
+}
+
 // Why this price: the plain-language confidence read, provenance and the full
 // market evidence that used to sit behind "Pricing details".
 function openWhySheet(set, entry) {
   const v = copyValue(set, entry);
-  const conf = valuationConfidencePresentation(set, isUsedCopy(entry) ? "used" : "new");
+  const conf = copyConfidence(set, entry);
   showSheet(kitSheetBody({
     title: t("bvSet.whyPrice", { price: money0(v) }),
     id: "whySheet",
     inner: `<div class="bv-why__head"><span class="bv-num bv-why__value">${escapeHtml(money0(v))}</span>${isSimpleMode() ? "" : `<span class="bv-conf bv-conf--${escapeHtml(conf.tone)}">${escapeHtml(conf.label)}</span>`}</div>
       <p class="bv-sheet__sub bv-why__detail">${escapeHtml(conf.detail)}</p>
       ${valueProvenanceHTML(set, entry)}
+      <p class="bv-sheet__sub" id="regionalSales" aria-live="polite" hidden></p>
       ${isSimpleMode() ? "" : `<div class="pricing-details-sheet bv-why__body">${pricingDetailsHTML(set, entry)}</div>`}
       <div class="bv-btn-row">
         <a class="bv-btn bv-btn--outline" href="/methodology.html">${kitIcon("info", { size: 20 })}<span>${escapeHtml(t("bvSet.howWePrice"))}</span></a>
@@ -796,6 +850,7 @@ function openWhySheet(set, entry) {
       </div>`,
   }));
   $("#sheet")?.setAttribute("aria-label", t("bvSet.whyPrice", { price: money0(v) }));
+  void showRegionalSales(set, entry);
   $("#whyReportSale")?.addEventListener("click", () => { hideSheet(); openDataFixSheet(set.set_num); });
 }
 
@@ -1002,6 +1057,7 @@ const isUsedCopy = (entry) => String(entry?.condition || "").startsWith("used");
 const isOpenedCopy = (entry) => entry?.condition === "new";
 
 function copyValue(set, entry) {
+  if (set.value_withheld) return 0;
   if (entry?.holding_market_value != null && !set.coming_soon) return holdingValue(entry);
   return holdingValue(set, entry?.condition || "sealed");
 }
@@ -1770,7 +1826,7 @@ function manageTabHTML(set, entry) {
 function sellSignalFor(set, entry) {
   return computeSellSignal({
     purchasePrice: entry?.purchase_price,
-    currentValue: marketValueForCondition(set, entry?.condition || "new"),
+    currentValue: marketValueForCondition(set, entry?.condition || "sealed"),
     retired: !!set.retired,
     forecast2y: set.forecast_2y,
     trend: set.trend?.trend,
@@ -2416,7 +2472,7 @@ function openAddWishlistSheet(set, onConfirm) {
 }
 
 function openDealBreakdownSheet(set, storePrice) {
-  const market = parseFloat(marketValueForCondition(set, set?.condition || 'new') || 0);
+  const market = parseFloat(marketValueForCondition(set, set?.condition || 'sealed') || 0);
   const userCurrency = state.me?.currency || "USD";
   const rate = getExchangeRate(userCurrency);
   const symbol = CURRENCY_SYMBOLS[userCurrency] || "$";
@@ -2485,21 +2541,14 @@ function wireFlipCalc(set, entry, containerEl = document) {
       if (key === "shipping") localStorage.setItem("bv_flip_shipping", val);
       if (key === "tax") localStorage.setItem("bv_flip_tax", val);
 
-      const condition = entry?.condition || 'new';
+      const condition = entry?.condition || 'sealed';
       const market = parseFloat(marketValueForCondition(set, condition) || 0);
       if (market <= 0) return;
 
       const userCurrency = state.me?.currency || "USD";
       const rate = getExchangeRate(userCurrency);
       const symbol = CURRENCY_SYMBOLS[userCurrency] || "$";
-      const convertedMarket = market * rate;
-
-      let estPrice = convertedMarket;
-      if (condition.startsWith('used') && !set.ebay_used_value) {
-        const ratio = (set.used_value && set.current_value) ? (set.used_value / set.current_value) : 0.75;
-        estPrice = convertedMarket * ratio;
-      }
-
+      const estPrice = market * rate;
       const feePct = parseFloat(localStorage.getItem("bv_flip_fee_pct") ?? "13.25");
       const paymentPct = parseFloat(localStorage.getItem("bv_flip_payment_pct") ?? "2.9");
       const shipping = parseFloat(localStorage.getItem("bv_flip_shipping") ?? "5.00");

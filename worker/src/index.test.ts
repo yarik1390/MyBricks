@@ -118,7 +118,7 @@ describe('BrickVault API Worker Tests', () => {
   let db: D1Database;
 
   beforeEach(async () => {
-    await applyTestTables((env as any).DB as D1Database, ['holding_copies', 'realized_sales']);
+    await applyTestTables((env as any).DB as D1Database, ['holding_copies', 'set_valuation_history_v2', 'realized_sales']);
     sharedAmbiguousCalls = 0;
     brickognizeFallbackAiCalls = 0;
     brickognizeAcceptedAiCalls = 0;

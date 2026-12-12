@@ -1,3 +1,5 @@
+import { RETAIL_MARKETS } from './edge-cache';
+
 // The realized-sales ledger (table realized_sales): one row per recorded sale,
 // whether the collector sold a whole holding or a single tracked copy.
 //
@@ -16,53 +18,64 @@ export interface SaleInput {
   soldPrice: number;
   soldFees?: number | null;
   soldAt: string;
+  saleMarket?: string | null;
   source: 'holding' | 'copy';
   sourceRef?: string | null;
 }
 
-/** Our displayed per-unit value on (or just before) the sale day, else today's. */
-export async function valueOnDate(db: D1Database, setNum: string, date: string): Promise<number | null> {
-  const snap = await db.prepare(
-    `SELECT current_value FROM set_value_history
-      WHERE set_num = ? AND snapshot_date <= ? AND snapshot_date >= DATE(?, '-14 days')
-      ORDER BY snapshot_date DESC LIMIT 1`,
-  ).bind(setNum, date, date).first<{ current_value: number | null }>().catch(() => null);
-  if (snap?.current_value && snap.current_value > 0) return snap.current_value;
-  const now = await db.prepare(
-    `SELECT COALESCE(NULLIF(blended_value, 0), current_value) AS v FROM lego_sets WHERE set_num = ?`,
-  ).bind(setNum).first<{ v: number | null }>().catch(() => null);
-  return now?.v && now.v > 0 ? now.v : null;
+// A daily snapshot has no intraday ordering. Only compare against a quote
+// which predates the transaction. Opened boxes and parts have no exact series.
+// Insert before closing the holding/copy in the same D1 batch. The active-row
+// guard prevents two concurrent submissions from creating two observations.
+export function saleStatement(db: D1Database, sale: SaleInput, id: number): D1PreparedStatement {
+  const bucket = sale.condition === 'sealed' ? 'new_sealed'
+    : sale.condition === 'used_good' ? 'used_complete' : null;
+  const active = sale.source === 'copy'
+    ? 'holding_copies WHERE sold_at IS NULL AND' : 'user_collection WHERE';
+  return db.prepare(`
+    INSERT INTO realized_sales (user_id, set_num, quantity, condition, cost_basis, purchased_at,
+      sold_price, sold_fees, sold_at, value_at_sale, value_snapshot_date, sale_market, source, source_ref)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, h.fair_value, h.snapshot_date, ?10, ?11, ?12
+    FROM (SELECT 1) LEFT JOIN (
+      SELECT fair_value, snapshot_date FROM set_valuation_history_v2
+      WHERE set_num = ?2 AND condition = ?13 AND fair_value > 0
+        AND snapshot_date >= DATE(?9, '-14 days') AND snapshot_date < ?9
+      ORDER BY snapshot_date DESC LIMIT 1
+    ) h ON 1
+    WHERE EXISTS (SELECT 1 FROM ${active} id = ?14 AND user_id = ?1 AND set_num = ?2 AND deleted_at IS NULL)
+  `).bind(
+    sale.userId, sale.setNum, sale.quantity, sale.condition ?? null,
+    sale.costBasis, sale.purchasedAt ?? null, sale.soldPrice, sale.soldFees ?? null, sale.soldAt,
+    sale.saleMarket ?? null, sale.source, sale.sourceRef ?? null, bucket, id,
+  );
 }
 
-export async function recordSale(db: D1Database, sale: SaleInput): Promise<void> {
-  const valueAtSale = await valueOnDate(db, sale.setNum, sale.soldAt);
-  await db.prepare(
-    `INSERT INTO realized_sales (user_id, set_num, quantity, condition, cost_basis, purchased_at,
-       sold_price, sold_fees, sold_at, value_at_sale, source, source_ref)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(
-    sale.userId, sale.setNum, Math.max(1, Math.floor(sale.quantity) || 1), sale.condition ?? null,
-    sale.costBasis, sale.purchasedAt ?? null, sale.soldPrice, sale.soldFees ?? null, sale.soldAt,
-    valueAtSale, sale.source, sale.sourceRef ?? null,
-  ).run();
+export function validSaleDate(date: unknown): date is string {
+  return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date &&
+    date <= new Date().toISOString().slice(0, 10);
 }
 
 /** Validate a sale body shared by the holding and copy sale endpoints. */
-export function parseSaleBody(body: { sold_price?: unknown; sold_at?: unknown; sold_fees?: unknown }):
-  { ok: true; soldPrice: number; soldAt: string; soldFees: number | null } | { ok: false; error: string } {
+export function parseSaleBody(body: { sold_price?: unknown; sold_at?: unknown; sold_fees?: unknown; sale_market?: unknown }):
+  { ok: true; soldPrice: number; soldAt: string; soldFees: number | null; saleMarket: string | null } | { ok: false; error: string } {
   const soldPrice = body.sold_price;
   if (typeof soldPrice !== 'number' || !Number.isFinite(soldPrice) || soldPrice <= 0) {
     return { ok: false, error: 'sold_price must be a number > 0' };
   }
   const soldAt = body.sold_at ?? new Date().toISOString().slice(0, 10);
-  if (typeof soldAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(soldAt) || Number.isNaN(Date.parse(soldAt))) {
-    return { ok: false, error: 'sold_at must be a valid YYYY-MM-DD date string' };
+  if (!validSaleDate(soldAt)) {
+    return { ok: false, error: 'sold_at must be a valid YYYY-MM-DD date through today' };
+  }
+  const saleMarket = body.sale_market ?? null;
+  if (saleMarket !== null && (typeof saleMarket !== 'string' || !RETAIL_MARKETS.includes(saleMarket))) {
+    return { ok: false, error: 'Unsupported sale_market' };
   }
   const soldFees = body.sold_fees ?? null;
   if (soldFees !== null && (typeof soldFees !== 'number' || !Number.isFinite(soldFees) || soldFees < 0 || soldFees >= soldPrice)) {
     return { ok: false, error: 'sold_fees must be a number >= 0 and below the sold price' };
   }
-  return { ok: true, soldPrice, soldAt, soldFees: soldFees as number | null };
+  return { ok: true, soldPrice, soldAt, saleMarket, soldFees: soldFees as number | null };
 }
 
 /**

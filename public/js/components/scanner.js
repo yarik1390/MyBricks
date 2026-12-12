@@ -1,4 +1,4 @@
-import { $, $$, haptic, escapeHtml, fmtMoney, toast, setBtnLoading, readFileAsDataURL, resizeImage, setHue, getExchangeRate, CURRENCY_SYMBOLS, activateFocusTrap, FOCUSABLE_SEL, getCachedSetDetail, track, capturedMoneyContext } from '../utils.js';
+import { $, $$, haptic, escapeHtml, fmtMoney, toast, setBtnLoading, readFileAsDataURL, resizeImage, setHue, CURRENCY_SYMBOLS, activateFocusTrap, FOCUSABLE_SEL, getCachedSetDetail, track, capturedMoneyContext } from '../utils.js';
 import { icon as kitIcon, iconBtn as kitIconBtn, field as kitField, seg as kitSeg, pill as kitPill, sheetBody as kitSheetBody, thumb as kitThumb } from '../ui/kit.js';
 import { quadToViewRect, screenQuadToViewRect, cornerOffsets, defaultFrame, normBoxToViewRect } from '../lib/scan-geometry.js';
 import { startSeek, focusFound, stopSeek, seekActive, clearSeekMarks } from './scan-seek.js';
@@ -1795,11 +1795,12 @@ function showTeachBarcode(el, code) {
 
 function priceChipsHTML(set) {
   const rrp = Number(set.retail_price) || 0;
-  const market = Number(displayValueOf(set)) || 0;
-  const chip = (price, amount, label, aria) => `<button type="button" class="bv-chip dp-pricechip" data-price="${price}" aria-pressed="false" aria-label="${escapeHtml(aria)}"><span>${escapeHtml(amount)}</span><small>${escapeHtml(label)}</small></button>`;
+  const market = marketValueForCondition(set, set.condition || "sealed");
+  const chip = (price, amount, label, aria, isMarket = false) => `<button type="button" ${isMarket ? 'id="scanMarketChip"' : ""} ${price == null ? "hidden" : ""} class="bv-chip dp-pricechip" data-price="${price ?? 0}" aria-pressed="false" aria-label="${escapeHtml(aria)}"><span>${escapeHtml(amount)}</span><small>${escapeHtml(label)}</small></button>`;
+  const amount = fmtMoney(market, { cents: 0 });
   const chips = [
     rrp > 0 ? chip(rrp, fmtMoney(rrp), t("dp.retailPrice"), t("bvAdd.chipRrp", { price: fmtMoney(rrp) })) : "",
-    market > 0 ? chip(market, fmtMoney(market, { cents: 0 }), t("dp.marketValue"), t("bvAdd.chipMarket", { price: fmtMoney(market, { cents: 0 }) })) : "",
+    chip(market, amount, t("dp.marketValue"), t("bvAdd.chipMarket", { price: amount }), true),
     chip("other", t("dp.other"), t("dp.typeAmount"), t("bvAdd.chipOther")),
   ].join("");
   const ctx = capturedMoneyContext();
@@ -1832,6 +1833,7 @@ function wirePriceChips() {
 }
 
 function showSingleSet(el, set) {
+  set = { ...set, condition: "sealed" };
   showChip(set.set_num, "lock");
   const value = Number(displayValueOf(set)) || 0;
   el.innerHTML = `${sheetTop()}
@@ -1866,19 +1868,40 @@ function showSingleSet(el, set) {
     const qty = Number(entry.quantity) || 1;
     box.innerHTML = `<div class="bv-banner bv-banner--neutral bv-banner--tight" role="note">${kitIcon("copy", { size: 20 })}<span class="bv-banner__text">${escapeHtml(tPlural("bvAdd.ownCopies", qty, { count: qty, next: qty + 1 }))}</span></div>${wishlistNoteHTML(set)}`;
   });
+  const dpi = $("#dealPriceInput");
+  let debounceTid;
+  function refreshDeal() {
+    if (!el.isConnected || !el.contains(dpi)) return;
+    const condition = $("#scanCond [aria-pressed='true']")?.dataset.value || "sealed";
+    const selected = { ...set, condition };
+    updateDealBadge(selected, dpi.value);
+    updateFlipCalc(selected, null, dpi.value);
+  }
   $$("#scanCond [data-value]").forEach((b) => b.addEventListener("click", () => {
     $$("#scanCond [data-value]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    const selected = { ...set, condition: b.dataset.value };
+    const price = marketValueForCondition(selected, selected.condition);
+    const node = el.querySelector("[data-countup]");
+    node.dataset.countup = String(price || 0);
+    node.textContent = price ? estMark(selected) + fmtMoney(price, { cents: 0 }) : "—";
+    // Never submit the previous condition's market chip as a paid price.
+    // Preserve manually typed prices and explicit retail selections.
+    const chip = $("#scanMarketChip");
+    chip.setAttribute("aria-pressed", "false");
+    chip.hidden = chip.disabled = !price;
+    chip.dataset.price = String(price || 0);
+    const formatted = fmtMoney(price, { cents: 0 });
+    chip.querySelector("span").textContent = formatted;
+    chip.setAttribute("aria-label", t("bvAdd.chipMarket", { price: formatted }));
+    $("#scanFlipCalcContainer").innerHTML = flipCalcHTML(selected, null);
+    clearTimeout(debounceTid);
+    refreshDeal();
     haptic("light");
   }));
-  const dpi = $("#dealPriceInput");
-  if (dpi) {
-    let debounceTid;
-    dpi.addEventListener("input", (e) => {
-      const val = e.target.value;
-      clearTimeout(debounceTid);
-      debounceTid = setTimeout(() => { updateDealBadge(set, val); updateFlipCalc(set, null, val); }, 150);
-    });
-  }
+  dpi?.addEventListener("input", () => {
+    clearTimeout(debounceTid);
+    debounceTid = setTimeout(refreshDeal, 150);
+  });
   $("#scanDetails")?.addEventListener("click", () => { closeScan(); location.hash = "#/set/" + encodeURIComponent(set.set_num); });
   $("#scanDismiss")?.addEventListener("click", () => { haptic("light"); const relaunch = activityScanInUse(); clearScanResult({ restartCamera: true }); if (relaunch) runNativeBarcodeScan(); });
   $("#scanAdd")?.addEventListener("click", async () => {
@@ -1912,6 +1935,7 @@ function countUpValue(node, value, set) {
   const start = performance.now();
   const dur = 420;
   const tick = (now) => {
+    if (Number(node.dataset.countup) !== value) return;
     const k = Math.min(1, (now - start) / dur);
     const eased = 1 - (1 - k) ** 3;
     node.textContent = estMark(set) + fmtMoney(value * eased, { cents: 0 });
@@ -2396,10 +2420,17 @@ function updateDealBadge(set, priceStr) {
   if (!badge) return;
   const price = parseFloat(priceStr);
   const slot = document.getElementById("storeVerdictSlot");
-  if (slot) slot.innerHTML = storeVerdictHTML(set, price);
-  if (!price || price <= 0) { badge.textContent = ""; badge.className = "deal-badge"; return; }
-  const score = computeDealScorePure(set, price);
-  if (!score) return;
+  const usd = price / capturedMoneyContext().rate;
+  if (slot) slot.innerHTML = storeVerdictHTML(set, usd);
+  const score = computeDealScorePure(set, usd);
+  if (!score) {
+    badge.textContent = "";
+    badge.className = "deal-badge";
+    badge.title = "";
+    badge.onclick = null;
+    badge.style.cursor = "";
+    return;
+  }
   badge.className = `deal-badge ${score.verdict}`;
   const labels = { great: "GREAT DEAL", fair: "FAIR PRICE", over: "OVERPRICED" };
   badge.textContent = labels[score.verdict];
@@ -2413,11 +2444,10 @@ function updateDealBadge(set, priceStr) {
 }
 
 function openDealBreakdownSheet(set, storePrice) {
-  const market = parseFloat(marketValueForCondition(set, set?.condition || 'new') || 0);
-  const userCurrency = state.me?.currency || "USD";
-  const rate = getExchangeRate(userCurrency);
+  const market = parseFloat(marketValueForCondition(set, set?.condition || 'sealed') || 0);
+  const { currency: userCurrency, rate } = capturedMoneyContext();
   const symbol = CURRENCY_SYMBOLS[userCurrency] || "$";
-  
+
   const feePct = parseFloat(localStorage.getItem("bv_flip_fee_pct") ?? "13.25");
   const paymentPct = parseFloat(localStorage.getItem("bv_flip_payment_pct") ?? "2.9");
   const shipping = parseFloat(localStorage.getItem("bv_flip_shipping") ?? "5.00");
@@ -2475,19 +2505,13 @@ export function updateFlipCalc(set, entry, storePrice) {
   const container = document.querySelector(".flip-calc-wrap");
   if (!container) return;
   const price = parseFloat(storePrice) || 0;
-  const condition = entry?.condition || 'new';
-  const market = parseFloat(marketValueForCondition(set, condition) || 0);
-  if (market <= 0) return;
-
-  let estPriceUsd = market;
-  if (condition.startsWith('used') && !set.ebay_used_value) {
-    const ratio = (set.used_value && set.current_value) ? (set.used_value / set.current_value) : 0.75;
-    estPriceUsd = market * ratio;
-  }
+  const condition = entry?.condition || set.condition || 'sealed';
+  const estPriceUsd = marketValueForCondition(set, condition);
+  if (!estPriceUsd) return;
   // Same shared math (and the same exchange-rate conversion) as the deal
   // breakdown sheet — the user-entered store price is in THEIR currency, so
   // the net must be too, or the ROI is nonsense for non-USD users.
-  const rate2 = getExchangeRate(state.me?.currency || "USD");
+  const rate2 = capturedMoneyContext().rate;
   const feePct2 = parseFloat(localStorage.getItem("bv_flip_fee_pct") ?? "13.25");
   const paymentPct2 = parseFloat(localStorage.getItem("bv_flip_payment_pct") ?? "2.9");
   const shipping2 = parseFloat(localStorage.getItem("bv_flip_shipping") ?? "5.00");

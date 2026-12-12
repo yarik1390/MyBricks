@@ -8,8 +8,8 @@
  * - `sales`: "Orders Received" — sets the collector SOLD from their store.
  *   Each set is recorded as a sale (sold_price / sold_at), exactly like the
  *   set page's "Mark as sold" sheet: an active holding leaves the vault, and a
- *   sale with no holding is kept as a sold-only record. Sales feed the
- *   first-party community comps (k-gated, aggregates only).
+ *   sale with no holding is kept as a sold-only record. The N/U label alone
+ *   does not qualify a sale for condition-specific comparisons.
  *
  * BrickLink CSV format (header-matched, column order is not assumed):
  *
@@ -21,6 +21,7 @@
  */
 
 import { Hono } from 'hono';
+import { validSaleDate } from '../lib/realized-sales';
 import { requireMember } from '../auth';
 import { scheduleBuildCacheRecompute } from '../lib/build-matcher';
 import type { Env, Variables } from '../types';
@@ -62,7 +63,7 @@ app.post('/import-csv', async (c) => {
 
   const itemTypeIdx = col('item type') ?? col('type');
   const itemNoIdx = col('item no') ?? col('item number') ?? col('number');
-  const priceIdx = col('price') ?? col('unit price');
+  const priceIdx = col('unit price') ?? col('price');
   const dateIdx = col('date');
   const qtyIdx = col('qty') ?? col('quantity');
   const conditionIdx = col('condition') ?? col('new/used') ?? col('used');
@@ -114,17 +115,9 @@ app.post('/import-csv', async (c) => {
       }
     }
 
-    let date: string | null = null;
-    if (dateIdx !== null) {
-      const raw = (cells[dateIdx] || '').trim();
-      // BrickLink dates: "Oct 15, 2023" or "2023-10-15" or "10/15/2023"
-      const parsedDate = new Date(raw);
-      if (!isNaN(parsedDate.getTime())) {
-        date = parsedDate.toISOString().slice(0, 10);
-      }
-    }
-
-    const qty = qtyIdx !== null ? Math.max(1, parseInt(cells[qtyIdx] || '1') || 1) : 1;
+    const date = dateIdx === null ? null : orderDate((cells[dateIdx] || '').trim());
+    const qty = qtyIdx === null ? 1 : Number(cells[qtyIdx]?.trim());
+    if (!Number.isSafeInteger(qty) || qty < 1) { skipped++; errors.push(`${setNum}: invalid quantity`); continue; }
 
     const condRaw = conditionIdx !== null ? (cells[conditionIdx] || '').toLowerCase().trim() : '';
     const condition = condRaw === 'u' || condRaw === 'used' ? 'used_good' : 'new';
@@ -145,34 +138,39 @@ app.post('/import-csv', async (c) => {
     for (const r of results) known.add(r.set_num);
   }
 
-  const writes: D1PreparedStatement[] = [];
+  // Group by set so a batch boundary can never separate a vault change
+  // from its ledger lines or the closing of tracked copies.
+  const groups: { setNum: string; changesVault: boolean; statements: D1PreparedStatement[] }[] = [];
+  let vaultChanged = false;
   if (mode === 'purchases') {
     for (const row of parsed) {
       if (!known.has(row.setNum)) { skipped++; errors.push(`${row.setNum}: not in catalog`); continue; }
-      writes.push(c.env.DB.prepare(`
+      groups.push({ setNum: row.setNum, changesVault: true, statements: [c.env.DB.prepare(`
         INSERT INTO user_collection (user_id, set_num, quantity, condition, purchase_price, purchased_at,
           acquisition_source, last_modified, added_at)
         VALUES (?, ?, ?, ?, ?, ?, 'bricklink', datetime('now'), datetime('now'))
         ON CONFLICT (user_id, set_num) DO NOTHING
-      `).bind(userId, row.setNum, row.qty, row.condition, round2(row.unitPriceUsd), row.date));
-      added++;
+      `).bind(userId, row.setNum, row.qty, row.condition, round2(row.unitPriceUsd), row.date)] });
     }
   } else {
-    const sales = new Map<string, { qty: number; totalUsd: number; date: string; condition: string }>();
+    type SaleLine = { qty: number; date: string; condition: string; price: number };
+    const sales = new Map<string, { qty: number; totalUsd: number; date: string; condition: string; lines: SaleLine[] }>();
     for (const row of parsed) {
       if (!known.has(row.setNum)) { skipped++; errors.push(`${row.setNum}: not in catalog`); continue; }
       if (row.unitPriceUsd === null || row.unitPriceUsd <= 0) { skipped++; errors.push(`${row.setNum}: no price`); continue; }
-      if (!row.date) { skipped++; errors.push(`${row.setNum}: no order date`); continue; }
-      // One vault row per set, so several orders of the same set merge into
-      // one sale: total price and copies add up, the latest date wins.
+      if (!validSaleDate(row.date)) { skipped++; errors.push(`${row.setNum}: missing, invalid or future order date`); continue; }
+      // The vault needs one summary per set. The ledger keeps each sale line.
       const prev = sales.get(row.setNum);
-      const total = row.unitPriceUsd * row.qty;
+      const total = round2(row.unitPriceUsd * row.qty);
+      if (!total || !Number.isFinite(total)) { skipped++; errors.push(`${row.setNum}: invalid total`); continue; }
+      const line = { qty: row.qty, price: total, date: row.date, condition: row.condition };
       if (prev) {
+        prev.lines.push(line);
         prev.qty += row.qty;
         prev.totalUsd += total;
         if (row.date > prev.date) prev.date = row.date;
       } else {
-        sales.set(row.setNum, { qty: row.qty, totalUsd: total, date: row.date, condition: row.condition });
+        sales.set(row.setNum, { qty: row.qty, totalUsd: total, date: row.date, condition: row.condition, lines: [line] });
       }
     }
 
@@ -188,50 +186,48 @@ app.post('/import-csv', async (c) => {
       for (const r of results) existing.set(r.set_num, r);
     }
 
-    // Every imported sale also lands in the realized-sales ledger, valued at our
-    // displayed price on (or within two weeks before) the order date.
-    const ledger = (setNum: string, qty: number, condition: string, cost: number | null, purchasedAt: string | null, price: number | null, date: string) =>
+    // BrickLink's N/U labels don't confirm factory seals or completeness.
+    // Leave the market and historical reference unknown. One insert per set
+    // preserves dates and quantities without a query for every CSV line.
+    const ledger = (setNum: string, lines: SaleLine[], row?: ExistingRow) =>
       c.env.DB.prepare(`
-        INSERT INTO realized_sales (user_id, set_num, quantity, condition, cost_basis, purchased_at, sold_price, sold_at, value_at_sale, source, source_ref)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(
-          (SELECT current_value FROM set_value_history WHERE set_num = ? AND snapshot_date <= ? AND snapshot_date >= DATE(?, '-14 days') ORDER BY snapshot_date DESC LIMIT 1),
-          (SELECT COALESCE(NULLIF(blended_value, 0), current_value) FROM lego_sets WHERE set_num = ?)), 'holding', 'bricklink')
-      `).bind(userId, setNum, qty, condition, cost, purchasedAt, price, date, setNum, date, date, setNum);
-    let vaultChanged = false;
+        INSERT INTO realized_sales (user_id, set_num, quantity, condition, cost_basis, purchased_at, sold_price, sold_at, source, source_ref)
+        SELECT ?, ?, value->>'qty', value->>'condition', round(? * (value->>'qty'), 2), ?,
+               value->>'price', value->>'date', 'holding', 'bricklink'
+          FROM json_each(?) WHERE changes() = 1
+      `).bind(userId, setNum, row?.purchase_price ?? null, row?.purchased_at ?? null, JSON.stringify(lines));
     for (const [setNum, sale] of sales) {
-      const unit = sale.totalUsd / sale.qty;
+      // changes() reads the previous statement in this D1 transaction.
+      // An overlapping import that loses the holding write must do nothing.
+      const writes: D1PreparedStatement[] = [];
       const row = existing.get(setNum);
       if (!row) {
         // Sold without ever being logged: keep a sold-only record so the sale
-        // shows in realized gains and counts as a community comp.
+        // shows in realized gains.
         writes.push(c.env.DB.prepare(`
           INSERT INTO user_collection (user_id, set_num, quantity, condition, sold_price, sold_at,
             acquisition_source, deleted_at, last_modified, added_at)
           VALUES (?, ?, ?, ?, ?, ?, 'bricklink', datetime('now'), datetime('now'), datetime('now'))
           ON CONFLICT (user_id, set_num) DO NOTHING
         `).bind(userId, setNum, sale.qty, sale.condition, round2(sale.totalUsd), sale.date));
-        writes.push(ledger(setNum, sale.qty, sale.condition, null, null, round2(sale.totalUsd), sale.date));
-        sold++;
+        writes.push(ledger(setNum, sale.lines));
       } else if (row.deleted_at === null) {
         const held = Math.max(1, Number(row.quantity) || 1);
-        if (sale.qty < held) {
+        if (sale.qty !== held) {
           skipped++;
-          errors.push(`${setNum}: sold ${sale.qty} of ${held} copies — record it on the set page`);
+          errors.push(`${setNum}: sold ${sale.qty} copies but held ${held} — check the order quantities`);
           continue;
         }
         // The holding leaves the vault at the order price for every copy held.
         writes.push(c.env.DB.prepare(`
           UPDATE user_collection
           SET sold_price=?, sold_at=?, deleted_at=datetime('now'), last_modified=datetime('now')
-          WHERE user_id=? AND set_num=? AND deleted_at IS NULL
-        `).bind(round2(unit * held), sale.date, userId, setNum));
-        writes.push(ledger(setNum, held, sale.condition,
-          row.purchase_price != null ? round2(row.purchase_price * held) : null, row.purchased_at, round2(unit * held), sale.date));
+          WHERE user_id=? AND set_num=? AND deleted_at IS NULL AND quantity=?
+        `).bind(round2(sale.totalUsd), sale.date, userId, setNum, held));
+        writes.push(ledger(setNum, sale.lines, row));
         writes.push(c.env.DB.prepare(
-          `UPDATE holding_copies SET sold_at = ?, updated_at = datetime('now') WHERE user_id = ? AND set_num = ? AND deleted_at IS NULL AND sold_at IS NULL`,
+          `UPDATE holding_copies SET sold_at = ?, updated_at = datetime('now') WHERE user_id = ? AND set_num = ? AND deleted_at IS NULL AND sold_at IS NULL AND changes() > 0`,
         ).bind(sale.date, userId, setNum));
-        sold++;
-        vaultChanged = true;
       } else if (row.sold_price === null) {
         // Removed earlier without a price: attach the sale to that record.
         writes.push(c.env.DB.prepare(`
@@ -239,26 +235,59 @@ app.post('/import-csv', async (c) => {
           SET sold_price=?, sold_at=?, quantity=?, last_modified=datetime('now')
           WHERE user_id=? AND set_num=? AND deleted_at IS NOT NULL AND sold_price IS NULL
         `).bind(round2(sale.totalUsd), sale.date, sale.qty, userId, setNum));
-        writes.push(ledger(setNum, sale.qty, sale.condition,
-          row.purchase_price != null ? round2(row.purchase_price * sale.qty) : null, row.purchased_at, round2(sale.totalUsd), sale.date));
-        sold++;
+        writes.push(ledger(setNum, sale.lines, row));
       } else {
         skipped++;
         errors.push(`${setNum}: sale already recorded`);
+        continue;
       }
+      groups.push({ setNum, changesVault: row?.deleted_at === null, statements: writes });
     }
-    if (vaultChanged) scheduleBuildCacheRecompute(c.env, userId, c.executionCtx);
   }
 
-  // Keep write batches modest for invocation headroom.
-  for (let i = 0; i < writes.length; i += 100) {
-    await c.env.DB.batch(writes.slice(i, i + 100));
+  for (let i = 0; i < groups.length;) {
+    const start = i;
+    const batch: D1PreparedStatement[] = [];
+    while (i < groups.length && batch.length + groups[i].statements.length <= 100) {
+      batch.push(...groups[i++].statements);
+    }
+    const results = await c.env.DB.batch(batch);
+    let offset = 0;
+    for (const { setNum, changesVault, statements } of groups.slice(start, i)) {
+      if (!results[offset].meta.changes) {
+        skipped++;
+        errors.push(`${setNum}: holding already exists or changed during import`);
+      } else if (mode === 'sales') {
+        sold++;
+        if (changesVault) vaultChanged = true;
+      } else {
+        added++;
+        vaultChanged = true;
+      }
+      offset += statements.length;
+    }
   }
+  if (vaultChanged) scheduleBuildCacheRecompute(c.env, userId, c.executionCtx);
 
   return c.json({ ok: true, mode, added, sold, skipped, errors: errors.slice(0, 20) });
 });
 
 const round2 = (n: number | null): number | null => (n === null ? null : Math.round(n * 100) / 100);
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+// Parse the supported calendar formats without rolling Feb 30 into March.
+function orderDate(raw: string): string | null {
+  const numeric = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
+  const named = /^([a-z]+)\s+(\d{1,2}),?\s+(\d{4})$/i.exec(raw);
+  let iso = raw;
+  if (numeric || named) {
+    const [, month, day, year] = (numeric ?? named)!;
+    const m = named ? MONTHS.findIndex(name => name === month.toLowerCase() || name.slice(0, 3) === month.toLowerCase()) + 1 : Number(month);
+    iso = `${year}-${String(m).padStart(2, '0')}-${day.padStart(2, '0')}`;
+  }
+  return validSaleDate(iso) ? iso : null;
+}
 
 function normalizeCurrency(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -276,6 +305,8 @@ function currencyInCell(cell: string): string | null {
 
 // Accepts "12.50", "$1,234.56", "EUR 1.234,56" and "12,50".
 export function parseMoney(cell: string): number | null {
+  // Refunds and accounting negatives must never become positive sales.
+  if (/[-−()]/.test(cell)) return null;
   let s = cell.replace(/[^0-9.,]/g, '');
   if (!s) return null;
   const lastComma = s.lastIndexOf(',');
@@ -286,7 +317,7 @@ export function parseMoney(cell: string): number | null {
   } else {
     s = s.replace(/,/g, '');
   }
-  const n = parseFloat(s);
+  const n = Number(s);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 

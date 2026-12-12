@@ -1,3 +1,4 @@
+import { MARKETS } from './lib/region-detect.js';
 import { state, invalidatePortfolio, earlyAccessPro } from './state.js';
 import { bvIDB, toast, track, fmtMoney } from './utils.js';
 import { jwtSub, holdingValue, isCredentialAuthFailure, isRepeatedSignup } from './lib/pure-core.js';
@@ -1035,7 +1036,14 @@ function guestSellCollection(body = {}) {
   if (!setNum) throw new Error('set_num required');
   const soldPrice = Number(body.sold_price);
   if (!Number.isFinite(soldPrice) || soldPrice <= 0) throw new Error('sold_price must be a number > 0');
-  const soldAt = /^\d{4}-\d{2}-\d{2}$/.test(String(body.sold_at || '')) ? String(body.sold_at) : new Date().toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  const soldAt = body.sold_at ?? today;
+  if (typeof soldAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(soldAt) ||
+      !Number.isFinite(Date.parse(soldAt)) || new Date(soldAt).toISOString().slice(0, 10) !== soldAt || soldAt > today) {
+    throw new Error(t('bvSet.invalidSaleDate'));
+  }
+  const saleMarket = body.sale_market ?? null;
+  if (saleMarket !== null && !MARKETS.includes(saleMarket)) throw new Error(t('bvSet.invalidSaleMarket'));
   const fees = body.sold_fees == null ? null : Number(body.sold_fees);
   if (fees != null && (!Number.isFinite(fees) || fees < 0 || fees >= soldPrice)) throw new Error('sold_fees must be a number >= 0 and below the sold price');
   const items = readGuestCollection();
@@ -1047,7 +1055,7 @@ function guestSellCollection(body = {}) {
   sales.push({
     id: nextLocalId(sales), set_num: holding.set_num, name: holding.name || null, quantity: qty,
     condition: holding.condition || null, cost_basis: paid != null ? paid * qty : null,
-    purchased_at: holding.purchased_at || null, sold_price: soldPrice, sold_fees: fees, sold_at: soldAt,
+    purchased_at: holding.purchased_at || null, sold_price: soldPrice, sold_fees: fees, sold_at: soldAt, sale_market: saleMarket,
   });
   writeLocalJSON(GUEST_SALES_KEY, sales.slice(-500));
   writeGuestCollection(items.filter(item => item !== holding));

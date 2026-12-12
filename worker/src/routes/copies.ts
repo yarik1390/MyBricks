@@ -6,7 +6,7 @@ import {
   activeCopies, closeCopies, COPY_CONDITIONS, materializeCopies, syncCopiesToQuantity, syncHoldingFromCopies,
   type CopyRow, type HoldingRow,
 } from '../lib/holding-copies';
-import { parseSaleBody, recordSale } from '../lib/realized-sales';
+import { parseSaleBody, saleStatement } from '../lib/realized-sales';
 import { scheduleBuildCacheRecompute } from '../lib/build-matcher';
 import { purchasePriceError, isFuturePurchaseDate } from '../lib/purchase-validate';
 
@@ -151,15 +151,19 @@ app.post('/:id/copies/:copyId/sell', async (c) => {
   if (!sale.ok) return c.json({ error: sale.error }, 400);
   const remaining = (await activeCopies(c.env.DB, h.user_id, h.set_num)).filter((x) => x.id !== copy.id);
 
-  await c.env.DB.prepare(
-    `UPDATE holding_copies SET sold_price = ?, sold_at = ?, sold_fees = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?`,
-  ).bind(sale.soldPrice, sale.soldAt, sale.soldFees, copy.id, h.user_id).run();
-  await recordSale(c.env.DB, {
-    userId: h.user_id, setNum: h.set_num, quantity: 1, condition: copy.condition,
-    costBasis: copy.purchase_price, purchasedAt: copy.purchased_at,
-    soldPrice: sale.soldPrice, soldFees: sale.soldFees, soldAt: sale.soldAt,
-    source: 'copy', sourceRef: `copy:${copy.id}`,
-  });
+  const [, closed] = await c.env.DB.batch([
+    saleStatement(c.env.DB, {
+      userId: h.user_id, setNum: h.set_num, quantity: 1, condition: copy.condition,
+      costBasis: copy.purchase_price, purchasedAt: copy.purchased_at,
+      soldPrice: sale.soldPrice, soldFees: sale.soldFees, soldAt: sale.soldAt, saleMarket: sale.saleMarket,
+      source: 'copy', sourceRef: `copy:${copy.id}`,
+    }, copy.id),
+    c.env.DB.prepare(
+      `UPDATE holding_copies SET sold_price = ?, sold_at = ?, sold_fees = ?, updated_at = datetime('now')
+       WHERE id = ? AND user_id = ? AND sold_at IS NULL AND deleted_at IS NULL`,
+    ).bind(sale.soldPrice, sale.soldAt, sale.soldFees, copy.id, h.user_id),
+  ]);
+  if (!closed.meta.changes) return c.json({ error: 'Copy not found' }, 404);
 
   if (remaining.length) {
     await syncHoldingFromCopies(c.env.DB, h.user_id, h.set_num);

@@ -139,8 +139,7 @@ async function _revalidatePortfolio({ retry = false } = {}) {
 
 const onVaultRoute = () => { const hash = location.hash.replace("#", "").split("?")[0] || "/"; return hash === "/" || hash === ""; };
 
-// Portfolio value basis (see holdingValue): used holdings are worth their
-// used-market price; new/sealed keep the blended fair value.
+// Use the saved condition quote, including identified estimates, in every total.
 export function pval(x) {
   return holdingValue(x);
 }
@@ -432,6 +431,7 @@ function heroSubHTML(totals) {
   const gainCls = priced && totals.paperGain !== 0 ? (totals.paperGain > 0 ? 'up' : 'down') : '';
   const stat = (label, value, cls = '') => `<span>${escapeHtml(label)}<b${cls ? ` class="${cls}"` : ''}>${escapeHtml(value)}</b></span>`;
   return `<span class="dp-hero-stats">${stat(t('dp.paid'), priced ? moneyWhole(totals.paid) : '—')}${stat(t('dp.gain'), priced ? moneyWholeSigned(totals.paperGain) : '—', gainCls)}${stat(t('dp.sets'), String(totals.holdings || 0))}</span>`
+    + (totals.proxyValue > 0 ? `<span class="dp-hero-note">${escapeHtml(t('bvSet.estimatedValue'))} · ${escapeHtml(moneyWhole(totals.proxyValue))} / ${escapeHtml(moneyWhole(totals.value))}</span>` : '')
     + (note ? `<span class="dp-hero-note">${escapeHtml(note)}</span>` : '');
 }
 
