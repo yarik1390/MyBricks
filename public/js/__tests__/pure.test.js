@@ -519,7 +519,7 @@ describe('computeDealScore', () => {
 
   it('prefers condition-aware eBay sold comps over legacy values', () => {
     const set = { current_value: 50, ebay_value: 70, ebay_new_value: 100, ebay_used_value: 60, retired: false };
-    assert.equal(marketValueForCondition(set, 'new'), 100);
+    assert.equal(marketValueForCondition(set, 'new'), null); // a sealed sale cannot price an opened deal
     assert.equal(marketValueForCondition(set, 'sealed'), 100);
     assert.equal(marketValueForCondition(set, 'used_good'), 60);
     const r = computeDealScore(set, 80);

@@ -1,4 +1,5 @@
 // @ts-check
+import { conditionQuote } from './condition-pricing.js';
 // Boot-critical pure helpers, split from pure.js so the app-shell boot graph
 // (app.js → utils.js/api.js) doesn't parse the full ~800-line helper module
 // for four small functions. pure.js re-exports these, so views and tests keep
@@ -47,34 +48,35 @@ export function isRepeatedSignup(d) {
 }
 
 /**
- * Value of an OPENED copy (condition "new": box open, not built). BrickLink's
- * new-sale average includes opened boxes, so when it has sales it caps the
- * sealed value; with no BrickLink new sales the sealed value stands. Mirrors
- * openedHoldingValue() in worker/src/lib/market-sources.ts.
- * @param {Record<string, any>} set
+ * @param {Record<string, any>} row
+ * @param {string} [condition]
+ * @param {number} [sealedOverride]
  */
-export function openedCopyValue(set = {}, sealedValue = 0) {
-  const sealed = Number(sealedValue) || 0;
-  const bl = Number(set.bl_new_value);
-  if (!(bl > 0) || !(Number(set.bl_new_qty) > 0)) return sealed;
-  return sealed > 0 ? Math.min(sealed, bl) : bl;
+export function holdingQuote(row = {}, condition = row.condition, sealedOverride) {
+  if (row.value_withheld) return { value: 0, basis: 'withheld' };
+  if (row.coming_soon) return { value: Number(row.upcoming_price) || Number(row.be_retail) || Number(row.retail_price) || 0, basis: 'retail' };
+  const v3 = row.valuation?.read_enabled ? row.valuation : null;
+  const sealed = sealedOverride ?? (Number(v3?.new?.fair_value) || displayValueOf(row) || 0);
+  const used = Number(v3?.used?.fair_value) || Number(row.ebay_used_value) || Number(row.used_value) || 0;
+  const cap = Number(row.bl_new_qty) > 0 ? Number(row.bl_new_value) : 0;
+  const quote = conditionQuote(condition, sealed, used, cap);
+  // Only a matching saved condition may use a private, server-side quote.
+  if (sealedOverride === undefined && condition === row.condition && row.holding_market_value != null && Number(row.holding_market_value) >= 0)
+    return { value: Number(row.holding_market_value), basis: row.holding_basis || quote.basis };
+  return quote;
 }
 
-/** Per-copy USD. A server valuation applies only to the saved condition.
+/** @param {Record<string, any>} set */
+export function openedCopyValue(set = {}, sealedValue = 0) {
+  return holdingQuote(set, 'new', Number(sealedValue) || 0).value;
+}
+
+/**
  * @param {Record<string, any>} row
  * @param {string} [condition]
  */
 export function holdingValue(row = {}, condition = row.condition) {
-  if (row.value_withheld) return 0;
-  if (condition === row.condition && row.holding_market_value != null && Number(row.holding_market_value) >= 0)
-    return Number(row.holding_market_value);
-  if (row.coming_soon) return Number(row.upcoming_price) || Number(row.be_retail) || Number(row.retail_price) || 0;
-  const v3 = row.valuation?.read_enabled ? row.valuation : null;
-  const sealed = Number(v3?.new?.fair_value) || displayValueOf(row) || 0;
-  if (String(condition || '').startsWith('used')) {
-    return Number(v3?.used?.fair_value) || Number(row.ebay_used_value) || Number(row.used_value) || sealed;
-  }
-  return condition === 'new' ? openedCopyValue(row, sealed) : sealed;
+  return holdingQuote(row, condition).value;
 }
 
 // THE single source of a set/collection row's display value on the client:

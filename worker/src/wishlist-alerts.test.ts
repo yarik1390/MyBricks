@@ -236,6 +236,18 @@ describe('runWishlistAlerts — blended value + confidence gate', () => {
     expect(alert).toEqual({ set_num: 'U-2', current_value: 650 });
   });
 
+  it('does not alert against synthetic opened or missing used prices', async () => {
+    await db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num,name,current_value,blended_value,blended_confidence,ebay_used_value)
+        VALUES ('P-1','Opened',200,200,'high',120), ('P-2','Built',200,200,'high',NULL)`),
+      db.prepare(`INSERT INTO user_collection (user_id,set_num,condition,purchase_price,sell_target) VALUES
+        ('u1','P-1','new',10,100), ('u1','P-2','used_good',10,100)`),
+    ]);
+    const result = await runWishlistAlerts(e);
+    expect(result.spikes).toBe(0);
+    expect(result.sellTargets).toBe(0);
+  });
+
   it('uses the saved condition, V3 confidence and opened cap for spikes and targets', async () => {
     await db.batch([
       db.prepare(`INSERT INTO lego_sets (set_num, name, current_value, blended_value, blended_confidence, bl_new_value, bl_new_qty)

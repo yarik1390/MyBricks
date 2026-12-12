@@ -2,7 +2,8 @@
 // No DOM, no state, no formatting: callers pass rows and a value function and
 // get numbers back, so the same totals appear on every surface and the rules
 // are unit-tested (public/js/__tests__/vault-insights.test.js).
-import { displayValueOf } from './pure-core.js';
+import { displayValueOf, holdingQuote } from './pure-core.js';
+import { isProxyBasis } from './condition-pricing.js';
 
 /** @typedef {Record<string, any>} Row */
 
@@ -25,12 +26,14 @@ export function hasKnownCost(/** @type {Row} */ row) {
  */
 export function vaultTotals(items = [], valueOf = displayValueOf) {
   let value = 0, pricedValue = 0, paid = 0, pieces = 0, holdings = 0, unpriced = 0;
+  let proxyValue = 0;
   const distinct = new Set();
   for (const row of Array.isArray(items) ? items : []) {
     if (!row) continue;
     const qty = qtyOf(row);
     const v = Math.max(0, Number(valueOf(row)) || 0);
     value += v * qty;
+    if (v && isProxyBasis(holdingQuote(row).basis)) proxyValue += v * qty;
     holdings += qty;
     pieces += (Number(row.pieces) || 0) * qty;
     distinct.add(String(row.set_num || ''));
@@ -41,7 +44,7 @@ export function vaultTotals(items = [], valueOf = displayValueOf) {
   }
   const paperGain = pricedValue - paid;
   return {
-    value, pricedValue, paid, paperGain,
+    value, proxyValue, pricedValue, paid, paperGain,
     gainPct: paid > 0 ? (paperGain / paid) * 100 : null,
     pieces, holdings, sets: distinct.size, unpriced,
   };

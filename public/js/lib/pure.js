@@ -409,6 +409,7 @@ export { openedCopyValue, holdingValue } from './pure-core.js';
 // a recommendation for a used purchase or a resale profit calculation.
 export function marketValueForCondition(set = {}, condition = "sealed") {
   if (set.value_withheld || set.coming_soon) return null;
+  if (condition === "new" && !(Number(set.bl_new_qty) > 0 && positiveNumber(set.bl_new_value))) return null;
   if (condition === "used_acceptable") return null; // No parts-grade quote.
   if (String(condition).startsWith("used")) {
     const used = set.valuation?.read_enabled ? set.valuation.used : null;

@@ -1,8 +1,9 @@
+import { isProxyBasis } from '../../../public/js/lib/condition-pricing.js';
 import { Hono, type Context } from 'hono';
 import { requireMember } from '../auth';
 import { formulaValuation } from '../lib/valuation';
 import { fetchTracked } from '../lib/http';
-import { enrichSetRecord, holdingValueForRollout, type HoldingValuationRow } from '../lib/market-sources';
+import { enrichSetRecord, holdingQuoteForRollout, holdingValueForRollout, type HoldingValuationRow } from '../lib/market-sources';
 import { logEvent } from '../lib/analytics';
 import type { Env, Variables } from '../types';
 import { runSyncProcess } from './google-sync';
@@ -168,7 +169,7 @@ app.get('/', async (c) => {
     // The payload's 24h BrickLink display gate strips bl_new_value / used_value
     // from `enriched`; the holding's worth must not change with that display
     // window (the daily snapshot reads the raw columns), so value it on them.
-    const marketVal = holdingValueForRollout(row, Number(c.env.PRICING_V3_READ_PERCENT || 0));
+    const { value: marketVal, basis } = holdingQuoteForRollout(row, Number(c.env.PRICING_V3_READ_PERCENT || 0));
     let annualizedRoi = null;
     if (row.purchased_at && Number(row.purchase_price) > 0 && marketVal > 0) {
       const years = (Date.now() - new Date(row.purchased_at as string).getTime()) / (365.25 * 24 * 3600 * 1000);
@@ -176,7 +177,7 @@ app.get('/', async (c) => {
         annualizedRoi = Math.pow(marketVal / Number(row.purchase_price), 1 / years) - 1;
       }
     }
-    return { ...enriched, holding_market_value: marketVal, annualized_roi: annualizedRoi } as Record<string, unknown>;
+    return { ...enriched, holding_market_value: marketVal, holding_basis: basis, annualized_roi: annualizedRoi } as Record<string, unknown>;
   });
 
   const holdingValue = (r: Record<string, unknown>): number => Number(r.holding_market_value) || 0;
@@ -207,16 +208,16 @@ app.get('/', async (c) => {
   // anomaly-aware blend confidence, falling back to the trust-panel confidence.
   const priced = items.filter(r => holdingValue(r) > 0);
   const confOf = (r: Record<string, unknown>) => String(r.market_value_confidence || r.confidence || '');
-  const highMed = priced.filter(r => {
-    const cf = confOf(r as Record<string, unknown>);
-    return cf === 'high' || cf === 'medium';
-  }).length;
-  const confidenceWeight = (r: Record<string, unknown>): number => {
+  const copyConfidence = (r: Record<string, unknown>) => {
+    if (isProxyBasis(r.holding_basis)) return 'estimated';
     const valuation = r.valuation as any;
-    const state = valuation?.read_enabled === true
-      ? (String(r.condition || '').startsWith('used') ? valuation?.used : valuation?.new)
-      : null;
-    const confidence = String(state?.confidence || confOf(r));
+    const used = String(r.condition || '').startsWith('used');
+    const state = valuation?.read_enabled ? (used ? valuation.used : valuation.new) : null;
+    return String(state?.confidence || (used ? 'low' : confOf(r)));
+  };
+  const highMed = priced.filter(r => ['high', 'medium'].includes(copyConfidence(r))).length;
+  const confidenceWeight = (r: Record<string, unknown>): number => {
+    const confidence = copyConfidence(r);
     return confidence === 'high' ? 1 : confidence === 'medium' ? 0.75 : confidence === 'low' ? 0.25 : 0;
   };
   const quantityDenom = priced.reduce((sum, r) => sum + Number(r.quantity || 1), 0);

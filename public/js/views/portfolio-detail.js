@@ -1,3 +1,5 @@
+import { holdingQuote } from '../lib/pure-core.js';
+import { isProxyBasis, USED_REFERENCE_RATIO } from '../lib/condition-pricing.js';
 import { $, $$, haptic, escapeHtml, fmtShortDate, toast, undoToast, fmtMoney, fmtMoneyIn, fmtPct, clamp, celebrate, setHue, fmtDateUpdated, setBtnLoading, drawSparkline, bricklinkBuyURL, CURRENCY_SYMBOLS, getExchangeRate, mount, cacheSetDetail, getCachedSetDetail, lastPortfolioMilestone, recordPortfolioMilestone, publicOrigin, proxyImg, capturedMoneyContext, advisorEnabled } from '../utils.js';
 import { slidePanel, syncTabInk } from '../lib/motion.js';
 import { goBackOr } from '../lib/nav-history.js';
@@ -6,7 +8,7 @@ import { icon as kitIcon, iconBtn as kitIconBtn, row as kitRow, seg as kitSeg, f
 import { localMoneyToUsd, usdMoneyInputValue } from '../lib/money-input.js';
 import { derivePartOutDecision } from '../lib/part-out-decision.js';
 import { priceStripHTML, marketConfidenceHTML, marketSpreadHTML, marketDepthHTML, dealSignalHTML, partOutHTML, investmentPricingHTML, investmentPricingDetailHTML, soldEvidenceHTML } from './portfolio-detail-market.js';
-import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
+import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, estMark, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
 import { t, tPlural, getLocale, kidsXpMessage, kidsBadgeLabel } from '../lib/i18n.js';
 import { evidenceLabel } from '../lib/sold-evidence.js';
 import { pricechartingAttributionHTML } from '../lib/partner-attribution.js';
@@ -256,7 +258,7 @@ function valueRange(set, entry = null) {
     return l > 0 && h > l ? { low: l, high: h } : null;
   }
   // The sealed range doesn't describe an opened copy valued below it.
-  if (isOpenedCopy(entry) && openedCopyValue(set, setDisplayValue(set)) < setDisplayValue(set)) return null;
+  if (isOpenedCopy(entry) && copyValue(set, entry) !== setDisplayValue(set)) return null;
   const v3 = set.valuation?.read_enabled ? set.valuation?.new : null;
   for (const [lo, hi] of [[v3?.low, v3?.high], [set.market_value_low, set.market_value_high], [set.blended_low, set.blended_high]]) {
     const l = Number(lo), h = Number(hi);
@@ -339,15 +341,15 @@ function shopRetail(set) {
 function copyConfidence(set, entry) {
   const used = isUsedCopy(entry);
   const conf = valuationConfidencePresentation(set, used ? "used" : "new");
-  if (set.value_withheld || set.coming_soon) return conf;
-  const openedProxy = isOpenedCopy(entry) && !(Number(set.bl_new_value) > 0 && Number(set.bl_new_qty) > 0);
-  if (!used && !openedProxy) return conf;
-  const usedPrice = used && marketValueForCondition(set, "used_good");
-  if (usedPrice && entry.condition !== "used_acceptable") return conf;
-  // Name the proxy even in simple mode, which hides the confidence chip.
-  const proxy = usedPrice ? "used_good" : "sealed";
+  if (!entry || set.value_withheld || set.coming_soon) return conf;
+  const basis = entry.holding_basis || holdingQuote(set, entry.condition).basis;
+  if (!isProxyBasis(basis)) return conf;
+  const sealed = conditionWord("sealed"), built = conditionWord("used_good");
+  const proxy = basis === "opened_midpoint" ? `(${built} + ${sealed}) ÷ 2`
+    : basis === "used_estimate" ? `${Math.round(USED_REFERENCE_RATIO * 100)}% × ${sealed}`
+    : basis === "parts_reference" ? built : sealed;
   const label = t("bvSet.estimatedValue");
-  const detail = `${conditionWord(entry.condition)} — ${t("bvAlerts.noPrice")}. ${label} (${conditionWord(proxy)}).`;
+  const detail = `${conditionWord(entry.condition)} — ${t("bvAlerts.noPrice")}. ${label} (${proxy}).`;
   return { label, detail, tone: "low", proxy };
 }
 
@@ -359,7 +361,7 @@ function valueCardHTML(set, entry) {
   const forecast = set.coming_soon ? 0 : realForecast(set);
   const label = set.coming_soon ? t("bvSet.announcedRetail")
     : set.value_withheld ? t("bvAlerts.noPrice")
-    : conf.proxy ? `${t("bvSet.estimatedValue")} (${conditionWord(conf.proxy)})`
+    : conf.proxy ? `${t("bvSet.estimatedValue")} (${conf.proxy})`
     : est ? t("bvSet.estimatedValue")
     : t("bvSet.marketValueCond", { condition: conditionWord(entry?.condition || "sealed") });
   const why = v > 0
@@ -1018,6 +1020,7 @@ const isUsedCopy = (entry) => String(entry?.condition || "").startsWith("used");
 const isOpenedCopy = (entry) => entry?.condition === "new";
 
 function copyValue(set, entry) {
+  if (set.value_withheld) return 0;
   if (entry?.holding_market_value != null && !set.coming_soon) return holdingValue(entry);
   return holdingValue(set, entry?.condition || "sealed");
 }
@@ -2432,7 +2435,7 @@ function openAddWishlistSheet(set, onConfirm) {
 }
 
 function openDealBreakdownSheet(set, storePrice) {
-  const market = parseFloat(marketValueForCondition(set, set?.condition || 'new') || 0);
+  const market = parseFloat(marketValueForCondition(set, set?.condition || 'sealed') || 0);
   const userCurrency = state.me?.currency || "USD";
   const rate = getExchangeRate(userCurrency);
   const symbol = CURRENCY_SYMBOLS[userCurrency] || "$";
@@ -2501,7 +2504,7 @@ function wireFlipCalc(set, entry, containerEl = document) {
       if (key === "shipping") localStorage.setItem("bv_flip_shipping", val);
       if (key === "tax") localStorage.setItem("bv_flip_tax", val);
 
-      const condition = entry?.condition || 'new';
+      const condition = entry?.condition || 'sealed';
       const market = parseFloat(marketValueForCondition(set, condition) || 0);
       if (market <= 0) return;
 

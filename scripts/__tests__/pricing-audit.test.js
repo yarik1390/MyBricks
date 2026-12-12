@@ -46,10 +46,20 @@ test('exclude post-window snapshots and reject misidentified history', () => {
   assert.throws(() => beforeSales(h, '42-2', 'sealed'), /mismatch/);
 });
 
-test('expose sealed fallback and offline drift even when card and vault agree', () => {
+test('reject sealed substitution and expose offline drift even when card and vault agree', () => {
   const result = replay([row], new Map([['42-1', { market_value: 20 }]]));
   assert.equal(result.catalogMismatch, 0);
-  assert.equal(result.sealedFallback, 1);
+  assert.equal(result.missingUsed, 1);
+  assert.equal(result.sealedFallback, 0);
   assert.equal(result.offlineOver10, 1);
   assert.equal(result.diagnostics.sealed.vaultMismatch, 0);
+});
+
+test('repeat benchmark rejects any overlap with either calibration source', async () => {
+  const { evaluate, calibration } = await import('../pricing-holdout.mjs');
+  const sell = { '9': { used: [60, 10], sealed: [100, 12] }, '13': { used: [99, 3], sealed: [100, 4] } };
+  const catalog = new Map();
+  assert.equal(calibration(catalog, {}, sell).ratio, 0.6);
+  assert.throws(() => evaluate(catalog, {}, sell, { '9-1': ext }), /overlap/);
+  assert.throws(() => evaluate(catalog, { '11-1': ext }, sell, { '11-1': ext }), /overlap/);
 });
