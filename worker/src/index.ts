@@ -274,6 +274,7 @@ app.route('/api/rates', ratesRoute);
 app.route('/api/brickset', bricksetSyncRoute);
 app.route('/api/collection', photosRoute);
 import { copiesRoute } from './routes/copies'; app.route('/api/collection', copiesRoute);
+import { receiptRoute } from './routes/sale-receipts'; app.route('/api/sale-receipts', receiptRoute);
 import { salesRoute } from './routes/sales'; app.route('/api/sales', salesRoute);
 import { storesRoute } from './routes/stores'; app.route('/api/stores', storesRoute);
 import { promotionsRoute } from './routes/promotions'; app.route('/api/promotions', promotionsRoute);

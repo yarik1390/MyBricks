@@ -1,5 +1,44 @@
 /** Dutch. Missing keys fall back to English (see lib/i18n.js). */
 export const nl = {
+  resale: {
+    title: "Waardeverdeling",
+    largest: "Waardevolste sets",
+    share: "Aandeel in de verkoopwaarde",
+    coverage: "Exemplaren met aankoopprijs",
+    proxy: "Geschat op basis van andere condities",
+    skipped: "Uitgesloten exemplaren · {count}",
+    none: "Geen bruikbare verkoopprijzen voor deze selectie.",
+    limits: "Onuitgebrachte en onvolledige sets en sets zonder prijs tellen niet mee. Winst en verkoopwaarde gebruiken de conditie en kosten van elk apart geregistreerd exemplaar. De collectie gebruikt de meest voorkomende conditie per set.",
+    gaps: "Ontbrekende kosten aanvullen",
+    edit: "Kosten toevoegen voor {name}",
+    sim: "Wat als ik verkoop?",
+    scope: "Thema",
+    all: "Alle thema’s",
+    unknown: "Geen thema",
+    include: "Schattingen op basis van andere condities meetellen",
+    price: "Wijziging verkoopprijs",
+    fee: "Verkoopkosten (%)",
+    shipping: "Verzending per exemplaar ({currency})",
+    badFee: "Vul een percentage van 0 tot 99,99% in.",
+    badShip: "Vul een bedrag vanaf nul in met maximaal twee decimalen.",
+    reset: "Opnieuw beginnen",
+    fallback: "Geen wisselkoers beschikbaar. De berekening gebruikt USD.",
+    note: "Voorbeeld vóór belasting. Verkoopkosten gelden voor de verkoopprijs en verzending geldt per exemplaar. De berekening registreert geen verkoop.",
+    units: "Meegetelde exemplaren · {count}",
+    value: "Huidige schatting",
+    gross: "Brutoverkoopprijs",
+    fees: "Verkoopkosten",
+    postage: "Verzending",
+    net: "Netto-opbrengst",
+    matched: "Kosten bekend · {known} van {total}",
+    matchedNet: "Opbrengst van deze exemplaren",
+    paid: "Vastgelegde kosten",
+    gain: "Nettowinst of -verlies",
+    roi: "Rendement op aankoopprijs",
+    breakEven: "Kostendekkende brutoprijs",
+    needCost: "Voeg aankoopprijzen toe om de winst en de kostendekkende prijs te berekenen.",
+    partial: "De ongerealiseerde winst telt alleen exemplaren met een aankoopprijs en verkoopwaarde mee.",
+  },
   bvCommon: {
     comingSoon: 'Binnenkort',
     retired: 'Uit productie',
@@ -411,7 +450,15 @@ export const nl = {
     saved: 'Opgeslagen',
     saveTarget: 'Doel opslaan',
     saleTitle: 'Verkoop vastleggen',
-    saleNote: 'De set verlaat je kluis en de winst verschijnt bij Inzichten. Verkoopprijzen verbeteren ook de communitywaarden — geanonimiseerd, nooit los getoond.',
+    invalidSaleDate: "Voer een geldige verkoopdatum in die niet in de toekomst ligt.",
+    invalidSaleMarket: "Kies een land uit de lijst of laat het veld leeg.",
+    saleMarket: "Land van verkoop (optioneel)",
+    marketUnknown: "Niet opgeven",
+    regionalMedian: "{market} · {condition} · Mediaan per set {price} bij {sales} gemelde verkopen in 365 dagen. Elke verkoper telt even zwaar.",
+    regionalPending: "{market} · {condition} · Te weinig gemelde verkopen voor een lokale mediaan.",
+    checkMethod: "We vergelijken gedeelde verkopen van verzegelde sets met de laatste schatting van 1 tot 14 dagen vóór de verkoop.",
+    checkMinimum: "Er zijn {min} geldige verkopen van minstens vijf verzamelaars in het afgelopen jaar nodig.",
+    saleNote: "De set verdwijnt uit je kluis en de winst verschijnt in Inzichten. Als je prijzen deelt, kan je verkoop bijdragen aan anonieme statistieken.",
     saleDate: 'Datum',
     reviews: 'Reviews',
     retiringSoon: 'Gaat binnenkort uit productie',
@@ -1879,7 +1926,7 @@ Object.assign(nl.contributions, {
 
 // Sold-or-remove prompt and the BrickLink sales import.
 Object.assign(nl.bvSet, {"removeAskTitle": "Heb je het verkocht?", "removeAskSub": "Als {name} verkocht is, vul dan de prijs in. Die blijft privé en helpt alleen als anoniem gemiddelde ieders waarden.", "removeAskSold": "Ja, verkoop vastleggen", "removeAskJust": "Nee, alleen verwijderen"});
-Object.assign(nl.data, {"blSalesTitle": "BrickLink-verkopen importeren", "blSalesSub": "Exporteer “Orders Received” uit je BrickLink-winkel als CSV. Verkochte sets verlaten je kluis met hun verkoopprijs en tellen mee in gerealiseerde winst. Prijzen dragen ook bij aan anonieme communitymedianen, die pas worden gepubliceerd nadat minstens vijf verzamelaars hebben bijgedragen.", "blSalesPick": "Verkoop-CSV kiezen", "blSalesImport": "Verkopen importeren", "blSalesResult": "✓ {sold}, {skipped}. {errors}", "salesRecordedCountOne": "{n} verkoop vastgelegd", "salesRecordedCountOther": "{n} verkopen vastgelegd"});
+Object.assign(nl.data, {"blSalesTitle": "BrickLink-verkopen importeren", "blSalesSub": "Exporteer ‘Orders Received’ uit BrickLink als CSV. Verkochte sets verlaten je kluis en tellen mee voor je gerealiseerde winst. Geïmporteerde prijzen tellen niet mee voor de communitymedianen omdat BrickLink niet bevestigt of een set verzegeld of compleet is.", "blSalesPick": "Verkoop-CSV kiezen", "blSalesImport": "Verkopen importeren", "blSalesResult": "✓ {sold}, {skipped}. {errors}", "salesRecordedCountOne": "{n} verkoop vastgelegd", "salesRecordedCountOther": "{n} verkopen vastgelegd"});
 // Set page → Your copies (components/copies.js).
 nl.copies = {"paid": "Betaald {price}", "soldToast": "Verkocht voor {price}", "editN": "Exemplaar {index} bewerken", "sellN": "Exemplaar {index} verkopen", "boxGrade": "Doos: {grade}", "boxShare": "Brengt meestal zo’n {share}% van de prijs van een perfecte doos op"};
 // Sales & taxes (views/me-sales.js).
@@ -1918,9 +1965,17 @@ Object.assign(nl.detail, {"estimateAccNew": "Schatting van ons model op basis va
 nl.dp = {"paid": "Betaald", "gain": "Winst", "sets": "Sets", "today": "Vandaag", "daysAgoOne": "{n} dag geleden", "daysAgoOther": "{n} dagen geleden", "biggestMovers": "Grootste veranderingen", "sinceBought": "Sinds aankoop", "radarRetiredOne": "set al uit productie", "radarRetiredOther": "sets al uit productie", "radarRetiringOne": "verdwijnt binnenkort van LEGO.com", "radarRetiringOther": "verdwijnen binnenkort van LEGO.com", "available": "Verkrijgbaar", "status": "Status", "setAlert": "Alert instellen", "toBuyAll": "Alles kopen", "priceAlerts": "Prijsalerts", "retBannerOne": "{n} van je sets verdwijnt binnenkort van LEGO.com", "retBannerOther": "{n} van je sets verdwijnen binnenkort van LEGO.com", "retBannerSub": "Vandaag {amount} waard. Sets die uit productie gaan, worden vaak meer waard.", "seeAll": "Alles tonen", "hide": "Verbergen", "swapEmpty": "Nog niets. Je kunt toch een set aanbieden.", "earlyAccess": "Vroege toegang", "setFound": "Set gevonden", "marketValueLower": "marktwaarde", "marketValue": "Marktwaarde", "retailPrice": "Winkelprijs", "other": "Anders", "typeAmount": "Bedrag invoeren", "checkThis": "Controleer deze", "pointAt": "Richt je camera op…", "tileBarcode": "Snelst, voor sets in doos", "tilePhoto": "Gebouwd, los of in doos", "tileShelf": "Alle dozen op één foto", "quotaDay": "Barcodescans zijn onbeperkt. Fotoscans over vandaag: {photo}. Plankscans over vandaag: {shelf}.", "quotaMonth": "Barcodescans zijn onbeperkt. Fotoscans over vandaag: {photo}. Plankscans over deze maand: {shelf}.", "gallery": "Galerij", "typeNumber": "Nummer invoeren", "loginHead": "Je hele collectie, elke dag gewaardeerd.", "loginBody": "Dagelijkse marktwaarden voor duizenden LEGO sets, meldingen wanneer sets verdwijnen en een verlanglijst die waarschuwt als de prijs daalt."};
 
 // Data & import → Share prices (community comps consent).
-Object.assign(nl.data, {"shareTitle": "Prijzen delen", "shareLabel": "Mijn prijzen anoniem delen", "shareSub": "Wat je betaalde en waarvoor je verkocht, helpt sets voor iedereen te waarderen. Alleen medianen worden gepubliceerd, en pas als minstens vijf verzamelaars een set delen. Standaard uit.", "shareOn": "Bedankt — je prijzen tellen nu mee in de communitymedianen", "shareOff": "Je prijzen worden niet meer gedeeld", "blSalesSub": "Exporteer “Orders Received” uit je BrickLink-winkel als CSV. Verkochte sets verlaten je kluis met hun verkoopprijs, die meetelt in de gerealiseerde winst. Als je Prijzen delen aanzet, tellen ze ook mee in anonieme communitymedianen."});
+Object.assign(nl.data, {"shareTitle": "Prijzen delen", "shareLabel": "Mijn prijzen anoniem delen", "shareSub": "Wat je betaalde en waarvoor je verkocht, helpt sets voor iedereen te waarderen. Alleen medianen worden gepubliceerd, en pas als minstens vijf verzamelaars een set delen. Standaard uit.", "shareOn": "Bedankt — je prijzen tellen nu mee in de communitymedianen", "shareOff": "Je prijzen worden niet meer gedeeld", "blSalesSub": "Exporteer ‘Orders Received’ uit BrickLink als CSV. Verkochte sets verlaten je kluis en tellen mee voor je gerealiseerde winst. Geïmporteerde prijzen tellen niet mee voor de communitymedianen omdat BrickLink niet bevestigt of een set verzegeld of compleet is."});
 Object.assign(nl.data, {"trainTitle": "Fotoherkenning", "trainLabel": "Help fotoherkenning verbeteren", "trainSub": "Bewaar de foto's die je scant, met de set die je daarna toevoegt, om de eigen herkenning van BricksVault te trainen. Privé opgeslagen, nooit getoond of gedeeld. Foto's waarvan je geen set toevoegt, worden na 30 dagen verwijderd. Uitzetten verwijdert ze allemaal. Standaard uit.", "trainOn": "Bedankt! Je volgende fotoscans helpen de herkenning te trainen", "trainOff": "Je scanfoto's zijn verwijderd en worden niet meer bewaard"});
 
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 nl.qa = {"soldForAllOne": "Verkocht voor, alle {n} exemplaren", "soldForAllHelpOne": "Hiermee leg je de verkoop van alle {n} exemplaren vast. Maar één verkocht? Gebruik Verkopen bij dat exemplaar onder Je exemplaren.", "soldForAllOther": "Verkocht voor, alle {n} exemplaren", "soldForAllHelpOther": "Hiermee leg je de verkoop van alle {n} exemplaren vast. Maar één verkocht? Gebruik Verkopen bij dat exemplaar onder Je exemplaren.", "futureDate": "De aankoopdatum kan niet in de toekomst liggen.", "priceTooHigh": "Die prijs lijkt een typfout. Controleer het bedrag.", "priceHighTitle": "Klopt die prijs?", "priceHighBody": "Je vulde {price} in, ver boven de waarde van de set ({value}).", "retailUs": "Adviesprijs VS", "listUnknown": "Niet in de catalogus: {sets}. Controleer de setnummers.", "nameEmpty": "Vul een naam in. Die mag niet leeg zijn."};
+
+Object.assign(nl.admin, {
+  "reviewError": "Mediane absolute fout {pct}%",
+  "reviewAccuracy": "Binnen 10% {hit}% · Mediane afwijking {bias}% · Verkopen {sales}",
+  "reviewSource": "Actueel, gecontroleerd en in dezelfde staat {usable}/{seen} · Conflicten {conflicts}/{pairs}",
+  "reviewProgress": "Scannen · Gecontroleerde sets {sets}",
+  "reviewComplete": "Klaar · Sets {sets} · Waarderingen {quotes} · {market}"
+});

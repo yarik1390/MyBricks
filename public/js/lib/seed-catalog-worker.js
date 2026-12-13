@@ -9,7 +9,7 @@ let seedPromise = null;
 
 function loadSeed() {
   if (!seedPromise) {
-    seedPromise = fetch('/data/seed-catalog.json', { cache: 'force-cache' })
+    seedPromise = fetch('/data/seed-catalog.json', { cache: 'no-cache' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => (json ? indexSeed(json) : null))
       .catch(() => null);

@@ -15,6 +15,7 @@ export const ADMIN_SECTIONS = [
 export const ADMIN_SUBVIEWS = {
   pricing: {
     center: 'pricingCenterPanel',
+    reliability: 'pricingReliabilityPanel',
     populate: 'pricingPopulatePanel',
   },
 };

@@ -18,6 +18,7 @@ import { skelPage, skelSettingRows } from '../components/skeleton.js';
 import { t, tPlural, getLocale } from '../lib/i18n.js';
 import { wireHorizontalRail } from '../lib/horizontal-rail.js';
 import { buildAdminIssues } from '../lib/admin-issues.js';
+import { wireReliability } from './me-admin-reliability.js';
 import { loadAdminFeedback } from './me-admin-feedback.js';
 import { todayHTML, jobFiltersHTML, jobsListHTML, pricingKeysHTML, usersStatsHTML } from './me-admin-home.js';
 import { summarizeJobHealth } from '../lib/admin-home.js';
@@ -155,6 +156,7 @@ export async function renderMeAdmin() {
         <h2 class="u-sr-only">Pricing</h2>
         <div class="admin-subtabs" role="tablist" aria-label="Pricing subtabs">
           <button type="button" class="chip active" data-admin-subtab="pricing" data-target="pricingCenterPanel">Overview</button>
+          <button type="button" class="chip" data-admin-subtab="pricing" data-target="pricingReliabilityPanel">Reliability</button>
           <button type="button" class="chip" data-admin-subtab="pricing" data-target="pricingPopulatePanel">Bulk data passes</button>
         </div>
         <div id="pricingCenterPanel" class="admin-subtab-panel active">
@@ -165,6 +167,7 @@ export async function renderMeAdmin() {
             <div id="qualityContainer" class="admin-panel">Loading coverage...</div>
           </details>
         </div>
+        <div id="pricingReliabilityPanel" class="admin-subtab-panel" hidden></div>
         <div id="pricingPopulatePanel" class="admin-subtab-panel" hidden>
           ${populateSectionHTML()}
         </div>
@@ -265,6 +268,7 @@ export async function renderMeAdmin() {
       </section>
     </div>`;
 
+  wireReliability($('#pricingReliabilityPanel'));
   wireAdminShell();
   renderToday();
   loadSummary();

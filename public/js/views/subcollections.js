@@ -196,7 +196,7 @@ export async function renderSubcollections() {
     showSheet(sheetBody({
       title, sub: t('collections.recordsHint'),
       inner: rows.length
-        ? `<div class="bv-group__box collection-insights">${rows.map(row => `<a class="bv-row" href="#/set/${encodeURIComponent(row.set_num)}${kind === 'incomplete' ? '' : '/edit'}"><span class="bv-row__text"><span class="bv-row__title">${esc(row.name || row.set_num)}</span><span class="bv-row__sub">${esc(row.set_num)}</span></span><span class="bv-row__trail">${esc(kind === 'incomplete' ? t('bvVault.recordsOpen') : kind === 'date' ? t('bvVault.addDate') : t('bvVault.addPrice'))}${icon('chev', { size: 20 })}</span></a>`).join('')}</div>`
+        ? `<div class="bv-group__box collection-insights">${rows.map(row => `<a class="bv-row" href="#/set/${encodeURIComponent(row.set_num)}${kind === 'incomplete' ? '' : kind === 'cost' && row.copy_groups ? '/passport' : '/edit'}"><span class="bv-row__text"><span class="bv-row__title">${esc(row.name || row.set_num)}</span><span class="bv-row__sub">${esc(row.set_num)}</span></span><span class="bv-row__trail">${esc(kind === 'incomplete' ? t('bvVault.recordsOpen') : kind === 'date' ? t('bvVault.addDate') : t('bvVault.addPrice'))}${icon('chev', { size: 20 })}</span></a>`).join('')}</div>`
         : `<p class="bv-sheet__sub">${esc(t('bvVault.recordsAllDone'))}</p>`,
     }));
   }

@@ -12,7 +12,7 @@ import { beDetailsFromRow } from '../lib/brickeconomy-stored';
 import { spendQuota } from '../lib/api-quota';
 import { getCachedPriceTrend } from '../lib/price-trend';
 import { fetchTracked } from '../lib/http';
-import { brickEconomyOn, enrichSetRecord, holdingValueForRollout, persistBlendedValue } from '../lib/market-sources';
+import { brickEconomyOn, enrichSetRecord, holdingQuoteForRollout, persistBlendedValue } from '../lib/market-sources';
 import { applySourceConfig } from '../lib/source-config';
 import { recentValueMedian } from '../lib/price-trend';
 import { isSearchIndexCorruption, rebuildSearchIndex } from '../lib/search-index';
@@ -652,11 +652,17 @@ app.get('/:setnum', async (c) => {
     shared.set = publicSetDetail(shared.set as Record<string, unknown>);
   }
   // Only attach a quote to the private entry, outside the shared cache.
-  const quotes = shared._holdingQuotes as Record<string, number> | undefined;
+  const quotes = shared._holdingQuotes as Record<string, number | { value: number; basis: string }> | undefined;
   delete shared._holdingQuotes;
   if (entry && quotes) {
     const condition = String(entry.condition);
-    entry.holding_market_value = quotes[condition.startsWith('used') ? 'used' : condition === 'new' ? 'new' : 'sealed'];
+    const quote = condition === 'used_acceptable' && quotes.parts ? quotes.parts
+      : quotes[condition.startsWith('used') ? 'used' : condition === 'new' ? 'new' : 'sealed'];
+    if (typeof quote === 'number') entry.holding_market_value = quote;
+    else if (quote) {
+      entry.holding_market_value = quote.value;
+      entry.holding_basis = quote.basis;
+    }
   }
   return c.json({ ...shared, entry: entry || null });
 });
@@ -883,13 +889,13 @@ async function buildSharedSetDetail(
     // waitUntil (the frontend reads the persisted brickset_* columns on the set).
     // Use the same raw inputs as the collection, before the display freshness
     // filter removes older source fields. Never put an owner's data in cache.
-    const quote = (condition: string) => holdingValueForRollout({
+    const quote = (condition: string) => holdingQuoteForRollout({
       ...resultSet, condition,
       v3_new_fair: (resultSet.__valuation_new as { fair_value?: unknown } | undefined)?.fair_value,
       v3_used_fair: (resultSet.__valuation_used as { fair_value?: unknown } | undefined)?.fair_value,
     }, Number(c.env.PRICING_V3_READ_PERCENT || 0));
     return c.json({
-      _holdingQuotes: comingSoon ? undefined : { used: quote('used_good'), new: quote('new'), sealed: quote('sealed') },
+      _holdingQuotes: comingSoon ? undefined : { used: quote('used_good'), parts: quote('used_acceptable'), new: quote('new'), sealed: quote('sealed') },
       set: enrichSetRecord(
         { ...resultSet, retired: !!resultSet.retired, coming_soon: comingSoon, upcoming_price: upcomingPrice, trend, brickset: null },
         valueHistory,

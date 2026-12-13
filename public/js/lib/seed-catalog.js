@@ -21,7 +21,7 @@ export async function loadSeedCatalog() {
   if (_inflight) return _inflight;
   _inflight = (async () => {
     try {
-      const res = await fetch('/data/seed-catalog.json', { cache: 'force-cache' });
+      const res = await fetch('/data/seed-catalog.json', { cache: 'no-cache' });
       if (!res.ok) return null;
       _cache = indexSeed(await res.json());
       return _cache;

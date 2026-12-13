@@ -62,3 +62,46 @@ test('updating the service worker replaces fresh HTTP-cached assets and keeps of
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('the offline seed revalidates and survives a server error or loss of network', async ({ context, page }) => {
+  const script = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  let price = 100;
+  const server = createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.url === '/sw.js') {
+      res.setHeader('Content-Type', 'text/javascript');
+      return res.end(script.replace(/const STATIC_ASSETS = \[[\s\S]*?\];/, "const STATIC_ASSETS = ['/'];"));
+    }
+    if (req.url === '/data/seed-catalog.json') {
+      res.setHeader('Content-Type', 'application/json');
+      res.statusCode = price ? 200 : 500;
+      return res.end(JSON.stringify({ sets: [{ market_value: price }] }));
+    }
+    res.setHeader('Content-Type', 'text/html');
+    res.end('<!doctype html><title>Offline</title>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) await new Promise(resolve =>
+        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+    });
+    const read = () => page.evaluate(async () =>
+      (await (await fetch('/data/seed-catalog.json', { cache: 'no-cache' })).json()).sets[0].market_value);
+    expect(await read()).toBe(100);
+    price = 75;
+    expect(await read()).toBe(75);
+    price = null;
+    expect(await read()).toBe(75);
+    await context.setOffline(true);
+    expect(await read()).toBe(75);
+  } finally {
+    await context.setOffline(false);
+    await page.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

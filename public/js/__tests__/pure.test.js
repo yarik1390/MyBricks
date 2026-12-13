@@ -519,7 +519,7 @@ describe('computeDealScore', () => {
 
   it('prefers condition-aware eBay sold comps over legacy values', () => {
     const set = { current_value: 50, ebay_value: 70, ebay_new_value: 100, ebay_used_value: 60, retired: false };
-    assert.equal(marketValueForCondition(set, 'new'), 100);
+    assert.equal(marketValueForCondition(set, 'new'), null); // a sealed sale cannot price an opened deal
     assert.equal(marketValueForCondition(set, 'sealed'), 100);
     assert.equal(marketValueForCondition(set, 'used_good'), 60);
     const r = computeDealScore(set, 80);
@@ -2558,5 +2558,34 @@ describe('estimateAccuracyClass', () => {
     assert.equal(estimateAccuracyClass({ year: 2015 }, 2026), 'Old');
     assert.equal(estimateAccuracyClass({}, 2026), null);
     assert.equal(estimateAccuracyClass({ year: 0 }, 2026), null);
+  });
+});
+
+describe('condition pricing in deal and resale tools', () => {
+  const set = { current_value: 35, market_value: 110, ebay_new_value: 80, ebay_used_value: 50,
+    valuation: { read_enabled: true, new: { confidence: 'estimated', fair_value: 110 },
+      used: { confidence: 'medium', fair_value: 65 } } };
+
+  it('uses the rolled-out quote once even when individual sales feeds disagree', () => {
+    assert.equal(computeStoreVerdict(set, 90).market, 110);
+    assert.equal(computeStoreVerdict(set, 90).estimated, true);
+    assert.equal(valuationConfidencePresentation(set).tone, 'low');
+    const used = computeStoreVerdict({ ...set, condition: 'used_good' }, 90);
+    assert.equal(used.market, 65);
+    assert.equal(used.estimated, false);
+    assert.equal(used.verdict, 'walk');
+  });
+
+  it('does not make a buying recommendation for unpriced conditions or withheld rows', () => {
+    assert.equal(computeDealScore({ ...set, value_withheld: true }, 12), null);
+    assert.equal(computeStoreVerdict({ ...set, coming_soon: true }, 12), null);
+    assert.equal(marketValueForCondition(set, 'used_acceptable'), null);
+    assert.equal(marketValueForCondition({ market_value: 200 }, 'used_good'), null);
+  });
+
+  it('distinguishes an opened copy from the sealed default', () => {
+    const capped = { ...set, bl_new_value: 95, bl_new_qty: 5 };
+    assert.equal(marketValueForCondition(capped), 110);
+    assert.equal(marketValueForCondition(capped, 'new'), 95);
   });
 });

@@ -2,7 +2,8 @@
 // No DOM, no state, no formatting: callers pass rows and a value function and
 // get numbers back, so the same totals appear on every surface and the rules
 // are unit-tested (public/js/__tests__/vault-insights.test.js).
-import { displayValueOf } from './pure-core.js';
+import { displayValueOf, holdingQuote, holdingValue } from './pure-core.js';
+import { isProxyBasis } from './condition-pricing.js';
 
 /** @typedef {Record<string, any>} Row */
 
@@ -11,9 +12,47 @@ const qtyOf = (/** @type {Row} */ row) => Math.max(1, Math.round(Number(row?.qua
 /** A holding's recorded cost is known when it is a finite number ≥ 0 (a gift is 0). */
 export function hasKnownCost(/** @type {Row} */ row) {
   const raw = row?.purchase_price;
-  if (raw == null || raw === '') return false;
+  if (typeof raw !== 'number' && (typeof raw !== 'string' || !raw.trim())) return false;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0;
+}
+
+// Tracked holdings store the average of known costs on the parent. Never
+// extrapolate that average to copies whose cost was left blank.
+export function holdingGroups(row, valueOf = holdingValue) {
+  const qty = qtyOf(row);
+  const unavailable = row.value_withheld || row.coming_soon || row.is_complete === false ||
+    row.is_complete === 0 || Number(row.missing_pieces) > 0;
+  const unit = n => !unavailable && Number.isFinite(n) && n > 0 ? n : 0;
+  const groups = row.copy_groups;
+  if (groups == null) {
+    const paid = hasKnownCost(row) ? Number(row.purchase_price) * qty : null;
+    const known = Number.isFinite(paid) ? qty : 0;
+    return [{ qty, known, paid: known ? paid : 0, unit: unit(Number(valueOf(row))), basis: holdingQuote(row).basis }];
+  }
+  // An optimistic quantity update can briefly leave a stale breakdown.
+  if (!Array.isArray(groups) || !groups.every(g => g && Number.isSafeInteger(g.quantity) && g.quantity > 0 &&
+      Number.isSafeInteger(g.known) && g.known >= 0 && g.known <= g.quantity &&
+      Number.isFinite(g.paid) && g.paid >= 0 && (g.known || !g.paid)) ||
+      groups.reduce((sum,g) => sum + g.quantity, 0) !== qty) {
+    return [{ qty, known: 0, paid: 0, unit: 0, basis: 'withheld' }];
+  }
+  return groups.map(g => ({ qty: g.quantity, known: g.known, paid: g.paid, unit: unit(g.value), basis: g.basis }));
+}
+
+export function holdingPerformance(row, valueOf = holdingValue) {
+  let costUnits = 0, paid = 0, matchedUnits = 0, matchedPaid = 0, pricedValue = 0;
+  for (const g of holdingGroups(row, valueOf)) {
+    costUnits += g.known;
+    paid += g.paid;
+    if (!g.unit || !g.known) continue;
+    matchedUnits += g.known;
+    matchedPaid += g.paid;
+    pricedValue += g.unit * g.known;
+  }
+  const gain = matchedUnits ? pricedValue - matchedPaid : null;
+  const pct = matchedPaid > 0 ? gain / matchedPaid * 100 : null;
+  return { costUnits, paid, matchedUnits, matchedPaid, pricedValue, gain, pct };
 }
 
 /**
@@ -25,24 +64,30 @@ export function hasKnownCost(/** @type {Row} */ row) {
  */
 export function vaultTotals(items = [], valueOf = displayValueOf) {
   let value = 0, pricedValue = 0, paid = 0, pieces = 0, holdings = 0, unpriced = 0;
+  let proxyValue = 0, matchedPaid = 0, costUnits = 0, matchedUnits = 0;
   const distinct = new Set();
   for (const row of Array.isArray(items) ? items : []) {
     if (!row) continue;
     const qty = qtyOf(row);
-    const v = Math.max(0, Number(valueOf(row)) || 0);
+    const quote = Number(valueOf(row));
+    const v = Number.isFinite(quote) && quote > 0 && !row.value_withheld ? quote : 0;
     value += v * qty;
+    if (v && isProxyBasis(holdingQuote(row).basis)) proxyValue += v * qty;
     holdings += qty;
     pieces += (Number(row.pieces) || 0) * qty;
     distinct.add(String(row.set_num || ''));
-    if (hasKnownCost(row)) {
-      pricedValue += v * qty;
-      paid += Number(row.purchase_price) * qty;
-    } else unpriced++;
+    const performance = holdingPerformance(row, valueOf);
+    paid += performance.paid;
+    costUnits += performance.costUnits;
+    matchedUnits += performance.matchedUnits;
+    matchedPaid += performance.matchedPaid;
+    pricedValue += performance.pricedValue;
+    if (performance.costUnits < qty) unpriced++;
   }
-  const paperGain = pricedValue - paid;
+  const paperGain = pricedValue > 0 ? pricedValue - matchedPaid : null;
   return {
-    value, pricedValue, paid, paperGain,
-    gainPct: paid > 0 ? (paperGain / paid) * 100 : null,
+    value, proxyValue, pricedValue, paid, matchedPaid, costUnits, matchedUnits, paperGain,
+    gainPct: paperGain != null && matchedPaid > 0 ? (paperGain / matchedPaid) * 100 : null,
     pieces, holdings, sets: distinct.size, unpriced,
   };
 }
@@ -92,11 +137,9 @@ export function retirementRadar(items = []) {
 export function gainersAndLosers(items = [], valueOf = displayValueOf, { limit = 3 } = {}) {
   const rows = [];
   for (const row of items || []) {
-    const paid = Number(row?.purchase_price);
-    const v = Number(valueOf(row));
-    if (!(paid > 0) || !(v > 0)) continue;
-    const qty = qtyOf(row);
-    rows.push({ row, pct: ((v - paid) / paid) * 100, gain: (v - paid) * qty });
+    if (!row || row.value_withheld || row.coming_soon) continue;
+    const { pct, gain } = holdingPerformance(row, valueOf);
+    if (pct != null) rows.push({ row, pct, gain });
   }
   const gainers = rows.filter(r => r.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, limit);
   const losers = rows.filter(r => r.pct < 0).sort((a, b) => a.pct - b.pct).slice(0, limit);
@@ -110,7 +153,7 @@ export function gainersAndLosers(items = [], valueOf = displayValueOf, { limit =
  */
 export function recordCompleteness(items = []) {
   const rows = (items || []).filter(r => r && !r.deleted_at && !r._pendingCollectionNew);
-  const missingCost = rows.filter(r => !hasKnownCost(r));
+  const missingCost = rows.filter(r => holdingPerformance(r).costUnits < qtyOf(r));
   const missingDate = rows.filter(r => !r.purchased_at);
   const incomplete = rows.filter(r => r.is_complete === false || r.is_complete === 0 || Number(r.missing_pieces) > 0);
   const pct = rows.length ? Math.round(((rows.length - missingCost.length) / rows.length) * 100) : 0;

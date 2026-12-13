@@ -10,9 +10,21 @@ describe('runDbHygiene', () => {
   beforeEach(async () => {
     await applyTestTables(db, [
       'lego_sets', 'rate_limits', 'scan_requests', 'scan_quota_reservations',
-      'admin_operation_claims',
+      'admin_operation_claims', 'realized_sales', 'sale_receipts',
       'oauth_sessions', 'oauth_states', 'import_runs', 'cron_runs',
     ]);
+  });
+
+  it('purges expired private receipts without removing sales or current receipts', async () => {
+    await db.prepare(`INSERT INTO realized_sales (id,user_id,set_num,sold_price,sold_at)
+      VALUES (1,'u','10001-1',20,date('now')), (2,'u','10002-1',30,date('now'))`).run();
+    await db.prepare(`INSERT INTO sale_receipts
+      (id,sale_id,user_id,market,venue,currency,subtotal_cents,image_hash,image,consent_version,expires_at)
+      VALUES ('old',1,'u','FR','shop','USD',2000,'a','test','receipt-v1',datetime('now','-1 day')),
+             ('fresh',2,'u','FR','shop','USD',3000,'b','test','receipt-v1',datetime('now','+1 day'))`).run();
+    expect((await runDbHygiene(env as any)).deleted.sale_receipts).toBe(1);
+    expect((await db.prepare('SELECT id FROM sale_receipts').all()).results).toEqual([{ id: 'fresh' }]);
+    expect(await db.prepare('SELECT count(*) FROM realized_sales').first('count(*)')).toBe(2);
   });
 
   it('deletes only rows past their retention window, keeping fresh ones', async () => {
