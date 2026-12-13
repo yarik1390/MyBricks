@@ -58,7 +58,7 @@ describe('/api/sales', () => {
     (env as any).SUPABASE_JWT_SECRET = secret;
     (env as any).SUPABASE_URL = 'https://supabase.mock.io';
     (env as any).SUPABASE_ANON_KEY = 'fixture-anon-key';
-    await applyTestTables(db, ['lego_sets', 'user_collection', 'realized_sales', 'user_prefs']);
+    await applyTestTables(db, ['lego_sets', 'user_collection', 'realized_sales', 'sale_receipts', 'user_prefs']);
     await db.prepare(`INSERT INTO lego_sets (set_num, name, year) VALUES ('1-1', 'One', 2020), ('2-1', 'Two', 2021), ('3-1', 'Three', 2022)`).run();
     await db.prepare(`INSERT INTO realized_sales (user_id, set_num, quantity, cost_basis, purchased_at, sold_price, sold_fees, sold_at, value_at_sale, source)
       VALUES (?, '1-1', 1, 100, '2024-01-01', 180, 10, '2026-02-01', 170, 'copy'),

@@ -50,7 +50,7 @@ notes in this file.
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
 | Codex | codex/portfolio-consistency-20261211 | Guest and member values, pricing evidence, alerts, first run, scanner evaluation | 2026-12-11 | waiting on owner for review. Local browser and accessibility suites passed. Independent scan photos still needed. |
-| Codex | codex/pricing-audit-20261212 | Offline pricing, regional resale evidence and sale accuracy | 2026-12-12 | waiting on seller-approved records. [200-sale pilot](docs/sales-pilot.md) frozen 2026-12-13, 0 verified. Draft #259 only. [Pricing reliability and source review](docs/pricing-reliability-2026-12-12.md) complete. [Offline pricing experiment](docs/pricing-experiment-2026-12-12.md) complete. Keep live valuations unchanged pending verified sales. No launch. |
+| Codex | codex/pricing-audit-20261212 | Offline pricing, regional resale evidence and sale accuracy | 2026-12-12 | waiting on owner. [Private receipt review](docs/sales-pilot.md#voluntary-receipts-in-bricksvault) ready for review. [200-sale pilot](docs/sales-pilot.md) frozen 2026-12-13, 0 verified. Draft #259 only. [Pricing reliability and source review](docs/pricing-reliability-2026-12-12.md) complete. [Offline pricing experiment](docs/pricing-experiment-2026-12-12.md) complete. Keep live valuations unchanged pending verified sales. No launch. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before

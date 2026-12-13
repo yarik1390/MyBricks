@@ -6,7 +6,8 @@
 // sold for. Data: GET /api/sales and /api/sales/value-check.
 import { $, $$, escapeHtml, haptic, toast, fmtMoney, capturedMoneyContext } from '../utils.js';
 import { state } from '../state.js';
-import { api } from '../api.js';
+import { api, isGuestMode } from '../api.js';
+import { wireSaleReceipts } from './me-receipts.js';
 import { t } from '../lib/i18n.js';
 import { topbar, btn, card, seg, skeletonRows } from '../ui/kit.js';
 import { confirmSheet } from '../components/sheet.js';
@@ -78,8 +79,10 @@ function paint(me) {
            </div>`
         : card(`<p>${escapeHtml(t('sales.locked'))}</p>${btn('Unlock with Pro', { icon: 'star', href: '#/pro', full: true })}`, { cls: 'bv-sales__locked' })}
       <p class="bv-foot">Long-term means held more than a year. Tax rules differ by country, so this is a record of your numbers, not tax advice.</p>
+      ${me && !me.is_guest && !isGuestMode() ? '<div id="saleReceipts"></div>' : ''}
       ${checkHTML(check)}
     </main>`;
+  if ($('#saleReceipts')) wireSaleReceipts($('#saleReceipts'));
   $$('#salesPage [data-year]').forEach((b) => b.addEventListener('click', () => {
     const y = Number(b.dataset.year);
     if (y === data.year) return;

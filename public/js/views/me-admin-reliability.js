@@ -1,3 +1,4 @@
+import { wireReceiptReview } from './me-receipts.js';
 import { t } from '../lib/i18n.js';
 import { api } from '../api.js';
 import { escapeHtml as esc } from '../utils.js';
@@ -82,7 +83,7 @@ function quoteHTML(q) {
 }
 
 export function wireReliability(panel) {
-  panel.innerHTML = `<div class="adm-h"><h3>Pricing confidence 2.0</h3><span>Read only</span></div>
+  panel.innerHTML = `<div class="adm-h"><h3>Pricing confidence 2.0</h3><span>Read-only catalog scan</span></div>
     <div class="adm-card">
       <p class="adm-note">Review stored valuations across the catalog. Scores measure support for each quote. The scan leaves prices unchanged.</p>
       <div class="review-controls">
@@ -91,6 +92,7 @@ export function wireReliability(panel) {
       </div>
       <p role="status" class="adm-note" data-progress></p>
     </div>
+    <div data-receipt-review></div>
     <div data-summary></div>
     <div data-queue hidden>
       <div class="adm-h"><h3>Review quotes</h3><span data-count></span></div>
@@ -107,6 +109,7 @@ export function wireReliability(panel) {
         <button type="button" class="btn-secondary" data-next>Next</button></div>
     </div>`;
   const el = key => panel.querySelector('[data-' + key + ']');
+  wireReceiptReview(el('receipt-review'));
   const scan = el('scan'), market = el('market'), status = el('progress');
   let quotes = [], page = 0, controller;
   function showPage() {

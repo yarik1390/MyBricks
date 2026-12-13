@@ -2,6 +2,7 @@ import { reliabilityPage } from '../lib/pricing-reliability';
 import { RETAIL_MARKETS } from '../lib/edge-cache';
 import { Hono } from 'hono';
 import { WORKERS_AI_SCAN_MODEL } from '../lib/workers-ai';
+import { receiptReviewRoute } from './sale-receipts';
 import { requireAdmin } from '../auth';
 import { importSets, importFigs } from '../jobs/import-catalog';
 import { nextBackfillPage, runBackfillUpc } from '../jobs/backfill-upc';
@@ -57,6 +58,7 @@ const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 app.use('*', requireAdmin);
 app.use('*', auditAdminMutation);
+app.route('/sale-receipts', receiptReviewRoute);
 
 
 app.post('/import-rebrickable', async (c) => {

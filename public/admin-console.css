@@ -225,3 +225,41 @@
 }
 #pricingReliabilityPanel .review-controls > :is(input, select) { flex: 1 1 200px; }
 #pricingReliabilityPanel .btn-secondary { min-height: 44px; }
+
+/* Private receipt disclosure in Sales & taxes and Pricing confidence. */
+.bv-proof {
+  border: 1px solid var(--bv-line, currentColor);
+  border-radius: 16px;
+  padding: 0 16px;
+  margin: 16px 0;
+  line-height: 1.5;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.bv-sales .bv-proof { margin-inline: var(--bv-gutter); }
+.bv-proof summary { padding: 14px 0; font-weight: 650; cursor: pointer; }
+.bv-proof[open] { padding-bottom: 16px; }
+.bv-proof :is(label, .proof-row) { display: grid; gap: 6px; margin: 12px 0; grid-template-columns: minmax(0, 1fr); }
+.bv-proof .proof-row { padding-top: 12px; border-top: 1px solid var(--bv-line, currentColor); }
+.bv-proof label:has(input[type=checkbox]) { grid-template-columns: 24px minmax(0, 1fr); gap: 10px; }
+.bv-proof :is(select, input:not([type=checkbox])) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid currentColor;
+  background: var(--bv-s, Canvas);
+  color: var(--bv-ink, CanvasText);
+  font: inherit;
+  font-size: 16px;
+  min-height: 44px;
+}
+.bv-proof input[type=checkbox], #pricingReliabilityPanel .bv-proof input[type=checkbox] {
+  width: 22px; height: 22px; min-height: 0; min-width: 0; padding: 0; margin: 0;
+}
+.bv-proof :is(canvas, img) { width: 100%; height: auto; margin: 10px 0; }
+.bv-proof canvas { touch-action: none; cursor: crosshair; }
+.bv-proof [hidden], .bv-proof [role=alert]:empty { display: none; }
+.bv-proof [aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; }
+.bv-proof [role=alert] { font-weight: 650; }

@@ -1603,6 +1603,12 @@
     ]
   },
   {
+    "text": "Check the sale details, duplicate receipts and the limit of ten pending reviews.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Check their completed swaps, and report anyone who asks for money or personal details.",
     "files": [
       "views/swaps.js"
@@ -1651,6 +1657,12 @@
     ]
   },
   {
+    "text": "Choose a JPEG, PNG or WebP up to 12 MB.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Choose a photo",
     "files": [
       "components/contribute.js"
@@ -1663,9 +1675,27 @@
     ]
   },
   {
+    "text": "Choose a recent sale",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Choose an already redacted image or drag over private details below. Keep the sale details and proof of payment visible. Only the preview will be sent.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Choose the exported Minifigures file (tab format).",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Choose…",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -1686,6 +1716,12 @@
     "text": "Close image viewer",
     "files": [
       "components/lightbox.js"
+    ]
+  },
+  {
+    "text": "Close proof",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -1943,6 +1979,12 @@
     ]
   },
   {
+    "text": "Contribute a receipt (optional)",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Contribution queue unavailable",
     "files": [
       "views/me-admin.js"
@@ -2064,6 +2106,18 @@
     ]
   },
   {
+    "text": "Could not confirm submission. Reopen this panel to check your status.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Could not confirm withdrawal. Reopen to check.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Could not delete.",
     "files": [
       "views/swaps.js"
@@ -2079,6 +2133,12 @@
     "text": "Could not identify",
     "files": [
       "components/scanner.js"
+    ]
+  },
+  {
+    "text": "Could not load this view. Close and reopen to refresh.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -2475,6 +2535,12 @@
     ]
   },
   {
+    "text": "Decision could not be confirmed. Reopen to refresh the queue.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Decline",
     "files": [
       "views/swaps.js"
@@ -2584,6 +2650,12 @@
     "text": "Dimensions",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Direct",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -2870,6 +2942,12 @@
     "text": "Enter Kids Mode",
     "files": [
       "views/me.js"
+    ]
+  },
+  {
+    "text": "Enter a positive subtotal.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -3567,6 +3645,12 @@
     ]
   },
   {
+    "text": "For pricing research only. Review does not change valuations or add sales to the pilot.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Forecast",
     "files": [
       "methodology.html",
@@ -4020,6 +4104,12 @@
     ]
   },
   {
+    "text": "Help us check resale prices. This is separate from community price sharing. Withdrawing leaves your sales ledger intact.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Hidden",
     "files": [
       "views/promotions.js",
@@ -4152,9 +4242,33 @@
     ]
   },
   {
+    "text": "I agree to private review and use of this sale for BricksVault pricing research. I can withdraw here at any time.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "I checked payment completion, set, condition, quantity, date, country, venue, currency and item subtotal against the redacted proof.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "I hid names, addresses, contact details, payment identifiers, order numbers and barcodes.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "I need purchase prices before I can rank ROI. Add purchase prices in each set's Your copy sheet and I will calculate gains locally.",
     "files": [
       "api.js"
+    ]
+  },
+  {
+    "text": "I sold these sets, received payment and can share this proof. The condition matches and used sets include all pieces and minifigures.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -4203,6 +4317,12 @@
     "text": "Ignore",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Image cannot be read. Reject this submission.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -4478,6 +4598,12 @@
     "text": "It disappears from your list. Once both of you delete it, the chat is gone for good.",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "Item subtotal for all units",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -4941,6 +5067,7 @@
     "files": [
       "views/me-admin-home.js",
       "views/me-data.js",
+      "views/me-receipts.js",
       "views/portfolio-detail.js"
     ]
   },
@@ -5677,6 +5804,12 @@
     ]
   },
   {
+    "text": "Next page",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Next:",
     "files": [
       "runtime-exact"
@@ -5747,6 +5880,12 @@
     "text": "No data available",
     "files": [
       "components/advisor.js"
+    ]
+  },
+  {
+    "text": "No eligible sales. You can contribute sealed or complete used sets sold in the last 365 days.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -5898,6 +6037,12 @@
     "text": "No ratings yet — be the first.",
     "files": [
       "runtime-exact"
+    ]
+  },
+  {
+    "text": "No receipts on this page.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -6361,6 +6506,12 @@
     "text": "One ~2MB download",
     "files": [
       "views/me-admin-config.js"
+    ]
+  },
+  {
+    "text": "Only an admin reviews the image. Review removes it. Unreviewed submissions expire after 30 days. Verified details expire after one year and rejected details after seven days. Daily cleanup removes expired records.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -6985,6 +7136,12 @@
     ]
   },
   {
+    "text": "Previous page",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Price Drops",
     "files": [
       "runtime-exact"
@@ -7208,6 +7365,24 @@
     ]
   },
   {
+    "text": "Private receipt for comparison",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Private receipt preview",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Private sale receipts",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Pro options are available from Settings once setup is done.",
     "files": [
       "components/onboarding.js"
@@ -7424,7 +7599,7 @@
     ]
   },
   {
-    "text": "Read only",
+    "text": "Read-only catalog scan",
     "files": [
       "views/me-admin-reliability.js"
     ]
@@ -7533,6 +7708,18 @@
     ]
   },
   {
+    "text": "Receipt currency",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Receipt image",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Receive price alerts on your device even when the app is closed.",
     "files": [
       "views/me-integrations.js"
@@ -7572,6 +7759,12 @@
     "text": "Recommended next action",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Reconnect to send. Receipts cannot be queued offline.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -7639,7 +7832,14 @@
   {
     "text": "Reject",
     "files": [
-      "views/me-admin.js"
+      "views/me-admin.js",
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Reject exposed personal data, unclear proof, bundles, duplicates or refunds. Either decision removes the image.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -8107,6 +8307,12 @@
     ]
   },
   {
+    "text": "Review proof",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Review provider diagnostics",
     "files": [
       "views/me-admin.js"
@@ -8332,6 +8538,12 @@
     "text": "Sale accuracy unavailable. Run the scan again to retry.",
     "files": [
       "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Sale country",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -8716,6 +8928,12 @@
     ]
   },
   {
+    "text": "Send for private review",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Send request",
     "files": [
       "views/swaps.js"
@@ -9008,6 +9226,12 @@
     ]
   },
   {
+    "text": "Shop",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Short by",
     "files": [
       "views/lot.js"
@@ -9283,6 +9507,12 @@
     "text": "Sold prices are facts; asking prices are wishes. Sold data leads every valuation. Listing and modeled data may widen the likely range slightly, but they can never move a sold-based headline.",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "Sold through",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -10374,6 +10604,12 @@
     ]
   },
   {
+    "text": "Unable to open this image. Choose a different file.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Unblock",
     "files": [
       "views/swaps.js"
@@ -10383,6 +10619,12 @@
     "text": "Uncommon",
     "files": [
       "runtime-exact"
+    ]
+  },
+  {
+    "text": "Undo last cover",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -10550,6 +10792,12 @@
     "text": "Use the exact Supabase UUID if search has no result.",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Use the original amount before seller fees. Exclude shipping and tax. Skip bundles and refunded orders.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -10760,6 +11008,12 @@
     ]
   },
   {
+    "text": "Verify sale",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "View BrickInsights rating",
     "files": [
       "views/portfolio-detail.js"
@@ -10811,6 +11065,12 @@
     "text": "Wait for the daily quota to reset or reduce batch size.",
     "files": [
       "lib/pure.js"
+    ]
+  },
+  {
+    "text": "Wait for the preview or choose a smaller image.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -11016,6 +11276,7 @@
   {
     "text": "Withdraw",
     "files": [
+      "views/me-receipts.js",
       "views/swaps.js"
     ]
   },

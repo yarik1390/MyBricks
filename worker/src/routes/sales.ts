@@ -188,9 +188,11 @@ app.delete('/:id', async (c) => {
     if (!res.meta.changes) return c.json({ error: 'Not found' }, 404);
     return c.json({ ok: true });
   }
-  const res = await c.env.DB.prepare(
-    `UPDATE realized_sales SET deleted_at = datetime('now') WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
-  ).bind(id, userId).run();
+  const db = c.env.DB;
+  const [res] = await db.batch([
+    db.prepare(`UPDATE realized_sales SET deleted_at = datetime('now') WHERE id = ? AND user_id = ? AND deleted_at IS NULL`).bind(id, userId),
+    db.prepare('DELETE FROM sale_receipts WHERE sale_id = ? AND user_id = ?').bind(id, userId),
+  ]);
   if (!res.meta.changes) return c.json({ error: 'Not found' }, 404);
   return c.json({ ok: true });
 });

@@ -141,3 +141,36 @@ test('admin reliability discards partial results and allows a clean retry', asyn
   await expect(panel).toContainText('Waiting for 20 dated sealed sales');
   await expect(panel.locator('[data-queue]')).toBeHidden();
 });
+
+test('private proof opens on demand and approval needs explicit review', async ({ page }) => {
+  const item = { id: 'proof1', set_num: '10300-1', sold_at: '2026-11-20', quantity: 1, condition: 'sealed',
+    venue: 'shop', market: 'FR', currency: 'EUR', subtotal_cents: 6500 };
+  const image = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]);
+  const writes = [];
+  let reads = 0;
+  await page.route('**/api/admin/sale-receipts**', route => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      writes.push(req.postDataJSON());
+      return route.fulfill({ json: { status: 'verified' } });
+    }
+    if (req.url().endsWith('/proof1')) {
+      reads++;
+      return route.fulfill({ json: { ...item, image } });
+    }
+    return route.fulfill({ json: { counts: { pending: 1 - writes.length, verified: writes.length }, rows: writes.length ? [] : [item] } });
+  });
+  await openAdmin(page, '#/me/admin?hub=pricing&view=reliability');
+  const panel = page.locator('[data-receipt-review]');
+  await panel.locator('summary').click();
+  await expect(panel.locator('[data-inspect]')).toBeVisible();
+  expect(reads).toBe(0);
+  await panel.locator('[data-inspect]').click();
+  const approve = panel.locator('[data-decision="verified"]');
+  await expect(approve).toBeDisabled();
+  await panel.locator('[data-confirm]').check();
+  await approve.click();
+  await expect(panel.locator('[data-status="verified"]')).toContainText('1');
+  expect(writes).toEqual([{ decision: 'verified', confirmed: true }]);
+  await expect(panel.locator('img')).toHaveCount(0);
+});

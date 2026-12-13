@@ -62,6 +62,15 @@ export async function runDbHygiene(env: Env): Promise<{ deleted: Record<string, 
   const deleted: Record<string, number> = {};
   results.forEach((r, i) => { deleted[tables[i]] = r.meta?.changes ?? 0; });
 
+  // The expiry predicate also blocks reads between daily sweeps.
+  const receipts = await env.DB.prepare("DELETE FROM sale_receipts WHERE expires_at <= datetime('now')")
+    .run().catch((err) => {
+      // Some old local/test databases predate receipt support.
+      if (!String(err).includes('no such table: sale_receipts')) throw err;
+      return null;
+    });
+  deleted.sale_receipts = receipts?.meta.changes ?? 0;
+
   // Backfill the canonical ROI field (retail_price) from MSRP / retail data we
   // already have but never copied into it — the brickset-enrich cron historically
   // wrote brickset_msrp only, leaving retail_price null so ROI/discount math fell
