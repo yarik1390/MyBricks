@@ -1,3 +1,4 @@
+import { runReceiptCalibration } from '../lib/receipt-calibration';
 import { reliabilityPage } from '../lib/pricing-reliability';
 import { RETAIL_MARKETS } from '../lib/edge-cache';
 import { Hono } from 'hono';
@@ -796,6 +797,12 @@ app.get('/pricing/backtest', async (c) => {
 app.get('/pricing/benchmark', async (c) => {
   const result = await runPricingBenchmark(c.env.DB, { afterSet: c.req.query('after_set') });
   return c.json({ ok: true, benchmark: result });
+});
+
+// Admin research only. No user-supplied observations or model parameters.
+app.get('/pricing/receipt-calibration', async c => {
+  c.header('Cache-Control', 'private, no-store');
+  return c.json(await runReceiptCalibration(c.env.DB));
 });
 
 // Pricing Center: compact operational views over the normalized v3 side tables.

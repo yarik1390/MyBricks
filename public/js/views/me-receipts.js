@@ -11,7 +11,7 @@ const choose = values => '<option value="">Choose…</option>' + values.map(v =>
 
 // Keep evidence only in the open panel. Invalidate outstanding reads on close,
 // account change, page navigation or switching admin tabs.
-function disclosure(panel, label, load) {
+export function disclosure(panel, label, load) {
   panel.innerHTML = `<details class="bv-proof"><summary>${label}</summary><div></div></details>`;
   const box = panel.firstElementChild, body = box.lastElementChild;
   const owner = getSessionOwnerSnapshot().generation;
@@ -232,7 +232,7 @@ export function wireReceiptReview(panel) {
   disclosure(panel, 'Private sale receipts', async (body, show, valid) => {
     const { rows, counts, more } = await request(queue + '?status=' + status + '&page=' + page);
     if (!valid()) return;
-    body.innerHTML = `<p>For pricing research only. Review does not change valuations or add sales to the pilot.</p>
+    body.innerHTML = `<p>For pricing research only. Verified sales can enter the private comparison. Valuations and pilot counts stay unchanged.</p>
       <div class="review-controls">
         <button type="button" class="btn-secondary" data-status="pending" aria-pressed="${status === 'pending'}">Pending (${counts.pending || 0})</button>
         <button type="button" class="btn-secondary" data-status="verified" aria-pressed="${status === 'verified'}">Verified (${counts.verified || 0})</button>
@@ -284,6 +284,7 @@ export function wireReceiptReview(panel) {
         image.remove();
         try {
           await request(url, 'POST', { decision: b.dataset.decision, confirmed: check.checked });
+          panel.dispatchEvent(new Event('bv:receipt-reviewed'));
           if (valid()) show();
         } catch {
           if (valid()) body.innerHTML = '<p role="alert">Decision could not be confirmed. Reopen to refresh the queue.</p>';

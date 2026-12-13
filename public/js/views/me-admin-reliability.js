@@ -1,3 +1,4 @@
+import { wireCalibration } from './me-calibration.js';
 import { wireReceiptReview } from './me-receipts.js';
 import { t } from '../lib/i18n.js';
 import { api } from '../api.js';
@@ -93,6 +94,7 @@ export function wireReliability(panel) {
       <p role="status" class="adm-note" data-progress></p>
     </div>
     <div data-receipt-review></div>
+    <div data-calibration></div>
     <div data-summary></div>
     <div data-queue hidden>
       <div class="adm-h"><h3>Review quotes</h3><span data-count></span></div>
@@ -110,6 +112,10 @@ export function wireReliability(panel) {
     </div>`;
   const el = key => panel.querySelector('[data-' + key + ']');
   wireReceiptReview(el('receipt-review'));
+  wireCalibration(el('calibration'));
+  el('receipt-review').addEventListener('bv:receipt-reviewed', () => {
+    el('calibration').querySelector('details').open = false;
+  });
   const scan = el('scan'), market = el('market'), status = el('progress');
   let quotes = [], page = 0, controller;
   function showPage() {

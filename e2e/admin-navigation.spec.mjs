@@ -174,3 +174,53 @@ test('private proof opens on demand and approval needs explicit review', async (
   expect(writes).toEqual([{ decision: 'verified', confirmed: true }]);
   await expect(panel.locator('img')).toHaveCount(0);
 });
+
+test('private calibration shows paired results, hides small groups and clears stale scores', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const pair = { sales: 220,
+    baseline: { median: 19, p90: 40, within10: 22, bias: 14, flag: 'high' },
+    shadow: { median: 16, p90: 43, within10: 29, bias: 9, flag: null },
+  };
+  const group = label => ({ visible: [{ ...pair, label }], suppressed: 0 });
+  const data = { decision: 'hold', promotion_allowed: false, start: '2027-01-01', end: '2027-03-11',
+    split: '2027-02-05', verified: 230, matched: 220, anchored: 200, excluded: { fx: 8, invalid: 0, quote: 2 },
+    overall: pair, blockers: ['gain', 'regression','fx'],
+    groups: { condition: group('Sealed'), market: group('FR'), theme: group('City <img>'), band: group('Under $50'),
+      period: { visible: [], suppressed: 2 } } };
+  const methods = [];
+  await page.route('**/api/admin/pricing/receipt-calibration', route => {
+    methods.push(route.request().method());
+    if (methods.length === 2) return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+    return route.fulfill({ json: methods.length === 1 ? data : { ...data,
+      verified: 0, matched: 0, anchored: 0, overall: null, excluded: { fx: 0, invalid: 0, quote: 0 }, blockers: ['sample'] } });
+  });
+  await openAdmin(page, '#/me/admin?hub=pricing&view=reliability');
+  const panel = page.locator('[data-calibration]');
+  const toggle = panel.locator('summary').first();
+  expect(methods).toEqual([]);
+  await toggle.click();
+  await expect(panel).toContainText('Hold current prices');
+  await expect(panel).toContainText('Usually high');
+  await expect(panel).toContainText('Currency history is incomplete');
+  await expect(panel).toContainText('Groups with limited evidence are hidden.');
+  const overall = panel.locator('.cal-pair').first();
+  await expect(overall).toContainText('19.0%');
+  await expect(overall).toContainText('43.0%');
+  for (const [slice, label] of [['theme','City <img>'],['market','FR'],['condition','Sealed'],['band','Under $50']]) {
+    await panel.locator('[data-slice]').selectOption(slice);
+    await expect(panel.locator('[data-breakdown]')).toContainText(label);
+    await expect(panel.locator('img')).toHaveCount(0);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await panel.locator('[data-refresh]').click();
+  await expect(panel.locator('[role=alert]')).toBeVisible();
+  await expect(panel.locator('.cal-pair')).toHaveCount(0);
+  await toggle.click();
+  await expect(panel.locator('[role=alert]')).toHaveCount(0);
+  await toggle.click();
+  await expect(panel).toContainText('No eligible verified receipts');
+  await expect(panel.locator('.cal-pair')).toHaveCount(0);
+  expect(methods).toEqual(['GET','GET','GET']);
+  await page.evaluate(() => window.dispatchEvent(new Event('bv:owner-changed')));
+  await expect(panel.locator('[data-refresh]')).toHaveCount(0);
+});

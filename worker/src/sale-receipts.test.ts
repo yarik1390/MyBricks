@@ -40,12 +40,30 @@ describe('voluntary sale evidence', () => {
   beforeEach(async () => {
     Object.assign(env, { SUPABASE_JWT_SECRET: secret, SUPABASE_URL: 'https://supabase.mock.io',
       SUPABASE_ANON_KEY: 'fixture-anon-key', ADMIN_USER_ID: admin });
-    await applyTestTables(db, ['lego_sets','realized_sales','sale_receipts','admin_audit_log']);
+    await applyTestTables(db, ['lego_sets','realized_sales','sale_receipts','admin_audit_log','set_valuation_history_v2']);
     await db.prepare(`INSERT INTO realized_sales (id,user_id,set_num,condition,sold_price,sold_at,sale_market) VALUES
       (1,?1,'10300-1','sealed',72.5,date('now','-1 day'),'FR'),
       (2,?1,'21300-1','used_good',34,date('now'),NULL),
       (3,?1,'10000-1','sealed',72.5,date('now','-365 days'),NULL),
       (4,?2,'10300-1','sealed',72.5,date('now'),'FR')`).bind(OWNER,admin).run();
+  });
+  it('restricts aggregate replays to admins and removes withdrawn approvals on the next read', async () => {
+    const route = '/admin/pricing/receipt-calibration';
+    const report = () => call('GET', route, admin);
+    expect((await call('GET', route, '')).status).toBe(401);
+    expect((await call('GET', route)).status).toBe(403);
+    await db.prepare(`UPDATE realized_sales SET value_at_sale=80,value_snapshot_date=date('now','-2 days') WHERE id=1`).run();
+    await db.prepare(`INSERT INTO set_valuation_history_v2(set_num,condition,snapshot_date,fair_value,model_version)
+      VALUES ('10300-1','new_sealed',date('now','-2 days'),80,'v3')`).run();
+    const { data } = await submit();
+    expect((await report()).data.verified).toBe(0);
+    expect((await approve(data.id)).status).toBe(200);
+    const approved = await report();
+    expect(approved.cache).toContain('no-store');
+    expect(approved.data).toMatchObject({ verified: 1, matched: 1, overall: null, promotion_allowed: false });
+    expect(JSON.stringify(approved.data)).not.toMatch(/10300-1|sales-owner|image_hash|subtotal_cents/);
+    await call('DELETE',path+'/'+data.id);
+    expect((await report()).data).toMatchObject({ verified: 0, matched: 0 });
   });
   it('requires membership, ownership, narrow consent and matching details', async () => {
     expect((await call('GET',path,'')).status).toBe(401);

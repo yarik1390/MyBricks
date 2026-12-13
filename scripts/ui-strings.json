@@ -151,9 +151,21 @@
     ]
   },
   {
+    "text": "90th percentile",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "A 3D stage is required",
     "files": [
       "components/empty-vault-brick-3d.js"
+    ]
+  },
+  {
+    "text": "A bias signal needs at least 10% median signed error with two thirds of quotes on the same side. Groups need 20 sales, five sellers and five set families.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -202,6 +214,12 @@
     "text": "A single \"value\" hides too much. Each set page separates:",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "A supported group got worse or developed a new bias.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -641,6 +659,12 @@
     ]
   },
   {
+    "text": "All matched sales",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "All quotes",
     "files": [
       "views/me-admin-reliability.js"
@@ -1049,6 +1073,12 @@
     ]
   },
   {
+    "text": "Bias signal",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Big day-to-day jumps and sources that disagree. The value stays hidden until resolved or a real sale confirms it.",
     "files": [
       "views/me-admin.js"
@@ -1104,6 +1134,18 @@
     ]
   },
   {
+    "text": "Both conditions and each matched market need enough evidence.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "Both periods need at least 50 matches and repeatable gains.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Both ways",
     "files": [
       "views/swaps.js"
@@ -1149,6 +1191,12 @@
     "text": "Box with handle",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Break down results by",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -1879,6 +1927,7 @@
       "lib/sales-report.js",
       "views/lot.js",
       "views/me-admin-reliability.js",
+      "views/me-calibration.js",
       "views/portfolio-detail.js"
     ]
   },
@@ -2402,6 +2451,12 @@
     ]
   },
   {
+    "text": "Currency history is incomplete. Sales without a dated rate are excluded.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Current PIN",
     "files": [
       "views/me.js"
@@ -2826,6 +2881,12 @@
     ]
   },
   {
+    "text": "Each receipt counts once. We compare the item subtotal per unit in USD using historical ECB reference rates for other currencies. Sales use the latest available rate on or before the sale, up to seven days earlier.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Edit",
     "files": [
       "components/copies.js",
@@ -3217,6 +3278,12 @@
     "text": "Excluded from every blend",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Excluded sales",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -3645,7 +3712,7 @@
     ]
   },
   {
-    "text": "For pricing research only. Review does not change valuations or add sales to the pilot.",
+    "text": "For pricing research only. Verified sales can enter the private comparison. Valuations and pilot counts stay unchanged.",
     "files": [
       "views/me-receipts.js"
     ]
@@ -4042,6 +4109,12 @@
     ]
   },
   {
+    "text": "Groups with limited evidence are hidden.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Growth",
     "files": [
       "views/catalog.js"
@@ -4174,6 +4247,12 @@
     ]
   },
   {
+    "text": "Hold current prices",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Home",
     "files": [
       "views/me-admin.js",
@@ -4208,6 +4287,12 @@
     "text": "How denominators work",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "How the comparison works",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -4555,6 +4640,12 @@
     "text": "Integrations",
     "files": [
       "route-meta.js"
+    ]
+  },
+  {
+    "text": "Invalid details",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5178,6 +5269,12 @@
     ]
   },
   {
+    "text": "Lower absolute errors are better. Positive bias means the quote was high. A higher share within 10% is better.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "M8 4h8v6a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8",
     "files": [
       "ui/kit.js"
@@ -5259,6 +5356,7 @@
     "text": "Market",
     "files": [
       "views/me-admin-reliability.js",
+      "views/me-calibration.js",
       "views/portfolio-detail-market.js",
       "views/portfolio-detail.js"
     ]
@@ -5356,6 +5454,18 @@
     ]
   },
   {
+    "text": "Match at least 80% of verified sales and find an older quote for half the matches.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "Matched",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Matches",
     "files": [
       "views/swaps.js"
@@ -5378,6 +5488,12 @@
     "files": [
       "components/advisor.js",
       "route-meta.js"
+    ]
+  },
+  {
+    "text": "Median error",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5420,6 +5536,12 @@
     "text": "Methodology content is missing",
     "files": [
       "components/methodology.js"
+    ]
+  },
+  {
+    "text": "Metric",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5509,9 +5631,21 @@
     ]
   },
   {
+    "text": "Missing currency rate",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Missing only",
     "files": [
       "components/parts-checklist.js"
+    ]
+  },
+  {
+    "text": "Missing or stale quote",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5548,6 +5682,12 @@
     "text": "More actions",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "More evidence required.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5626,6 +5766,12 @@
     "text": "Near mint",
     "files": [
       "components/copies.js"
+    ]
+  },
+  {
+    "text": "Need 200 matched sales with enough distinct sellers and set families.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5889,6 +6035,12 @@
     ]
   },
   {
+    "text": "No eligible verified receipts in these 70 complete days. Today’s sales enter tomorrow.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "No email or phone number needed. You can chat here once the request is sent.",
     "files": [
       "views/swaps.js"
@@ -5910,6 +6062,12 @@
     "text": "No five-year forecasts. Nobody can forecast LEGO prices five years out; pretending otherwise would poison your trust in every other number.",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "No flag",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -6389,6 +6547,12 @@
     ]
   },
   {
+    "text": "Older quote",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Older sets still marked active.",
     "files": [
       "views/me-admin.js"
@@ -6494,6 +6658,12 @@
     "text": "One more missing",
     "files": [
       "components/parts-checklist.js"
+    ]
+  },
+  {
+    "text": "One seller or set family accounts for more than 20% of matches.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -6679,6 +6849,18 @@
     ]
   },
   {
+    "text": "Original",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "Original price in USD",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Other metadata",
     "files": [
       "components/contribute.js"
@@ -6694,6 +6876,12 @@
     "text": "Out of credits",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Overall improvement falls short of the target.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -6876,6 +7064,12 @@
     "text": "Per-set refresh, timestamped on the set",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "Period",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -7377,6 +7571,12 @@
     ]
   },
   {
+    "text": "Private research only. No prices change and no sales enter the independent pilot.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Private sale receipts",
     "files": [
       "views/me-receipts.js"
@@ -7623,6 +7823,12 @@
     ]
   },
   {
+    "text": "Ready for independent review",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Real collector transactions",
     "files": [
       "methodology.html"
@@ -7708,6 +7914,12 @@
     ]
   },
   {
+    "text": "Receipt accuracy and shadow prices",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Receipt currency",
     "files": [
       "views/me-receipts.js"
@@ -7723,6 +7935,12 @@
     "text": "Receive price alerts on your device even when the app is closed.",
     "files": [
       "views/me-integrations.js"
+    ]
+  },
+  {
+    "text": "Recent period begins",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -7797,6 +8015,12 @@
     "text": "Refresh PriceCharting (LEGO bulk)",
     "files": [
       "views/me-admin-config.js"
+    ]
+  },
+  {
+    "text": "Refresh comparison",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -8759,6 +8983,12 @@
     ]
   },
   {
+    "text": "Scores need 20 matches, five sellers and five set families. Sparse groups stay hidden.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Scraping",
     "files": [
       "views/me-admin-config.js",
@@ -9172,6 +9402,12 @@
     ]
   },
   {
+    "text": "Shadow",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Share",
     "files": [
       "lib/native-file-export.js",
@@ -9394,6 +9630,12 @@
     ]
   },
   {
+    "text": "Signed bias",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Signed out. Sign back in and reset the PIN from Settings.",
     "files": [
       "views/kids.js"
@@ -9544,6 +9786,12 @@
     "text": "Some parts were left out: BrickLink has no matching color.",
     "files": [
       "components/parts-checklist.js"
+    ]
+  },
+  {
+    "text": "Some receipts lack a usable historical exchange rate.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -10108,6 +10356,12 @@
     ]
   },
   {
+    "text": "The comparison still includes dates before the experiment began.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "The expected price at launch. This is not a secondary-market valuation.",
     "files": [
       "views/portfolio-detail-market.js"
@@ -10147,6 +10401,12 @@
     "text": "The one-sentence version:",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "The original is the same set and grade quoted 1–14 days before sale. The shadow price moves a quarter of the way toward a quote 7–28 days older, capped at 10%. Without that older quote it stays unchanged.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -10224,7 +10484,8 @@
   {
     "text": "Theme",
     "files": [
-      "components/onboarding.js"
+      "components/onboarding.js",
+      "views/me-calibration.js"
     ]
   },
   {
@@ -10379,6 +10640,12 @@
     ]
   },
   {
+    "text": "To merit independent review, median absolute error must fall by two percentage points or more, the 90th percentile must improve and the share within 10% must hold or rise, overall and in both periods.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "To run one job on its own — catalog imports or PriceCharting bulk — use its",
     "files": [
       "views/me-admin.js"
@@ -10389,6 +10656,12 @@
     "files": [
       "views/me-admin-config.js",
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Too many receipts for one analysis. No partial scores or pricing changes.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -10984,6 +11257,12 @@
     ]
   },
   {
+    "text": "Verified",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Verified independent sold families",
     "files": [
       "views/me-admin.js"
@@ -11260,6 +11539,12 @@
     ]
   },
   {
+    "text": "Why the experiment is on hold",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Wide range",
     "files": [
       "views/portfolio-detail-market.js"
@@ -11284,6 +11569,12 @@
     "text": "Withdrawn",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "Within 10%",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {

@@ -263,3 +263,19 @@
 .bv-proof [hidden], .bv-proof [role=alert]:empty { display: none; }
 .bv-proof [aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; }
 .bv-proof [role=alert] { font-weight: 650; }
+
+/* Paired research results stay readable on narrow admin screens. */
+.cal-verdict { display: grid; gap: 4px; padding: 12px; background: var(--adm-s2); border-radius: 12px; }
+.cal-verdict span { font: 12px/1.5 var(--bv-mono, monospace); }
+.cal-pair { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+.cal-pair caption { text-align: left; font-weight: 700; font-size: 15px; padding: 4px 0; }
+.cal-pair caption span { color: var(--adm-mute); font-weight: 400; }
+.cal-pair :is(th,td) { text-align: right; padding: 7px 3px; border-bottom: 1px solid var(--adm-line); font-variant-numeric: tabular-nums; }
+.cal-pair th:first-child { width: 39%; text-align: left; }
+.cal-pair tbody th { font-weight: 400; }
+.cal-pair tr > :last-child { background: var(--adm-s2); }
+.cal-notes { font-size: 14px; border-top: 1px solid var(--adm-line); }
+.cal-notes ul { padding-inline-start: 18px; margin: 0 0 12px; }
+.cal-notes li { margin-bottom: 6px; }
+[data-calibration] .adm-tile { padding: 8px; }
+[data-calibration] .btn-secondary { width: 100%; }
