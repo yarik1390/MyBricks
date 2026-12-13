@@ -54,6 +54,12 @@
     ]
   },
   {
+    "text": "0.005 ? 'bv-up' : result.gain",
+    "files": [
+      "views/resale.js"
+    ]
+  },
+  {
     "text": "0.5 ? 'bv-up' : d",
     "files": [
       "views/changes.js"
@@ -13290,6 +13296,12 @@
     "text": "csv-import-wrap bv-datarow__actions",
     "files": [
       "views/me-data.js"
+    ]
+  },
+  {
+    "text": "data-change aria-label=",
+    "files": [
+      "views/resale.js"
     ]
   },
   {

@@ -46,6 +46,14 @@ app.get('/', async (c) => {
   const { results } = await c.env.DB.prepare(`
     SELECT
       uc.id, uc.set_num, uc.quantity, uc.condition, uc.purchase_price,
+      (SELECT json_group_array(json_object('condition', grade, 'quantity', units, 'known', known, 'paid', paid))
+       FROM (
+         SELECT hc.condition AS grade, count(*) AS units, count(hc.purchase_price) AS known,
+                coalesce(sum(hc.purchase_price), 0) AS paid
+           FROM holding_copies hc
+          WHERE hc.user_id=uc.user_id AND hc.set_num=uc.set_num AND hc.deleted_at IS NULL AND hc.sold_at IS NULL
+          GROUP BY hc.condition ORDER BY hc.condition
+       )) AS copy_groups_json,
       uc.notes, uc.added_at, uc.purchased_at, uc.last_modified,
       uc.storage_location, uc.acquisition_source, uc.is_complete, uc.missing_pieces, uc.custom_image_url, uc.sell_target,
       s.name, s.theme, s.year, s.pieces, s.minifigs,
@@ -154,6 +162,15 @@ app.get('/', async (c) => {
   };
 
   const items: Record<string, unknown>[] = results.map(row => {
+    // Never apply the average of priced copies to missing costs. Only return
+    // per-condition sums, with the same private quote logic as the holding.
+    const groups = JSON.parse(String(row.copy_groups_json)) as Array<{
+      condition: string; quantity: number; known: number; paid: number;
+    }>;
+    delete row.copy_groups_json;
+    if (groups.length) row.copy_groups = groups.map(group => ({
+      ...group, ...holdingQuoteForRollout({ ...row, condition: group.condition }, Number(c.env.PRICING_V3_READ_PERCENT || 0)),
+    }));
     const t = trends[row.set_num as string] || { trend: 'stable', slope: 0 };
     const newState = stateFromColumns(row, 'v3_new', 'new_sealed');
     const usedState = stateFromColumns(row, 'v3_used', 'used_complete');

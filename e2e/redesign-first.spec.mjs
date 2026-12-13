@@ -272,6 +272,10 @@ test('guest sees the same built price and gain after adding, editing and reloadi
   await page.locator('#vaultHero').click();
   await expect(page.locator('#insightsPage')).toContainText('€602');
   await expect(page.locator('#insightsPage')).toContainText('−€248');
+  await page.locator('#resalePanel summary').click();
+  await expect(page.locator('.resale-net b')).toHaveText('€601.68');
+  await page.locator('#resalePanel [data-shipping]').fill('4,68');
+  await expect(page.locator('.resale-net b')).toHaveText('€597.00');
 });
 
 test('insurance preview uses the owned price and number of copies', async ({ page }) => {

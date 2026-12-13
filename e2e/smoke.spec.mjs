@@ -874,3 +874,57 @@ test('the bundled catalog can search, identify a barcode and open detail without
   expect(result.code).toBe(true);
   expect(result.offline).toBe(true);
 });
+
+test('resale scenarios respect copy costs, themes and price sources without writing a sale', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  let releaseDigest;
+  const delayed = new Promise(resolve => { releaseDigest = resolve; });
+  await page.route('**/api/changes?*', async route => {
+    await delayed;
+    await route.fulfill({ json: { realized: { gain: 33, sales: 1, items: [] } } });
+  });
+  const items = [
+    { ...SET, id: 1, quantity: 3, purchase_price: 350, condition: 'sealed', copy_groups: [
+      { condition: 'sealed', quantity: 2, known: 1, paid: 700, value: 850, basis: 'sealed' },
+      { condition: 'used_good', quantity: 1, known: 1, paid: 0, value: 400, basis: 'used_estimate' },
+    ] },
+    { id: 2, set_num: '1234-1', name: 'Museum', theme: 'Icons', market_value: 100, quantity: 1 },
+  ];
+  await page.route('**/api/collection', route => route.fulfill({ json: { items, total_value: 2650, count: 2 } }));
+  await page.goto('/#/insights', { waitUntil: 'domcontentloaded' });
+  const panel = page.locator('#resalePanel');
+  await expect(panel.locator('[data-gap]').first()).toHaveAttribute('href', '#/set/75192-1/passport');
+  await expect(panel.locator('[data-gap]').last()).toHaveAttribute('href', '#/set/1234-1/edit');
+  await expect(page.locator('.insights-stats')).toContainText('+$550');
+  const writes = [];
+  page.on('request', req => {
+    if (req.method() !== 'GET' && /\/api\/(collection|sales|copies)/.test(req.url())) writes.push(req.url());
+  });
+  await panel.locator('summary').click();
+  const net = panel.locator('.resale-net b');
+  const fee = panel.locator('[data-fee]');
+  await expect(net).toHaveText('$2,200.00');
+  await panel.locator('[data-theme-filter]').selectOption({ label: 'Star Wars' });
+  await panel.locator('[data-include]').uncheck();
+  await fee.fill('10');
+  await panel.locator('[data-shipping]').fill('5,50');
+  await expect(net).toHaveText('$1,519.00');
+  await expect(panel.locator('.resale-gain b')).toHaveText('$59.50');
+  await expect(panel.locator('.resale-break b')).toHaveText('$783.89');
+  await page.locator('#rangePills [data-r="1M"]').click();
+  releaseDigest();
+  await expect(page.locator('.insights-stats')).toContainText('+$33');
+  await expect(net).toBeVisible();
+  await expect(fee).toHaveValue('10');
+  await panel.locator('input[data-change]').press('Home');
+  await expect(net).toHaveText('$754.00');
+  await fee.fill('100');
+  await expect(fee).toHaveAttribute('aria-invalid', 'true');
+  await expect(net).toHaveCount(0);
+  await panel.locator('[data-reset]').click();
+  await expect(net).toHaveText('$2,200.00');
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(writes).toEqual([]);
+  await page.evaluate(() => window.dispatchEvent(new Event('bv:owner-changed')));
+  await expect(panel).toHaveCount(0);
+});
