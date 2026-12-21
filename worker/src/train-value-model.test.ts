@@ -74,11 +74,15 @@ describe('runTrainValueModel', () => {
       { set_num: 'LAUNCH-1', name: 'Just out', year: YEAR, retired: 0, pieces: 500, theme: 'City', retail_price: 100, launch_date: day(5) },
       { set_num: 'OLDER-1', name: 'Out a year', year: YEAR, retired: 0, pieces: 500, theme: 'City', retail_price: 100, launch_date: day(300) },
       { set_num: 'GONE-1', name: 'Retired early', year: YEAR, retired: 1, pieces: 500, theme: 'City', retail_price: 100, launch_date: day(5) },
+      { set_num: 'SOON-1', name: 'Announced', year: YEAR, retired: 0, pieces: 500, theme: 'City', retail_price: 100, launch_date: day(-40) },
+      { set_num: 'NEXT-1', name: 'Next year', year: YEAR + 1, retired: 0, pieces: 500, theme: 'City', retail_price: 100 },
     ]);
     await runTrainValueModel(env as any);
     expect((await modelValue('LAUNCH-1'))!.model_value).toBe(100);
     expect((await modelValue('OLDER-1'))!.model_value!).toBeLessThan(80);
     expect((await modelValue('GONE-1'))!.model_value!).toBeLessThan(100);
+    expect((await modelValue('SOON-1'))!.model_value).toBe(100);
+    expect((await modelValue('NEXT-1'))!.model_value).toBe(100);
   });
 
   it('blends in the BrickLink used guide when one exists', async () => {
