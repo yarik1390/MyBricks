@@ -50,7 +50,6 @@ notes in this file.
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
 | Codex | codex/portfolio-consistency-20261211 | Guest and member values, pricing evidence, alerts, first run, scanner evaluation | 2026-12-11 | waiting on owner for review. Local browser and accessibility suites passed. Independent scan photos still needed. |
-| Claude | claude/project-thread-bb7f49 | worker: sales.test date fix, value-model floor for unreleased sets | 2026-12-21 | PR open |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -63,6 +62,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #260 (2026-12-21, worker only): sales value-check test no longer date-bound (it broke main's worker tests on 2026-12-20); value-model new-release floor also covers announced sets (future launch date or next year), so they are never valued below LEGO retail (37 of 266 were).
 - #253 (2026-12-07, worker only): Brickset Firecrawl lane reads raw HTML (no LLM extraction); unreleased sets never get reviews/old launch dates; db-hygiene scrubs invented Brickset fields (1,226 rows cleared and re-queued).
 - #251 (2026-12-07, no sw bump): catalog piece-count retail placeholder ($11 on unreleased sets) never shown or kept over real prices; Brickset MSRP > LEGO.com price; prod data healed.
 - #249 (v668, 2026-12-03): photo scanner wakes the SigLIP container (`POST /api/scan/warm`); scan_outcome names the step (local-ocr/brickognize/siglip); admin `POST /api/scan/siglip-check` + "SigLIP check" workflow (78 photos: 61 right, 1 wrong, 16 to AI; see scripts/scan-eval/RESULTS.md).
