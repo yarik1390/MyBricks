@@ -75,10 +75,14 @@ const TARGET_RETAIL = RETAIL;
 // shop asks" misleads (21065 Sagrada Família, launched 2026-11-01, sold out in
 // the US, was valued $710 on $799.99; Iaroslav, 2026-11-06). The model only
 // heads the blend when there are no sales, so real sales still win.
+// Announced sets that are not out yet (future launch date, or next year's
+// sets) get the same floor: before release the shop price is the only price
+// (2026-12-21: 37 of 266 unreleased sets showed below retail, e.g. 11088
+// Princess Belle $24 on $29.99).
 export const NEW_RELEASE_MONTHS = 6;
 const NEW_RELEASE = `CASE WHEN COALESCE(ls.retired, 0) = 0 AND (
-    (ls.launch_date IS NOT NULL AND substr(ls.launch_date, 1, 10) >= date('now', '-${NEW_RELEASE_MONTHS} months') AND substr(ls.launch_date, 1, 10) <= date('now'))
-    OR (ls.launch_date IS NULL AND ls.year = CAST(strftime('%Y','now') AS INTEGER))) THEN 1 ELSE 0 END`;
+    (ls.launch_date IS NOT NULL AND substr(ls.launch_date, 1, 10) >= date('now', '-${NEW_RELEASE_MONTHS} months'))
+    OR (ls.launch_date IS NULL AND ls.year >= CAST(strftime('%Y','now') AS INTEGER))) THEN 1 ELSE 0 END`;
 // Shared feature projection. `ac` is the coarse age class the deviations are
 // fitted within (0-3, 4-10, 11+ years since release).
 // Sets estimated with no real piece count (0-5) score in the unknown piece

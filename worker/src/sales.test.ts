@@ -96,6 +96,9 @@ describe('/api/sales', () => {
   });
 
   it('serves the public value check without sign-in', async () => {
+    // The check looks at the last 365 days, so keep the fixture sales recent
+    // whatever today's date is (the fixed 2025-12-20 sale aged out on 2026-12-20).
+    await db.prepare(`UPDATE realized_sales SET sold_at = DATE('now', '-30 days') WHERE user_id = ?`).bind(OWNER).run();
     const { status, body } = await call('GET', '/value-check', null);
     expect(status).toBe(200);
     expect(body).toMatchObject({ ready: false, sales: 2 });
