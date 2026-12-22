@@ -899,6 +899,27 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
     });
   });
 
+  it('groups active copy costs and condition quotes for the owner without exposing note text', async () => {
+    await db.prepare("INSERT INTO user_collection (user_id,set_num,quantity,condition,purchase_price) VALUES (?, '75192', 3, 'sealed', 350)").bind(userId).run();
+    await db.prepare(`INSERT INTO holding_copies (user_id,set_num,condition,purchase_price,notes,sold_at,deleted_at)
+      VALUES (?1,'75192','sealed',700,'private note',NULL,NULL),
+        (?1,'75192','sealed',NULL,NULL,NULL,NULL),
+        (?1,'75192','used_good',0,NULL,NULL,NULL),
+        (?1,'75192','sealed',200,NULL,date('now'),NULL),
+        (?1,'75192','sealed',200,NULL,NULL,date('now')),
+        ('other','75192','sealed',200,NULL,NULL,NULL)`).bind(userId).run();
+    const res = await app.fetch(new Request('https://x/api/collection', { headers: auth() }), env);
+    expect(res.status).toBe(200);
+    const item = (await res.json<any>()).items[0];
+    expect(item.copy_groups).toMatchObject([
+      { condition: 'sealed', quantity: 2, known: 1, paid: 700, value: item.holding_market_value },
+      { condition: 'used_good', quantity: 1, known: 1, paid: 0 },
+    ]);
+    expect(item.copy_groups[1].value).toBeGreaterThan(0);
+    expect(item).not.toHaveProperty('copy_groups_json');
+    expect(JSON.stringify(item)).not.toContain('private note');
+  });
+
   it('collection ETag tracks non-price fields and preserves unchanged 304s', async () => {
     await db.prepare("INSERT INTO user_collection (user_id,set_num,quantity,condition) VALUES (?, '75192', 1, 'new')").bind(userId).run();
     const first = await app.fetch(new Request('https://x/api/collection', { headers: auth() }), env);

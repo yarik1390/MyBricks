@@ -48,6 +48,18 @@
     ]
   },
   {
+    "text": "0 results",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "0.005 ? 'bv-up' : result.gain",
+    "files": [
+      "views/resale.js"
+    ]
+  },
+  {
     "text": "0.5 ? 'bv-up' : d",
     "files": [
       "views/changes.js"
@@ -109,6 +121,12 @@
     ]
   },
   {
+    "text": "30-day maximum age",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "3D is unavailable in this browser",
     "files": [
       "components/empty-vault-brick-3d.js"
@@ -118,6 +136,12 @@
     "text": "3D is unavailable on low-memory devices",
     "files": [
       "components/empty-vault-brick-3d.js"
+    ]
+  },
+  {
+    "text": "5+ sellers · sealed only",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -133,9 +157,21 @@
     ]
   },
   {
+    "text": "90th percentile",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "A 3D stage is required",
     "files": [
       "components/empty-vault-brick-3d.js"
+    ]
+  },
+  {
+    "text": "A bias signal needs at least 10% median signed error with two thirds of quotes on the same side. Groups need 20 sales, five sellers and five set families.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -184,6 +220,12 @@
     "text": "A single \"value\" hides too much. Each set page separates:",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "A supported group got worse or developed a new bias.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -580,10 +622,22 @@
     ]
   },
   {
+    "text": "Agreement",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "All",
     "files": [
       "views/me-admin-home.js",
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "All alerts",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -602,6 +656,24 @@
     "text": "All good",
     "files": [
       "views/me-admin-home.js"
+    ]
+  },
+  {
+    "text": "All markets · 365 days",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "All matched sales",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "All quotes",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -1007,6 +1079,12 @@
     ]
   },
   {
+    "text": "Bias signal",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Big day-to-day jumps and sources that disagree. The value stays hidden until resolved or a real sale confirms it.",
     "files": [
       "views/me-admin.js"
@@ -1062,6 +1140,18 @@
     ]
   },
   {
+    "text": "Both conditions and each matched market need enough evidence.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "Both periods need at least 50 matches and repeatable gains.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Both ways",
     "files": [
       "views/swaps.js"
@@ -1107,6 +1197,12 @@
     "text": "Box with handle",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Break down results by",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -1314,6 +1410,12 @@
     ]
   },
   {
+    "text": "By source family",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "COLLECTION VALUATION",
     "files": [
       "lib/insurance-report.js"
@@ -1380,6 +1482,7 @@
       "components/scanner.js",
       "components/sheet.js",
       "views/login.js",
+      "views/me-admin-reliability.js",
       "views/me-integrations.js",
       "views/portfolio-detail.js"
     ]
@@ -1554,6 +1657,12 @@
     ]
   },
   {
+    "text": "Check the sale details, duplicate receipts and the limit of ten pending reviews.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Check their completed swaps, and report anyone who asks for money or personal details.",
     "files": [
       "views/swaps.js"
@@ -1602,6 +1711,12 @@
     ]
   },
   {
+    "text": "Choose a JPEG, PNG or WebP up to 12 MB.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Choose a photo",
     "files": [
       "components/contribute.js"
@@ -1614,9 +1729,27 @@
     ]
   },
   {
+    "text": "Choose a recent sale",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Choose an already redacted image or drag over private details below. Keep the sale details and proof of payment visible. Only the preview will be sent.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Choose the exported Minifigures file (tab format).",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Choose…",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -1637,6 +1770,12 @@
     "text": "Close image viewer",
     "files": [
       "components/lightbox.js"
+    ]
+  },
+  {
+    "text": "Close proof",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -1793,6 +1932,8 @@
       "components/copies.js",
       "lib/sales-report.js",
       "views/lot.js",
+      "views/me-admin-reliability.js",
+      "views/me-calibration.js",
       "views/portfolio-detail.js"
     ]
   },
@@ -1890,6 +2031,12 @@
     "text": "Continue",
     "files": [
       "components/onboarding.js"
+    ]
+  },
+  {
+    "text": "Contribute a receipt (optional)",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -2014,6 +2161,18 @@
     ]
   },
   {
+    "text": "Could not confirm submission. Reopen this panel to check your status.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Could not confirm withdrawal. Reopen to check.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Could not delete.",
     "files": [
       "views/swaps.js"
@@ -2029,6 +2188,12 @@
     "text": "Could not identify",
     "files": [
       "components/scanner.js"
+    ]
+  },
+  {
+    "text": "Could not load this view. Close and reopen to refresh.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -2292,6 +2457,12 @@
     ]
   },
   {
+    "text": "Currency history is incomplete. Sales without a dated rate are excluded.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Current PIN",
     "files": [
       "views/me.js"
@@ -2394,6 +2565,12 @@
     ]
   },
   {
+    "text": "Date unknown",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Days held",
     "files": [
       "lib/sales-report.js"
@@ -2416,6 +2593,12 @@
     "text": "Decent health, but room to improve on theme diversification or set completeness.",
     "files": [
       "components/advisor.js"
+    ]
+  },
+  {
+    "text": "Decision could not be confirmed. Reopen to refresh the queue.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -2528,6 +2711,12 @@
     "text": "Dimensions",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Direct",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -2698,9 +2887,9 @@
     ]
   },
   {
-    "text": "Each sale is compared with the value we showed on the day it sold. Every sale you record makes this check, and our prices, more accurate.",
+    "text": "Each receipt counts once. We compare the item subtotal per unit in USD using historical ECB reference rates for other currencies. Sales use the latest available rate on or before the sale, up to seven days earlier.",
     "files": [
-      "views/me-sales.js"
+      "views/me-calibration.js"
     ]
   },
   {
@@ -2820,6 +3009,12 @@
     "text": "Enter Kids Mode",
     "files": [
       "views/me.js"
+    ]
+  },
+  {
+    "text": "Enter a positive subtotal.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -3089,6 +3284,12 @@
     "text": "Excluded from every blend",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Excluded sales",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -3402,6 +3603,12 @@
     ]
   },
   {
+    "text": "Find a set",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Find a user",
     "files": [
       "views/me-admin.js"
@@ -3486,6 +3693,12 @@
     ]
   },
   {
+    "text": "Flagged quotes",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Flip calculator",
     "files": [
       "components/flip-calc.js",
@@ -3502,6 +3715,12 @@
     "text": "Foil pack",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "For pricing research only. Verified sales can enter the private comparison. Valuations and pilot counts stay unchanged.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -3575,6 +3794,12 @@
     "text": "Fresh value with corroborating market signals.",
     "files": [
       "lib/pure.js"
+    ]
+  },
+  {
+    "text": "Freshness",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -3890,6 +4115,12 @@
     ]
   },
   {
+    "text": "Groups with limited evidence are hidden.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Growth",
     "files": [
       "views/catalog.js"
@@ -3949,6 +4180,12 @@
     "text": "Heartbeat:",
     "files": [
       "runtime-exact"
+    ]
+  },
+  {
+    "text": "Help us check resale prices. This is separate from community price sharing. Withdrawing leaves your sales ledger intact.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -4016,6 +4253,12 @@
     ]
   },
   {
+    "text": "Hold current prices",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Home",
     "files": [
       "views/me-admin.js",
@@ -4053,6 +4296,12 @@
     ]
   },
   {
+    "text": "How the comparison works",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "How we price",
     "files": [
       "views/portfolio-detail.js"
@@ -4084,9 +4333,33 @@
     ]
   },
   {
+    "text": "I agree to private review and use of this sale for BricksVault pricing research. I can withdraw here at any time.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "I checked payment completion, set, condition, quantity, date, country, venue, currency and item subtotal against the redacted proof.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "I hid names, addresses, contact details, payment identifiers, order numbers and barcodes.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "I need purchase prices before I can rank ROI. Add purchase prices in each set's Your copy sheet and I will calculate gains locally.",
     "files": [
       "api.js"
+    ]
+  },
+  {
+    "text": "I sold these sets, received payment and can share this proof. The condition matches and used sets include all pieces and minifigures.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -4114,6 +4387,12 @@
     ]
   },
   {
+    "text": "Identity",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Identity before price",
     "files": [
       "methodology.html"
@@ -4129,6 +4408,12 @@
     "text": "Ignore",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Image cannot be read. Reject this submission.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -4364,9 +4649,21 @@
     ]
   },
   {
+    "text": "Invalid details",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Invalid model URL.",
     "files": [
       "lib/local-ai.js"
+    ]
+  },
+  {
+    "text": "Invalid page",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -4398,6 +4695,12 @@
     "text": "It disappears from your list. Once both of you delete it, the chat is gone for good.",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "Item subtotal for all units",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -4607,6 +4910,12 @@
     "text": "Last run",
     "files": [
       "views/me-admin-home.js"
+    ]
+  },
+  {
+    "text": "Latest 20,000 eligible opt-in sealed sales, compared with valuations recorded 1–14 days earlier. This measures the existing valuation engine.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -4855,6 +5164,7 @@
     "files": [
       "views/me-admin-home.js",
       "views/me-data.js",
+      "views/me-receipts.js",
       "views/portfolio-detail.js"
     ]
   },
@@ -4880,6 +5190,12 @@
     "text": "Local Gemma error:",
     "files": [
       "runtime-exact"
+    ]
+  },
+  {
+    "text": "Local comparisons use sales reported in the past 365 days for the same set, condition and sale country. We divide the gross price by the quantity and take the median for each seller, then the median across sellers. This comparison does not change your valuation.",
+    "files": [
+      "methodology.html"
     ]
   },
   {
@@ -4956,6 +5272,12 @@
     "text": "Low-confidence values",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Lower absolute errors are better. Positive bias means the quote was high. A higher share within 10% is better.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5039,6 +5361,8 @@
   {
     "text": "Market",
     "files": [
+      "views/me-admin-reliability.js",
+      "views/me-calibration.js",
       "views/portfolio-detail-market.js",
       "views/portfolio-detail.js"
     ]
@@ -5136,6 +5460,18 @@
     ]
   },
   {
+    "text": "Match at least 80% of verified sales and find an older quote for half the matches.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "Matched",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Matches",
     "files": [
       "views/swaps.js"
@@ -5158,6 +5494,12 @@
     "files": [
       "components/advisor.js",
       "route-meta.js"
+    ]
+  },
+  {
+    "text": "Median error",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5200,6 +5542,12 @@
     "text": "Methodology content is missing",
     "files": [
       "components/methodology.js"
+    ]
+  },
+  {
+    "text": "Metric",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5289,9 +5637,21 @@
     ]
   },
   {
+    "text": "Missing currency rate",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Missing only",
     "files": [
       "components/parts-checklist.js"
+    ]
+  },
+  {
+    "text": "Missing or stale quote",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5328,6 +5688,12 @@
     "text": "More actions",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "More evidence required.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5406,6 +5772,12 @@
     "text": "Near mint",
     "files": [
       "components/copies.js"
+    ]
+  },
+  {
+    "text": "Need 200 matched sales with enough distinct sellers and set families.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5567,7 +5939,8 @@
   {
     "text": "Next",
     "files": [
-      "components/onboarding.js"
+      "components/onboarding.js",
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -5580,6 +5953,12 @@
     "text": "Next image",
     "files": [
       "components/lightbox.js"
+    ]
+  },
+  {
+    "text": "Next page",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -5620,6 +5999,12 @@
     ]
   },
   {
+    "text": "No alerts",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "No community content yet. Add the first review, photo, or fix above.",
     "files": [
       "runtime-exact"
@@ -5650,6 +6035,18 @@
     ]
   },
   {
+    "text": "No eligible sales. You can contribute sealed or complete used sets sold in the last 365 days.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "No eligible verified receipts in these 70 complete days. Today’s sales enter tomorrow.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "No email or phone number needed. You can chat here once the request is sent.",
     "files": [
       "views/swaps.js"
@@ -5671,6 +6068,12 @@
     "text": "No five-year forecasts. Nobody can forecast LEGO prices five years out; pretending otherwise would poison your trust in every other number.",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "No flag",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -5701,6 +6104,12 @@
     "text": "No matches yet. Add sets you would swap away and keep your wishlist up to date. We match you as more collectors join.",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "No matching quotes.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -5795,6 +6204,12 @@
     ]
   },
   {
+    "text": "No receipts on this page.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "No sales recorded this year.",
     "files": [
       "views/me-sales.js"
@@ -5846,6 +6261,12 @@
     "text": "No sets yet. Paste the listing or search above.",
     "files": [
       "views/lot.js"
+    ]
+  },
+  {
+    "text": "No sold source",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -6132,6 +6553,12 @@
     ]
   },
   {
+    "text": "Older quote",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Older sets still marked active.",
     "files": [
       "views/me-admin.js"
@@ -6240,6 +6667,12 @@
     ]
   },
   {
+    "text": "One seller or set family accounts for more than 20% of matches.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "One vault for the people you collect with",
     "files": [
       "views/me.js"
@@ -6249,6 +6682,12 @@
     "text": "One ~2MB download",
     "files": [
       "views/me-admin-config.js"
+    ]
+  },
+  {
+    "text": "Only an admin reviews the image. Review removes it. Unreviewed submissions expire after 30 days. Verified details expire after one year and rejected details after seven days. Daily cleanup removes expired records.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -6333,6 +6772,7 @@
   {
     "text": "Open set",
     "files": [
+      "views/me-admin-reliability.js",
       "views/me-admin.js"
     ]
   },
@@ -6415,6 +6855,18 @@
     ]
   },
   {
+    "text": "Original",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "Original price in USD",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Other metadata",
     "files": [
       "components/contribute.js"
@@ -6430,6 +6882,12 @@
     "text": "Out of credits",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Overall improvement falls short of the target.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -6612,6 +7070,12 @@
     "text": "Per-set refresh, timestamped on the set",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "Period",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -6830,6 +7294,12 @@
     ]
   },
   {
+    "text": "Pre-sale accuracy",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Prefer on-device (falls back to cloud)",
     "files": [
       "views/me-integrations.js"
@@ -6854,9 +7324,21 @@
     ]
   },
   {
+    "text": "Previous",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Previous image",
     "files": [
       "components/lightbox.js"
+    ]
+  },
+  {
+    "text": "Previous page",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -6881,6 +7363,18 @@
     "text": "Price checked",
     "files": [
       "runtime-exact"
+    ]
+  },
+  {
+    "text": "Price doubled",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Price halved",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -6981,6 +7475,12 @@
     ]
   },
   {
+    "text": "Pricing confidence 2.0",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Pricing defaults not loaded yet — try again in a moment.",
     "files": [
       "views/me-admin.js"
@@ -7062,6 +7562,30 @@
     "text": "Privacy Policy",
     "files": [
       "components/legal-sheet.js"
+    ]
+  },
+  {
+    "text": "Private receipt for comparison",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Private receipt preview",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Private research only. No prices change and no sales enter the independent pilot.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "Private sale receipts",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -7281,6 +7805,12 @@
     ]
   },
   {
+    "text": "Read-only catalog scan",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Reading your shelf...",
     "files": [
       "runtime-exact"
@@ -7296,6 +7826,12 @@
     "text": "Ready / no calls",
     "files": [
       "lib/pure.js"
+    ]
+  },
+  {
+    "text": "Ready for independent review",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -7384,9 +7920,33 @@
     ]
   },
   {
+    "text": "Receipt accuracy and shadow prices",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
+    "text": "Receipt currency",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Receipt image",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Receive price alerts on your device even when the app is closed.",
     "files": [
       "views/me-integrations.js"
+    ]
+  },
+  {
+    "text": "Recent period begins",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -7426,6 +7986,12 @@
     ]
   },
   {
+    "text": "Reconnect to send. Receipts cannot be queued offline.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Record sale",
     "files": [
       "components/copies.js"
@@ -7458,6 +8024,12 @@
     ]
   },
   {
+    "text": "Refresh comparison",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Refresh days",
     "files": [
       "views/me-admin.js"
@@ -7482,9 +8054,22 @@
     ]
   },
   {
+    "text": "Regional support",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Reject",
     "files": [
-      "views/me-admin.js"
+      "views/me-admin.js",
+      "views/me-receipts.js"
+    ]
+  },
+  {
+    "text": "Reject exposed personal data, unclear proof, bundles, duplicates or refunds. Either decision removes the image.",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -7509,6 +8094,12 @@
     "text": "Released",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Reliability",
+    "files": [
+      "views/me-admin.js"
     ]
   },
   {
@@ -7940,9 +8531,33 @@
     ]
   },
   {
+    "text": "Review filter",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Review proof",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Review provider diagnostics",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Review quotes",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Review stored valuations across the catalog. Scores measure support for each quote. The scan leaves prices unchanged.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8150,6 +8765,18 @@
     ]
   },
   {
+    "text": "Sale accuracy unavailable. Run the scan again to retry.",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Sale country",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Sale date",
     "files": [
       "components/copies.js"
@@ -8284,9 +8911,33 @@
     ]
   },
   {
+    "text": "Scan cancelled.",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Scan catalog",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Scan incomplete. Run the scan again to retry.",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Scan to add",
     "files": [
       "components/onboarding.js"
+    ]
+  },
+  {
+    "text": "Scan to review this market.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8299,6 +8950,12 @@
     "text": "Scanning and the advisor use",
     "files": [
       "views/me-integrations.js"
+    ]
+  },
+  {
+    "text": "Scanning catalog…",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8320,6 +8977,24 @@
     ]
   },
   {
+    "text": "Score capped for limited or conflicting evidence.",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Score of 70 or more",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Scores need 20 matches, five sellers and five set families. Sparse groups stay hidden.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Scraping",
     "files": [
       "views/me-admin-config.js",
@@ -8336,7 +9011,8 @@
     "text": "Sealed",
     "files": [
       "runtime-exact",
-      "views/lot.js"
+      "views/lot.js",
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8344,6 +9020,12 @@
     "files": [
       "components/copies.js",
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Sealed coverage",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -8479,6 +9161,12 @@
     "text": "Send anyway",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "Send for private review",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -8628,6 +9316,12 @@
     ]
   },
   {
+    "text": "Set number or name",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Set photo",
     "files": [
       "components/lightbox.js",
@@ -8714,6 +9408,12 @@
     ]
   },
   {
+    "text": "Shadow",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Share",
     "files": [
       "lib/native-file-export.js",
@@ -8765,6 +9465,12 @@
     "files": [
       "components/scanner.js",
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Shop",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -8930,6 +9636,12 @@
     ]
   },
   {
+    "text": "Signed bias",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Signed out. Sign back in and reset the PIN from Settings.",
     "files": [
       "views/kids.js"
@@ -9016,6 +9728,12 @@
     ]
   },
   {
+    "text": "Sold evidence",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Sold for",
     "files": [
       "components/copies.js"
@@ -9037,6 +9755,12 @@
     "text": "Sold prices are facts; asking prices are wishes. Sold data leads every valuation. Listing and modeled data may widen the likely range slightly, but they can never move a sold-based headline.",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "Sold through",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -9068,6 +9792,12 @@
     "text": "Some parts were left out: BrickLink has no matching color.",
     "files": [
       "components/parts-checklist.js"
+    ]
+  },
+  {
+    "text": "Some receipts lack a usable historical exchange rate.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -9138,6 +9868,12 @@
     ]
   },
   {
+    "text": "Sources differ by 50% or more",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Sources, roles and freshness",
     "files": [
       "methodology.html"
@@ -9177,6 +9913,12 @@
     "text": "Stale evidence",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Stale or undated",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -9236,7 +9978,8 @@
   {
     "text": "Stopped",
     "files": [
-      "lib/pure.js"
+      "lib/pure.js",
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -9280,6 +10023,12 @@
     "text": "Story, details, anything…",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Strong support",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -9613,6 +10362,12 @@
     ]
   },
   {
+    "text": "The comparison still includes dates before the experiment began.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "The expected price at launch. This is not a secondary-market valuation.",
     "files": [
       "views/portfolio-detail-market.js"
@@ -9652,6 +10407,12 @@
     "text": "The one-sentence version:",
     "files": [
       "methodology.html"
+    ]
+  },
+  {
+    "text": "The original is the same set and grade quoted 1–14 days before sale. The shadow price moves a quarter of the way toward a quote 7–28 days older, capped at 10%. Without that older quote it stays unchanged.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -9729,7 +10490,8 @@
   {
     "text": "Theme",
     "files": [
-      "components/onboarding.js"
+      "components/onboarding.js",
+      "views/me-calibration.js"
     ]
   },
   {
@@ -9884,6 +10646,12 @@
     ]
   },
   {
+    "text": "To merit independent review, median absolute error must fall by two percentage points or more, the 90th percentile must improve and the share within 10% must hold or rise, overall and in both periods.",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "To run one job on its own — catalog imports or PriceCharting bulk — use its",
     "files": [
       "views/me-admin.js"
@@ -9894,6 +10662,12 @@
     "files": [
       "views/me-admin-config.js",
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Too many receipts for one analysis. No partial scores or pricing changes.",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -10109,6 +10883,12 @@
     ]
   },
   {
+    "text": "Unable to open this image. Choose a different file.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Unblock",
     "files": [
       "views/swaps.js"
@@ -10118,6 +10898,12 @@
     "text": "Uncommon",
     "files": [
       "runtime-exact"
+    ]
+  },
+  {
+    "text": "Undo last cover",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -10288,6 +11074,12 @@
     ]
   },
   {
+    "text": "Use the original amount before seller fees. Exclude shipping and tax. Skip bundles and refunded orders.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Use this for a sale recorded by mistake. The set does not come back to your vault.",
     "files": [
       "views/me-sales.js"
@@ -10303,6 +11095,7 @@
     "text": "Used",
     "files": [
       "components/contribute.js",
+      "views/me-admin-reliability.js",
       "views/portfolio-detail-market.js"
     ]
   },
@@ -10313,9 +11106,21 @@
     ]
   },
   {
+    "text": "Used above sealed",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "Used and complete",
     "files": [
       "views/portfolio-detail-market.js"
+    ]
+  },
+  {
+    "text": "Used coverage",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -10458,6 +11263,12 @@
     ]
   },
   {
+    "text": "Verified",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Verified independent sold families",
     "files": [
       "views/me-admin.js"
@@ -10479,6 +11290,12 @@
     "text": "Verify PriceCharting mappings",
     "files": [
       "views/me-admin-config.js"
+    ]
+  },
+  {
+    "text": "Verify sale",
+    "files": [
+      "views/me-receipts.js"
     ]
   },
   {
@@ -10506,6 +11323,18 @@
     ]
   },
   {
+    "text": "Volume",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "Volume unknown",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "WALK AWAY",
     "files": [
       "components/scanner.js"
@@ -10524,9 +11353,21 @@
     ]
   },
   {
+    "text": "Wait for the preview or choose a smaller image.",
+    "files": [
+      "views/me-receipts.js"
+    ]
+  },
+  {
     "text": "Waiting",
     "files": [
       "lib/pure.js"
+    ]
+  },
+  {
+    "text": "Waiting for 20 dated sealed sales from at least five contributors.",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -10704,6 +11545,12 @@
     ]
   },
   {
+    "text": "Why the experiment is on hold",
+    "files": [
+      "views/me-calibration.js"
+    ]
+  },
+  {
     "text": "Wide range",
     "files": [
       "views/portfolio-detail-market.js"
@@ -10720,6 +11567,7 @@
   {
     "text": "Withdraw",
     "files": [
+      "views/me-receipts.js",
       "views/swaps.js"
     ]
   },
@@ -10727,6 +11575,12 @@
     "text": "Withdrawn",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "Within 10%",
+    "files": [
+      "views/me-calibration.js"
     ]
   },
   {
@@ -12445,6 +13299,12 @@
     ]
   },
   {
+    "text": "data-change aria-label=",
+    "files": [
+      "views/resale.js"
+    ]
+  },
+  {
     "text": "detail-card bv-passport__flip",
     "files": [
       "views/portfolio-detail.js"
@@ -12559,6 +13419,18 @@
     ]
   },
   {
+    "text": "grade matched",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
+    "text": "grade uncertain",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "grant supporter status to",
     "files": [
       "runtime-exact"
@@ -12571,7 +13443,7 @@
     ]
   },
   {
-    "text": "have contributed, always anonymized (only medians and ranges are ever stored), and outlier-trimmed like every other source. As the community grows, this becomes a sold-price source that no marketplace outage or scraper block can take away.",
+    "text": "have contributed. Individual transactions stay private.",
     "files": [
       "methodology.html"
     ]
@@ -12580,6 +13452,12 @@
     "text": "have sets",
     "files": [
       "views/me-admin-home.js"
+    ]
+  },
+  {
+    "text": "identity uncertain",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {
@@ -12829,6 +13707,12 @@
     ]
   },
   {
+    "text": "q.score ? '",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "quantity must be an integer from 1 to 9999",
     "files": [
       "lib/minifig-holding.js"
@@ -12908,6 +13792,12 @@
     ]
   },
   {
+    "text": "stale or undated",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "story-item bv-story__item",
     "files": [
       "views/portfolio-detail.js"
@@ -12968,6 +13858,12 @@
     ]
   },
   {
+    "text": "with prior snapshots",
+    "files": [
+      "views/me-admin-reliability.js"
+    ]
+  },
+  {
     "text": "with sets",
     "files": [
       "views/me-admin-home.js"
@@ -12989,6 +13885,12 @@
     "text": "your profile",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "· Check freshness",
+    "files": [
+      "views/me-admin-reliability.js"
     ]
   },
   {

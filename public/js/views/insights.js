@@ -6,7 +6,8 @@
 // "Insights" tab.
 import { $, $$, escapeHtml, fmtMoney, fmtShortDate, haptic, snackbar, setHue } from '../utils.js';
 import { state, earlyAccessPro } from '../state.js';
-import { getSessionUserId } from '../api.js';
+import { resalePanel } from './resale.js';
+import { getSessionOwnerSnapshot, getSessionUserId } from '../api.js';
 import { t, tPlural } from '../lib/i18n.js';
 import { computeSpreadSignals, distinctHues } from '../lib/pure.js';
 import { vaultTotals, themeAllocation, retirementRadar, gainersAndLosers, clipHistory } from '../lib/vault-insights.js';
@@ -25,6 +26,10 @@ const RANGES = [
 ];
 const RANGE_LABEL_KEYS = { '1M': 'bvSet.range1m', '3M': 'bvSet.range3m', '1Y': 'bvSet.range1y' };
 let range = '3M';
+window.addEventListener('bv:owner-changed', () => {
+  range = '3M';
+  $('#insightsPage')?.remove();
+});
 
 const esc = escapeHtml;
 
@@ -32,14 +37,26 @@ export async function renderInsights() {
   const root = $('#root');
   if (!root) return;
   if (!state.portfolio) root.innerHTML = `<main class="bv-page no-nav vault-insights" aria-busy="true">${topbar({ title: t('bvVault.insights'), back: 'history' })}${skeletonRows(4)}</main>`;
+  const generation = getSessionOwnerSnapshot().generation;
   const { loadPortfolioData, fetchVaultChanges, pval } = await import('./portfolio.js');
+  if (generation !== getSessionOwnerSnapshot().generation) return;
   await loadPortfolioData();
-  if (location.hash.split('?')[0] !== '#/insights') return;
+  if (generation !== getSessionOwnerSnapshot().generation || location.hash.split('?')[0] !== '#/insights') return;
   paint(pval);
   // Realized gains and sale markers come from the What changed digest.
+  const panel = $('#resalePanel');
   fetchVaultChanges().then((data) => {
-    if (!data || location.hash.split('?')[0] !== '#/insights') return;
-    paint(pval);
+    const page = panel?.closest('#insightsPage');
+    if (!data || generation !== getSessionOwnerSnapshot().generation || !page?.isConnected || location.hash.split('?')[0] !== '#/insights') return;
+    // The digest affects only markers and realized gains. Keep focus and any
+    // scenario inputs intact if it arrives while the collector is typing.
+    const chart = page.querySelector('.insights-cell--chart');
+    const stats = page.querySelector('.insights-cell--stats');
+    if (chart && stats) {
+      chart.innerHTML = chartCard();
+      stats.innerHTML = statsGrid(vaultTotals(state.portfolio?.items || [], pval));
+      wireChartScrub();
+    }
   }).catch(() => {});
 }
 
@@ -50,7 +67,7 @@ function realized() {
   return p.realized_gain != null ? { gain: p.realized_gain, sales: p.realized_sales ?? 1, items: [] } : null;
 }
 
-function paint(pval) {
+function paint(pval, scenario) {
   const p = state.portfolio || { items: [] };
   const items = p.items || [];
   const totals = vaultTotals(items, pval);
@@ -70,6 +87,7 @@ function paint(pval) {
     <div class="insights-board">
       <div class="insights-cell insights-cell--chart">${chartCard()}</div>
       <div class="insights-cell insights-cell--stats">${statsGrid(totals)}</div>
+      <div data-resale-slot></div>
       <div class="insights-cell">${themeCard(items, pval)}</div>
       <div class="insights-cell">${radarCard(items)}${confidenceCard(p)}</div>
       <div class="insights-cell">${gainersCard(items, pval)}</div>
@@ -79,6 +97,7 @@ function paint(pval) {
       <div id="insightsPanelContent">${renderInsightsTab(items, state.historyPro)}</div>
     </section>
   </main>`;
+  $('#insightsPage [data-resale-slot]').replaceWith(scenario || resalePanel(items, totals));
   wire(pval);
   if (scroll > 0) requestAnimationFrame(() => window.scrollTo(0, scroll));
 }
@@ -195,8 +214,8 @@ function statsGrid(totals) {
   const hasSales = !!(r && r.sales);
   return `<div class="insights-stats${hasSales ? '' : ' insights-stats--3'}">
     ${stat(t('bvVault.statValue'), moneyWhole(state.portfolio?.total_value ?? totals.value))}
-    ${stat(t('bvVault.statPaid'), totals.paid > 0 || totals.pricedValue > 0 ? moneyWhole(totals.paid) : '—')}
-    ${stat(t('bvVault.statPaper'), totals.paid > 0 || totals.pricedValue > 0 ? moneyWholeSigned(totals.paperGain) : '—', tone(totals.paperGain))}
+    ${stat(t('bvVault.statPaid'), totals.costUnits ? moneyWhole(totals.paid) : '—')}
+    ${stat(t('bvVault.statPaper'), moneyWholeSigned(totals.paperGain), tone(totals.paperGain))}
     ${hasSales ? stat(tPlural('bvVault.statRealized', Number(r.sales)), moneyWholeSigned(Number(r.gain) || 0), tone(Number(r.gain))) : ''}
   </div>`;
 }
@@ -381,7 +400,7 @@ function wire(pval) {
     if (range === b.dataset.r) return;
     range = b.dataset.r;
     haptic('light');
-    paint(pval);
+    paint(pval, $('#resalePanel'));
   }));
   $('#insightsUpgradeBtn')?.addEventListener('click', openProOptions);
   $$('#insightsPage [data-legal-sheet]').forEach(el => el.addEventListener('click', () => openLegalSheet(el.dataset.legalSheet)));

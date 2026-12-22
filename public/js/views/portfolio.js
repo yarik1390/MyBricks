@@ -14,9 +14,9 @@ import { getModePref } from '../theme.js';
 import { t, tPlural, getLocale, intlLocale } from '../lib/i18n.js';
 import { pricechartingSourceLinkLabel } from '../lib/partner-attribution.js';
 import { readCollectorPreferences, writeCollectorPreferences } from '../lib/collector-preferences.js';
-import { vaultTotals, changesWindowDays, changeSinceFromSnapshots, changeItems, clipHistory, themeAllocation, gainersAndLosers } from '../lib/vault-insights.js';
+import { holdingPerformance, vaultTotals, changesWindowDays, changeSinceFromSnapshots, changeItems, clipHistory, themeAllocation, gainersAndLosers } from '../lib/vault-insights.js';
 import { icon, sparkline, delta as deltaChip, emptyState, btn, banner, skeletonRows, chip } from '../ui/kit.js';
-import { setTile, gainPct, setThumb, setColor } from '../ui/set-ui.js';
+import { setTile, setThumb, setColor } from '../ui/set-ui.js';
 import { emptyShelfHTML, wireEmptyShelf } from '../ui/empty-shelf.js';
 import { questTeaserHTML, cachedQuests, loadQuestTeaser } from './quests.js';
 import { vaultTopbar, vaultSearchRow, sortButton, layoutSeg, vaultToolbar, openChoiceSheet, openActionSheet, vaultSetRow, vaultListHead, moneyWhole, moneyWholeSigned, holdingValue } from '../ui/vault-ui.js';
@@ -42,8 +42,7 @@ let searchOpen = false;
 export async function renderPortfolio() {
   const servedFromCache = !!state.portfolio;
   if (!state.portfolio) $("#root").innerHTML = vaultSkeleton();
-  await loadPortfolioData();
-  if (!onVaultRoute()) return;
+  if (!await loadPortfolioData() || !onVaultRoute()) return;
   paintPortfolio();
   loadVaultChanges();
   if (!isGuestMode()) loadQuestTeaser();
@@ -58,14 +57,19 @@ export async function renderPortfolio() {
  */
 export async function loadPortfolioData() {
   if (state.portfolio) return state.portfolio;
+  const owner = getSessionOwnerSnapshot();
+  const stale = () => owner.generation !== getSessionOwnerSnapshot().generation;
   // Fetch collection independently — if history or wishlist fail the vault
   // still renders correctly (they were in one Promise.all before, causing any
   // single failure to blank the whole vault while /api/me still showed the count).
   try {
-    state.portfolio = await api("/api/collection");
+    const collection = await api("/api/collection");
+    if (stale()) return null;
+    state.portfolio = collection;
     bvIDB.set('portfolio', { data: state.portfolio, ts: Date.now(), userId: getSessionUserId() }).catch(() => {});
     markValuesFresh();
   } catch (e) {
+    if (stale()) return null;
     toast(t('portfolio.collectionLoadFailed', { error: e.message || e }), "error");
     state.portfolio = { items: [], total_value: 0, total_paid: 0, count: 0, _loadFailed: true };
   }
@@ -74,6 +78,7 @@ export async function loadPortfolioData() {
     api("/api/collection/history?days=365").catch(() => null),
     api("/api/wishlist").catch(() => null),
   ]);
+  if (stale()) return null;
   state.portfolioHistory = hist ? (hist.snapshots || []) : (state.portfolioHistory || []);
   // Server-declared tier for the history window (free = 90 days, Pro = 365).
   // Drives the Insights range gate instead of silently truncating the chart.
@@ -102,6 +107,7 @@ async function _revalidatePortfolio({ retry = false } = {}) {
   if (_revalidating) { if (retry) _revalidateAgain = true; return; }
   _revalidating = true;
   _revalidateAgain = false;
+  const generation = getSessionOwnerSnapshot().generation;
   const token = state._revalToken || 0;
   // "Updating prices" while the saved values are refreshed (canvas: Syncing) —
   // once the refresh is actually slow. Shown at once, it flashed on every
@@ -110,7 +116,7 @@ async function _revalidatePortfolio({ retry = false } = {}) {
   const syncLine = online ? setTimeout(() => setSyncState({ active: true, done: 0, total: 0 }), SYNC_LINE_DELAY_MS) : 0;
   try {
     const fresh = await api("/api/collection");
-    if ((state._revalToken || 0) !== token) return; // mutation happened mid-flight
+    if (generation !== getSessionOwnerSnapshot().generation || (state._revalToken || 0) !== token) return; // mutation happened mid-flight
     const prev = state.portfolio;
     const changed = !prev
       || prev.count !== fresh.count
@@ -120,7 +126,13 @@ async function _revalidatePortfolio({ retry = false } = {}) {
     markValuesFresh();
     const slot = document.getElementById('bvReachSlot');
     if (slot) slot.innerHTML = '';
-    if (changed && onVaultRoute() && !state.selectionMode) paintPortfolio();
+    if (onVaultRoute() && !state.selectionMode) {
+      // A new cost or a different condition can leave total_value unchanged.
+      const before = vaultTotals(prev?.items || [], pval);
+      const after = vaultTotals(fresh.items || [], pval);
+      if (changed || before.costUnits !== after.costUnits || before.paid !== after.paid ||
+          before.paperGain !== after.paperGain || before.matchedPaid !== after.matchedPaid) paintPortfolio();
+    }
   } catch {
     // Offline: keep the saved values; the offline banner explains. Online but
     // unreachable: say so, keep the saved values and offer Retry.
@@ -139,8 +151,7 @@ async function _revalidatePortfolio({ retry = false } = {}) {
 
 const onVaultRoute = () => { const hash = location.hash.replace("#", "").split("?")[0] || "/"; return hash === "/" || hash === ""; };
 
-// Portfolio value basis (see holdingValue): used holdings are worth their
-// used-market price; new/sealed keep the blended fair value.
+// Use the saved condition quote, including identified estimates, in every total.
 export function pval(x) {
   return holdingValue(x);
 }
@@ -288,14 +299,13 @@ const currentLayout = () => (state.selectionMode ? 'list' : readCollectorPrefere
 function rowHTML(item) {
   const value = pval(item);
   const qty = Number(item.quantity) || 1;
-  const known = item.purchase_price != null && item.purchase_price !== '' && Number(item.purchase_price) >= 0;
-  const pct = known ? gainPct(value, item.purchase_price) : null;
+  const { pct, costUnits } = holdingPerformance(item);
   const ref = String(item.id || item.set_num);
   return vaultSetRow(item, {
     value, qty, id: ref,
     deltaPct: pct,
     columns: true,
-    hintHref: known ? null : `#/set/${encodeURIComponent(item.set_num)}/edit`,
+    hintHref: costUnits === qty ? null : `#/set/${encodeURIComponent(item.set_num)}/${item.copy_groups ? 'passport' : 'edit'}`,
     selecting: state.selectionMode,
     selected: state.selectedSets.has(ref),
   });
@@ -304,8 +314,7 @@ function rowHTML(item) {
 function tileHTML(item) {
   const qty = Number(item.quantity) || 1;
   const value = pval(item);
-  const known = item.purchase_price != null && item.purchase_price !== '' && Number(item.purchase_price) >= 0;
-  const pct = known ? gainPct(value, item.purchase_price) : null;
+  const { pct } = holdingPerformance(item);
   const footHtml = pct != null && Number.isFinite(Number(pct))
     ? deltaChip(Number(pct), { srUp: t('bvCommon.upPct', { pct: Math.abs(pct).toFixed(1) }), srDown: t('bvCommon.downPct', { pct: Math.abs(pct).toFixed(1) }) })
     : '';
@@ -427,11 +436,12 @@ function heroSubHTML(totals) {
   const realized = state.vaultChanges?.data?.realized || (state.portfolio?.realized_gain != null ? { gain: state.portfolio.realized_gain, sales: state.portfolio.realized_sales ?? 1 } : null);
   const note = realized && Number(realized.sales) > 0
     ? tPlural('bvVault.realizedFrom', Number(realized.sales), { amount: moneyWholeSigned(Number(realized.gain) || 0) })
-    : (!(totals.paid > 0 || totals.pricedValue > 0) ? t('bvVault.addPricesForGain') : '');
-  const priced = totals.paid > 0;
+    : (!totals.costUnits ? t('bvVault.addPricesForGain') : '');
+  const priced = totals.paperGain != null;
   const gainCls = priced && totals.paperGain !== 0 ? (totals.paperGain > 0 ? 'up' : 'down') : '';
   const stat = (label, value, cls = '') => `<span>${escapeHtml(label)}<b${cls ? ` class="${cls}"` : ''}>${escapeHtml(value)}</b></span>`;
-  return `<span class="dp-hero-stats">${stat(t('dp.paid'), priced ? moneyWhole(totals.paid) : '—')}${stat(t('dp.gain'), priced ? moneyWholeSigned(totals.paperGain) : '—', gainCls)}${stat(t('dp.sets'), String(totals.holdings || 0))}</span>`
+  return `<span class="dp-hero-stats">${stat(t('dp.paid'), totals.costUnits ? moneyWhole(totals.paid) : '—')}${stat(t('dp.gain'), priced ? moneyWholeSigned(totals.paperGain) : '—', gainCls)}${stat(t('dp.sets'), String(totals.holdings || 0))}</span>`
+    + (totals.proxyValue > 0 ? `<span class="dp-hero-note">${escapeHtml(t('bvSet.estimatedValue'))} · ${escapeHtml(moneyWhole(totals.proxyValue))} / ${escapeHtml(moneyWhole(totals.value))}</span>` : '')
     + (note ? `<span class="dp-hero-note">${escapeHtml(note)}</span>` : '');
 }
 

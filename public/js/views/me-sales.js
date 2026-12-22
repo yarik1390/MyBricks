@@ -6,7 +6,8 @@
 // sold for. Data: GET /api/sales and /api/sales/value-check.
 import { $, $$, escapeHtml, haptic, toast, fmtMoney, capturedMoneyContext } from '../utils.js';
 import { state } from '../state.js';
-import { api } from '../api.js';
+import { api, isGuestMode } from '../api.js';
+import { wireSaleReceipts } from './me-receipts.js';
 import { t } from '../lib/i18n.js';
 import { topbar, btn, card, seg, skeletonRows } from '../ui/kit.js';
 import { confirmSheet } from '../components/sheet.js';
@@ -54,10 +55,11 @@ function rowsHTML(rows) {
 
 function checkHTML(c) {
   if (!c) return '';
+  const method = t('bvSet.checkMethod');
   const body = c.ready
     ? `<p>${escapeHtml(t('sales.checkReady', { sales: Number(c.sales), w10: Number(c.within_10_pct), w20: Number(c.within_20_pct), miss: Number(c.median_abs_error_pct) }))}</p>`
-    : `<p>${escapeHtml(t('sales.checkPending', { min: Number(c.min_sales), sales: Number(c.sales) }))}</p>`;
-  return `<h2 class="bv-h2">How close our values are</h2>${card(`${body}<p class="bv-field__help">Each sale is compared with the value we showed on the day it sold. Every sale you record makes this check, and our prices, more accurate.</p>`, { cls: 'bv-sales__check' })}`;
+    : `<p>${escapeHtml(t('bvSet.checkMinimum', { min: Number(c.min_sales) }))}</p>`;
+  return `<h2 class="bv-h2">How close our values are</h2>${card(`${body}<p class="bv-field__help">${escapeHtml(method)}</p>`, { cls: 'bv-sales__check' })}`;
 }
 
 function paint(me) {
@@ -77,8 +79,10 @@ function paint(me) {
            </div>`
         : card(`<p>${escapeHtml(t('sales.locked'))}</p>${btn('Unlock with Pro', { icon: 'star', href: '#/pro', full: true })}`, { cls: 'bv-sales__locked' })}
       <p class="bv-foot">Long-term means held more than a year. Tax rules differ by country, so this is a record of your numbers, not tax advice.</p>
+      ${me && !me.is_guest && !isGuestMode() ? '<div id="saleReceipts"></div>' : ''}
       ${checkHTML(check)}
     </main>`;
+  if ($('#saleReceipts')) wireSaleReceipts($('#saleReceipts'));
   $$('#salesPage [data-year]').forEach((b) => b.addEventListener('click', () => {
     const y = Number(b.dataset.year);
     if (y === data.year) return;

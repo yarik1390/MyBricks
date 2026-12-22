@@ -669,6 +669,24 @@ export const TABLE_DDL: Record<string, string> = {
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   deleted_at DATETIME
 )`,
+  sale_receipts: `CREATE TABLE IF NOT EXISTS sale_receipts (
+  id TEXT PRIMARY KEY NOT NULL,
+  sale_id INTEGER NOT NULL UNIQUE REFERENCES realized_sales(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  market TEXT NOT NULL,
+  venue TEXT NOT NULL CHECK(venue IN ('direct','shop','ebay_market','bricklink')),
+  currency TEXT NOT NULL CHECK(currency IN ('USD','EUR','GBP','CAD','AUD')),
+  subtotal_cents INTEGER NOT NULL CHECK(subtotal_cents > 0),
+  image_hash TEXT NOT NULL UNIQUE,
+  image TEXT,
+  consent_version TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at TEXT NOT NULL,
+  reviewed_at TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','verified','rejected')),
+  CHECK((status='pending' AND image IS NOT NULL AND reviewed_at IS NULL)
+     OR (status!='pending' AND image IS NULL AND reviewed_at IS NOT NULL))
+)`,
   realized_sales: `CREATE TABLE IF NOT EXISTS realized_sales (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
@@ -681,6 +699,8 @@ export const TABLE_DDL: Record<string, string> = {
   sold_fees REAL,
   sold_at DATE NOT NULL,
   value_at_sale REAL,
+  value_snapshot_date DATE,
+  sale_market TEXT,
   source TEXT NOT NULL DEFAULT 'holding',
   source_ref TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

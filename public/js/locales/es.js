@@ -1,5 +1,44 @@
 /** Spanish. Missing keys fall back to English (see lib/i18n.js). */
 export const es = {
+  resale: {
+    title: "Distribución del valor",
+    largest: "Sets de mayor valor",
+    share: "Porcentaje del valor de reventa",
+    coverage: "Ejemplares con coste registrado",
+    proxy: "Estimación basada en otros estados",
+    skipped: "Ejemplares excluidos · {count}",
+    none: "No hay precios de reventa válidos para esta selección.",
+    limits: "Se excluyen los sets sin lanzar, incompletos o sin precio. Para calcular la ganancia y la reventa se usan el estado y el coste de cada ejemplar registrado individualmente. El valor de la colección usa el estado predominante de cada set.",
+    gaps: "Añadir costes pendientes",
+    edit: "Añadir el coste de {name}",
+    sim: "¿Y si vendo?",
+    scope: "Tema",
+    all: "Todos los temas",
+    unknown: "Sin tema",
+    include: "Incluir estimaciones basadas en otros estados",
+    price: "Variación del precio de venta",
+    fee: "Comisión de venta (%)",
+    shipping: "Envío por ejemplar ({currency})",
+    badFee: "Introduce una comisión del 0 al 99,99 %.",
+    badShip: "Introduce un importe no negativo con dos decimales como máximo.",
+    reset: "Restablecer simulación",
+    fallback: "Tipo de cambio no disponible. El cálculo se hará en USD.",
+    note: "Simulación antes de impuestos. La comisión se aplica al precio de venta y el envío se cobra por ejemplar. La simulación no registra ninguna venta.",
+    units: "Ejemplares incluidos · {count}",
+    value: "Estimación actual",
+    gross: "Precio bruto de venta",
+    fees: "Comisiones de venta",
+    postage: "Envío",
+    net: "Ingresos netos",
+    matched: "Coste conocido · {known} de {total}",
+    matchedNet: "Ingresos de estos ejemplares",
+    paid: "Coste registrado",
+    gain: "Ganancia o pérdida neta",
+    roi: "Rentabilidad sobre el coste",
+    breakEven: "Precio bruto para cubrir costes",
+    needCost: "Añade precios de compra para calcular la ganancia y el punto de equilibrio.",
+    partial: "La ganancia latente solo incluye ejemplares con coste y precio de reventa.",
+  },
   bvCommon: {
     comingSoon: 'Próximamente',
     retired: 'Retirado',
@@ -411,7 +450,15 @@ export const es = {
     saved: 'Guardado',
     saveTarget: 'Guardar objetivo',
     saleTitle: 'Registrar la venta',
-    saleNote: 'El set sale de tu bóveda y la ganancia pasa a Estadísticas. Los precios de venta también mejoran los valores de la comunidad: anónimos, nunca se muestran por separado.',
+    invalidSaleDate: "Introduce una fecha de venta válida que no sea posterior a hoy.",
+    invalidSaleMarket: "Elige un país de la lista o deja el campo en blanco.",
+    saleMarket: "País de venta (opcional)",
+    marketUnknown: "Sin especificar",
+    regionalMedian: "{market} · {condition} · Mediana por set de {price} en {sales} ventas declaradas en 365 días. Cada vendedor tiene el mismo peso.",
+    regionalPending: "{market} · {condition} · Faltan ventas declaradas para calcular la mediana local.",
+    checkMethod: "Comparamos las ventas compartidas de sets precintados con la última estimación entre 1 y 14 días antes de cada venta.",
+    checkMinimum: "Se necesitan {min} ventas válidas de al menos cinco coleccionistas en el último año.",
+    saleNote: "El set sale de tu bóveda y la ganancia aparece en Estadísticas. Si activas Compartir precios, la venta puede contribuir a estadísticas anónimas.",
     saleDate: 'Fecha',
     reviews: 'Reseñas',
     retiringSoon: 'Se retira pronto',
@@ -1879,7 +1926,7 @@ Object.assign(es.contributions, {
 
 // Sold-or-remove prompt and the BrickLink sales import.
 Object.assign(es.bvSet, {"removeAskTitle": "¿Lo vendiste?", "removeAskSub": "Si {name} se vendió, añade el precio. Es privado y solo ayuda a los valores de todos como media anónima.", "removeAskSold": "Sí, registrar la venta", "removeAskJust": "No, solo quitarlo"});
-Object.assign(es.data, {"blSalesTitle": "Importar ventas de BrickLink", "blSalesSub": "Exporta “Orders Received” de tu tienda BrickLink en CSV. Los sets vendidos salen de tu bóveda con su precio de venta y cuentan en las ganancias realizadas. Los precios también contribuyen a las medianas anónimas de la comunidad, publicadas solo cuando al menos cinco coleccionistas hayan contribuido.", "blSalesPick": "Elegir CSV de ventas", "blSalesImport": "Importar ventas", "blSalesResult": "✓ {sold}, {skipped}. {errors}", "salesRecordedCountOne": "{n} venta registrada", "salesRecordedCountOther": "{n} ventas registradas"});
+Object.assign(es.data, {"blSalesTitle": "Importar ventas de BrickLink", "blSalesSub": "Exporta «Orders Received» de BrickLink en CSV. Los sets vendidos salen de tu colección y cuentan para las ganancias realizadas. Los precios importados se excluyen de las medianas de la comunidad porque BrickLink no confirma si el set está precintado o completo.", "blSalesPick": "Elegir CSV de ventas", "blSalesImport": "Importar ventas", "blSalesResult": "✓ {sold}, {skipped}. {errors}", "salesRecordedCountOne": "{n} venta registrada", "salesRecordedCountOther": "{n} ventas registradas"});
 // Set page → Your copies (components/copies.js).
 es.copies = {"paid": "Pagado {price}", "soldToast": "Vendido por {price}", "editN": "Editar copia {index}", "sellN": "Vender copia {index}", "boxGrade": "Caja: {grade}", "boxShare": "Suele alcanzar cerca del {share} % del precio de una caja impecable"};
 // Sales & taxes (views/me-sales.js).
@@ -1918,9 +1965,17 @@ Object.assign(es.detail, {"estimateAccNew": "Estimación de nuestro modelo a par
 es.dp = {"paid": "Pagado", "gain": "Ganancia", "sets": "Sets", "today": "Hoy", "daysAgoOne": "hace {n} día", "daysAgoOther": "hace {n} días", "biggestMovers": "Mayores cambios", "sinceBought": "Desde la compra", "radarRetiredOne": "set ya retirado", "radarRetiredOther": "sets ya retirados", "radarRetiringOne": "se retira pronto de LEGO.com", "radarRetiringOther": "se retiran pronto de LEGO.com", "available": "Disponible", "status": "Estado", "setAlert": "Crear alerta", "toBuyAll": "Comprar todo", "priceAlerts": "Alertas de precio", "retBannerOne": "{n} de tus sets dejará LEGO.com pronto", "retBannerOther": "{n} de tus sets dejarán LEGO.com pronto", "retBannerSub": "Hoy valen {amount}. Los sets retirados suelen subir de valor.", "seeAll": "Ver todos", "hide": "Ocultar", "swapEmpty": "Nada todavía. Aun así puedes ofrecer un set.", "earlyAccess": "Acceso anticipado", "setFound": "Set encontrado", "marketValueLower": "valor de mercado", "marketValue": "Valor de mercado", "retailPrice": "Precio de venta", "other": "Otro", "typeAmount": "Escribir importe", "checkThis": "Revisa este", "pointAt": "Apunta la cámara a…", "tileBarcode": "Lo más rápido, para sets en caja", "tilePhoto": "Montado, suelto o en caja", "tileShelf": "Todas las cajas en una foto", "quotaDay": "Los escaneos de códigos de barras son ilimitados. Escaneos de foto restantes hoy: {photo}. Escaneos de estantería restantes hoy: {shelf}.", "quotaMonth": "Los escaneos de códigos de barras son ilimitados. Escaneos de foto restantes hoy: {photo}. Escaneos de estantería restantes este mes: {shelf}.", "gallery": "Galería", "typeNumber": "Escribir número", "loginHead": "Toda tu colección, valorada cada día.", "loginBody": "Valores de mercado diarios de miles de sets LEGO, avisos de retirada y una lista de deseos que te avisa cuando baja el precio."};
 
 // Data & import → Share prices (community comps consent).
-Object.assign(es.data, {"shareTitle": "Compartir precios", "shareLabel": "Compartir mis precios de forma anónima", "shareSub": "Lo que pagaste y por lo que vendiste ayuda a valorar los sets para todos. Solo se publican medianas, y solo cuando al menos cinco coleccionistas comparten un set. Desactivado por defecto.", "shareOn": "Gracias: tus precios ya cuentan para las medianas de la comunidad", "shareOff": "Tus precios ya no se comparten", "blSalesSub": "Exporta «Orders Received» de tu tienda de BrickLink como CSV. Los sets vendidos salen de tu colección con su precio de venta, que cuenta para las ganancias realizadas. Si activas Compartir precios, también cuentan para las medianas anónimas de la comunidad."});
+Object.assign(es.data, {"shareTitle": "Compartir precios", "shareLabel": "Compartir mis precios de forma anónima", "shareSub": "Lo que pagaste y por lo que vendiste ayuda a valorar los sets para todos. Solo se publican medianas, y solo cuando al menos cinco coleccionistas comparten un set. Desactivado por defecto.", "shareOn": "Gracias: tus precios ya cuentan para las medianas de la comunidad", "shareOff": "Tus precios ya no se comparten", "blSalesSub": "Exporta «Orders Received» de BrickLink en CSV. Los sets vendidos salen de tu colección y cuentan para las ganancias realizadas. Los precios importados se excluyen de las medianas de la comunidad porque BrickLink no confirma si el set está precintado o completo."});
 Object.assign(es.data, {"trainTitle": "Reconocimiento de fotos", "trainLabel": "Ayudar a mejorar el reconocimiento de fotos", "trainSub": "Guardar las fotos que escaneas, con el set que añades después, para entrenar el reconocimiento propio de BricksVault. Se guardan en privado y nunca se muestran ni se comparten. Las fotos de las que no añades un set se borran a los 30 días. Al desactivarlo se borran todas. Desactivado por defecto.", "trainOn": "¡Gracias! Tus próximos escaneos de fotos ayudarán a entrenar el reconocimiento", "trainOff": "Tus fotos de escaneo se han borrado y ya no se guardan"});
 
 // Deep-testing fixes (2026-11-13): sale of several copies, purchase checks,
 // US retail label, list catalog check, empty display name.
 es.qa = {"soldForAllOne": "Vendido por, las {n} copias", "soldForAllHelpOne": "Esto registra la venta de las {n} copias. ¿Vendiste solo una? Usa Vender en esa copia, en Tus copias.", "soldForAllOther": "Vendido por, las {n} copias", "soldForAllHelpOther": "Esto registra la venta de las {n} copias. ¿Vendiste solo una? Usa Vender en esa copia, en Tus copias.", "futureDate": "La fecha de compra no puede ser futura.", "priceTooHigh": "Ese precio parece un error. Revisa el importe.", "priceHighTitle": "¿Es correcto ese precio?", "priceHighBody": "Has introducido {price}, muy por encima del valor del set ({value}).", "retailUs": "PVP en EE. UU.", "listUnknown": "No está en el catálogo: {sets}. Revisa los números de set.", "nameEmpty": "Escribe un nombre. No puede estar vacío."};
+
+Object.assign(es.admin, {
+  "reviewError": "Error absoluto mediano del {pct} %",
+  "reviewAccuracy": "Dentro del 10 % {hit} % · Sesgo mediano {bias} % · Ventas {sales}",
+  "reviewSource": "Recientes, verificados y del mismo estado {usable}/{seen} · Discrepancias {conflicts}/{pairs}",
+  "reviewProgress": "Análisis · Sets revisados {sets}",
+  "reviewComplete": "Listo · Sets {sets} · Valoraciones {quotes} · {market}"
+});

@@ -4,9 +4,29 @@
 
 import { seedFilterSort, barcodeCandidates } from './pure.js';
 
+// Match the maximum stale window of the offline catalog endpoint.
+export function seedIsFresh(json, now = Date.now()) {
+  const age = now - Date.parse(json?.generated_at);
+  return json?.model_version === 'v5' && !!json.valuation_generation &&
+    age >= -5 * 60_000 && age <= 7 * 86400_000;
+}
+
+// Offline identification, retail and barcodes remain useful after resale
+// estimates expire. Allowlist metadata so new price fields cannot leak.
+function metadataOnly(row) {
+  const out = { value_withheld: true };
+  for (const key of ['set_num', 'name', 'year', 'theme', 'subtheme', 'pieces', 'minifigs',
+    'image_url', 'retired', 'lego_retiring_soon', 'barcodes', 'retail_price']) {
+    if (row[key] != null) out[key] = row[key];
+  }
+  return out;
+}
+
 /** Build the in-memory index from the parsed JSON. */
 export function indexSeed(json) {
-  const sets = Array.isArray(json?.sets) ? json.sets : [];
+  const fresh = seedIsFresh(json);
+  const sets = Array.isArray(json?.sets) ? json.sets.map(row =>
+    fresh && !row.value_withheld ? row : metadataOnly(row)) : [];
   const byNum = new Map(sets.map((s) => [String(s.set_num), s]));
   return { generated_at: json?.generated_at || null, count: sets.length, sets, byNum };
 }

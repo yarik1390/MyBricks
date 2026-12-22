@@ -1,5 +1,9 @@
+import { runReceiptCalibration } from '../lib/receipt-calibration';
+import { reliabilityPage } from '../lib/pricing-reliability';
+import { RETAIL_MARKETS } from '../lib/edge-cache';
 import { Hono } from 'hono';
 import { WORKERS_AI_SCAN_MODEL } from '../lib/workers-ai';
+import { receiptReviewRoute } from './sale-receipts';
 import { requireAdmin } from '../auth';
 import { importSets, importFigs } from '../jobs/import-catalog';
 import { nextBackfillPage, runBackfillUpc } from '../jobs/backfill-upc';
@@ -55,6 +59,7 @@ const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 app.use('*', requireAdmin);
 app.use('*', auditAdminMutation);
+app.route('/sale-receipts', receiptReviewRoute);
 
 
 app.post('/import-rebrickable', async (c) => {
@@ -794,7 +799,21 @@ app.get('/pricing/benchmark', async (c) => {
   return c.json({ ok: true, benchmark: result });
 });
 
+// Admin research only. No user-supplied observations or model parameters.
+app.get('/pricing/receipt-calibration', async c => {
+  c.header('Cache-Control', 'private, no-store');
+  return c.json(await runReceiptCalibration(c.env.DB));
+});
+
 // Pricing Center: compact operational views over the normalized v3 side tables.
+app.get('/pricing/reliability', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  const after = c.req.query('after') || '';
+  const market = c.req.query('market') || 'US';
+  if (!RETAIL_MARKETS.includes(market) || after.length > 64) return c.json({ error: 'Invalid market or cursor' }, 400);
+  return c.json(await reliabilityPage(c.env.DB, after, market));
+});
+
 app.get('/pricing/quality', async (c) => {
   const [states, mappings, signals, anomalies, retail, legacyPc, figQueue, scanMetrics] = await Promise.all([
     c.env.DB.prepare(`

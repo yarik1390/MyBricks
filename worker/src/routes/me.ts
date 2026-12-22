@@ -309,6 +309,7 @@ app.patch('/', async (c) => {
 export const USER_SCOPED_TABLES = [
   'user_collection',
   'holding_copies',
+  'sale_receipts',
   'realized_sales',
   'user_minifigs',
   'user_subcollections',

@@ -406,7 +406,7 @@ CREATE INDEX IF NOT EXISTS idx_holding_copies_user_set ON holding_copies(user_id
 -- single-copy sales. user_collection's sold_* columns are overwritten when a
 -- sold set is added again, so this ledger is the durable record the tax report
 -- and the public value check read. cost_basis is the total paid for the units
--- sold; value_at_sale is our displayed per-unit value on the sale day.
+-- sold; value_snapshot_date identifies a strictly earlier, condition-matched quote.
 CREATE TABLE IF NOT EXISTS realized_sales (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
@@ -419,13 +419,41 @@ CREATE TABLE IF NOT EXISTS realized_sales (
   sold_fees REAL,
   sold_at DATE NOT NULL,
   value_at_sale REAL,
+  value_snapshot_date DATE,
+  sale_market TEXT,
   source TEXT NOT NULL DEFAULT 'holding',
   source_ref TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   deleted_at DATETIME
 );
 CREATE INDEX IF NOT EXISTS idx_realized_sales_user ON realized_sales(user_id, sold_at);
+CREATE INDEX IF NOT EXISTS idx_realized_sales_set ON realized_sales(set_num, condition, sold_at);
 CREATE INDEX IF NOT EXISTS idx_realized_sales_date ON realized_sales(sold_at);
+
+-- Optional private proof for one ledger sale. Never used as a public photo
+-- or community price signal. Review erases the image in the same statement.
+CREATE TABLE IF NOT EXISTS sale_receipts (
+  id TEXT PRIMARY KEY NOT NULL,
+  sale_id INTEGER NOT NULL UNIQUE REFERENCES realized_sales(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  market TEXT NOT NULL,
+  venue TEXT NOT NULL CHECK(venue IN ('direct','shop','ebay_market','bricklink')),
+  currency TEXT NOT NULL CHECK(currency IN ('USD','EUR','GBP','CAD','AUD')),
+  subtotal_cents INTEGER NOT NULL CHECK(subtotal_cents > 0),
+  image_hash TEXT NOT NULL UNIQUE,
+  image TEXT,
+  consent_version TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at TEXT NOT NULL,
+  reviewed_at TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','verified','rejected')),
+  CHECK((status='pending' AND image IS NOT NULL AND reviewed_at IS NULL)
+     OR (status!='pending' AND image IS NULL AND reviewed_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_sale_receipts_owner ON sale_receipts(user_id,status);
+CREATE INDEX IF NOT EXISTS idx_sale_receipts_queue ON sale_receipts(status,created_at,id);
+CREATE INDEX IF NOT EXISTS idx_sale_receipts_expiry ON sale_receipts(expires_at);
+
 
 -- Live prices at big US stores (jobs/store-offers.ts). price NULL = checked,
 -- not listed. The cheapest fresh in-stock row is mirrored into set_market_ext.pa_*.

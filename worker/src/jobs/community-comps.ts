@@ -34,50 +34,57 @@ export async function runCommunityComps(env: Env) {
     return { published: 0, candidates: 0, skipped: 'pricing write budget exhausted' };
   }
 
-  // Purchases AND sales are both real transactions; soft-deleted rows still
-  // count (a sold set's purchase happened). Condition buckets mirror v3.
+  // Include earlier sales after re-adding a set, and individually sold copies.
+  // Even a deleted ledger row shadows its legacy copy. Open boxes and parts
+  // have no corresponding global grade, so never upgrade them to one.
   const { results } = await env.DB.prepare(`
-    SELECT t.set_num, t.bucket, t.user_id, t.price,
-           COALESCE(NULLIF(s.blended_value, 0), s.current_value) AS ref
+    SELECT t.set_num, CASE t.condition WHEN 'sealed' THEN 'new_sealed' ELSE 'used_complete' END AS bucket,
+           t.user_id, t.price, COALESCE(NULLIF(s.blended_value, 0), s.current_value) AS ref
     FROM (
-      SELECT set_num, user_id, purchase_price AS price,
-             CASE WHEN condition IN ('new','sealed') THEN 'new_sealed' ELSE 'used_complete' END AS bucket
+      SELECT set_num, user_id, purchase_price AS price, condition
       FROM user_collection
-      WHERE purchase_price > 0
-        AND purchased_at IS NOT NULL AND purchased_at >= date('now', ?1)
+      WHERE acquisition_source IS NOT 'bricklink' AND purchase_price > 0 AND purchased_at BETWEEN date('now', ?1) AND date('now')
+        AND (deleted_at IS NULL OR sold_at IS NOT NULL)
       UNION ALL
-      -- sold_price is the gross price for the whole holding (the sale sheet
-      -- and the BrickLink sales import both record it that way), so a
-      -- multi-copy sale is divided back to a per-set comp.
-      SELECT set_num, user_id, sold_price / MAX(COALESCE(quantity, 1), 1) AS price,
-             CASE WHEN condition IN ('new','sealed') THEN 'new_sealed' ELSE 'used_complete' END AS bucket
-      FROM user_collection
-      WHERE sold_price > 0
-        AND sold_at IS NOT NULL AND sold_at >= date('now', ?1)
+      SELECT set_num, user_id, sold_price * 1.0 / quantity, condition
+      FROM realized_sales
+      WHERE source_ref IS NOT 'bricklink' AND sold_price > 0 AND quantity > 0 AND deleted_at IS NULL
+        AND sold_at BETWEEN date('now', ?1) AND date('now')
+      UNION ALL
+      SELECT uc.set_num, uc.user_id, uc.sold_price * 1.0 / COALESCE(uc.quantity, 1), uc.condition
+      FROM user_collection uc
+      WHERE uc.acquisition_source IS NOT 'bricklink' AND uc.sold_price > 0 AND COALESCE(uc.quantity, 1) > 0
+        AND uc.sold_at BETWEEN date('now', ?1) AND date('now')
+        AND NOT EXISTS (
+          SELECT 1 FROM realized_sales r WHERE r.user_id = uc.user_id AND r.set_num = uc.set_num AND r.sold_at = uc.sold_at
+        )
     ) t
     JOIN lego_sets s ON s.set_num = t.set_num
     -- Only collectors who opted in (Data & import -> Share prices).
     JOIN user_prefs up ON up.user_id = t.user_id AND up.contribute_community_comps = 1
-  `).bind(`-${WINDOW_DAYS} days`)
+    WHERE t.condition IN ('sealed', 'used_good')
+  `).bind(`-${WINDOW_DAYS - 1} days`)
     .all<{ set_num: string; bucket: 'new_sealed' | 'used_complete'; user_id: string; price: number; ref: number | null }>();
 
-  const groups = new Map<string, { set_num: string; bucket: string; prices: number[]; users: Set<string> }>();
+  const groups = new Map<string, { set_num: string; bucket: string; byUser: Map<string, number[]>; count: number }>();
   for (const row of results) {
     // Outlier trim: a price wildly off the set's known value is a typo or a
     // bundle/lot, not a comp.
     const ref = Number(row.ref);
     if (Number.isFinite(ref) && ref > 0 && (row.price < ref / 3 || row.price > ref * 3)) continue;
     const key = `${row.set_num}|${row.bucket}`;
-    const g = groups.get(key) ?? { set_num: row.set_num, bucket: row.bucket, prices: [], users: new Set<string>() };
-    g.prices.push(row.price);
-    g.users.add(row.user_id);
+    const g = groups.get(key) ?? { set_num: row.set_num, bucket: row.bucket, byUser: new Map<string, number[]>(), count: 0 };
+    const prices = g.byUser.get(row.user_id) ?? [];
+    prices.push(row.price);
+    g.byUser.set(row.user_id, prices);
+    g.count++;
     groups.set(key, g);
   }
 
   const stmts: D1PreparedStatement[] = [];
   for (const g of groups.values()) {
-    if (g.users.size < MIN_CONTRIBUTORS) continue;
-    const sorted = [...g.prices].sort((a, b) => a - b);
+    if (g.byUser.size < MIN_CONTRIBUTORS) continue;
+    const sorted = [...g.byUser.values()].map(xs => median(xs.sort((a, b) => a - b))).sort((a, b) => a - b);
     const med = round2(median(sorted));
     const p25 = round2(percentile(sorted, 0.25));
     const p75 = round2(percentile(sorted, 0.75));
@@ -90,7 +97,7 @@ export async function runCommunityComps(env: Env) {
         window_days=excluded.window_days, updated_at=datetime('now')
     `).bind(
       g.set_num, g.bucket, med, p25, p75,
-      sorted.length, g.users.size, WINDOW_DAYS,
+      g.count, g.byUser.size, WINDOW_DAYS,
     ));
     // Mirror into pricing_signals so the 'community' provider family joins the
     // v3 blend automatically (loadNormalizedSignals reads verified rows — no
@@ -110,21 +117,22 @@ export async function runCommunityComps(env: Env) {
   }
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
 
-  // Rows that fell below the k-gate (contributors churned out of the window)
-  // must disappear rather than go stale — an unpublishable aggregate is not
-  // "last known good", it's a privacy/staleness liability. Every still-valid
-  // row was upserted with updated_at=now above, so anything older than 2 days
-  // is by definition no longer publishable (param-free, no D1 bind limits).
-  const del = await env.DB.prepare(
-    `DELETE FROM community_comps WHERE updated_at < datetime('now', '-2 days')`,
-  ).run().catch(() => null);
-  const pruned = Number(del?.meta?.changes || 0);
-  // The blend mirror follows the same rule: an aggregate that is no longer
-  // publishable must stop influencing valuations too.
-  await env.DB.prepare(
-    `DELETE FROM pricing_signals WHERE source='community_comps' AND checked_at < datetime('now', '-2 days')`,
-  ).run().catch(() => {});
-
-  await recordPricingWrites(env.DB, 'community-comps', stmts.length + pruned);
+  // A repeat run may be in the same second as the previous one. Prune by
+  // eligibility, not timestamp, so a withdrawn contribution takes effect.
+  const { results: previous } = await env.DB.prepare(`
+    SELECT set_num, condition FROM community_comps
+    UNION SELECT set_num, condition FROM pricing_signals WHERE source='community_comps'
+  `).all<{ set_num: string; condition: string }>();
+  const removals: D1PreparedStatement[] = [];
+  for (const row of previous) {
+    if ((groups.get(`${row.set_num}|${row.condition}`)?.byUser.size ?? 0) >= MIN_CONTRIBUTORS) continue;
+    removals.push(
+      env.DB.prepare('DELETE FROM community_comps WHERE set_num=? AND condition=?').bind(row.set_num, row.condition),
+      env.DB.prepare("DELETE FROM pricing_signals WHERE source='community_comps' AND set_num=? AND condition=?").bind(row.set_num, row.condition),
+    );
+  }
+  for (let i = 0; i < removals.length; i += 90) await env.DB.batch(removals.slice(i, i + 90));
+  const pruned = removals.length / 2;
+  await recordPricingWrites(env.DB, 'community-comps', stmts.length + removals.length);
   return { published: stmts.length / 2, pruned, candidates: groups.size };
 }

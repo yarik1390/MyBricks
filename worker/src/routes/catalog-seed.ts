@@ -17,7 +17,7 @@ const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 const SEED_FIELDS = [
   'set_num', 'name', 'year', 'theme', 'subtheme', 'pieces', 'minifigs',
   'image_url', 'retired', 'retirement_risk_score', 'lego_retiring_soon',
-  'market_value', 'market_value_confidence', 'retail_price',
+  'market_value', 'market_value_confidence', 'retail_price', 'value_withheld',
   'forecast_2y', 'forecast_5y', 'deal_signal', 'deal_strong', 'deal_discount_pct',
 ] as const;
 // Plus `barcodes` (string[]) when the set has any; see seedBarcodes().
@@ -50,6 +50,7 @@ function pick(row: Record<string, unknown>): Record<string, unknown> {
   }
   // Guarantee a display value offline: the blend can return null when a row has
   // no live price signals, so fall back to the persisted blended/current value.
+  if (row.value_withheld) return out;
   if (out.market_value == null) {
     const fallback = Number(row.blended_value) || Number(row.current_value) || 0;
     if (fallback > 0) out.market_value = fallback;
@@ -101,7 +102,7 @@ app.get('/seed', async (c) => {
   // mandatory read-path override. Android builds must never bundle those
   // legacy values for offline use.
   const generation = await valuationGeneration(c.env.DB);
-  const kvKey = `catalog:seed:${SEED_MODEL_VERSION}:${generation}:${limit}:${offset}`;
+  const kvKey = `catalog:seed:guarded:${SEED_MODEL_VERSION}:${generation}:${limit}:${offset}`;
   // Only the page shapes the build generator and the app request are cached.
   // The endpoint is public, so caching every limit/offset pair let anyone mint
   // unbounded KV writes; other shapes are still served, just not stored.

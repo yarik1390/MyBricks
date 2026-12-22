@@ -454,3 +454,19 @@ describe('freshnessWeight', () => {
     expect(freshnessWeight(sig(2, { checked_at: null, source_observed_at: null }), now)).toBe(0.35);
   });
 });
+
+describe('condition references for snapshots and saved copies', () => {
+  const item = { set_num: 'F-1', blended_value: 100, v3_new_fair: 120 };
+  it('uses the rolled-out anchors for opened copies', () => {
+    const row = { ...item, condition: 'new', ebay_used_value: 60, v3_used_fair: 70 };
+    expect(holdingValueForRollout(row, 0)).toBe(80);
+    expect(holdingValueForRollout(row, 100)).toBe(95);
+    expect(holdingValueForRollout({ ...row, bl_new_qty: 5, bl_new_value: 90 }, 100)).toBe(90);
+  });
+  it('does not silently price unquoted built copies as sealed', () => {
+    const row = { ...item, condition: 'used_good' };
+    expect(holdingValueForRollout(row, 0)).toBe(59);
+    expect(holdingValueForRollout(row, 100)).toBe(70.8);
+    expect(holdingValueForRollout({ ...row, v3_used_fair: 91 }, 100)).toBe(91);
+  });
+});

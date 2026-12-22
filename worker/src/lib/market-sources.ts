@@ -1,3 +1,4 @@
+import { conditionQuote, calibratedRange } from '../../../public/js/lib/condition-pricing.js';
 import { recentValueMedian, recentValueMedians } from './price-trend';
 import {
   buildForecastV3,
@@ -410,34 +411,19 @@ export interface HoldingValuationRow {
   bl_new_qty?: unknown;
 }
 
-/** An OPENED copy (condition 'new': box open, not built) is capped at
- *  BrickLink's new-sale average when BrickLink has new sales; otherwise it
- *  keeps the sealed value. Mirrors openedCopyValue() in public/js/lib/pure.js. */
-export function openedHoldingValue(row: { condition?: unknown; bl_new_value?: unknown; bl_new_qty?: unknown }, sealed: number): number {
-  if (row.condition !== 'new') return sealed;
-  const bl = num(row.bl_new_value);
-  if (!bl || !(Number(row.bl_new_qty) > 0)) return sealed;
-  return sealed > 0 ? Math.min(sealed, bl) : bl;
+/** Resolve both fields from the same raw inputs, including any private
+ * cap that must stay out of public market evidence after the display window. */
+export function holdingQuoteForRollout(row: HoldingValuationRow, percent = pricingV3ReadPercent) {
+  if (isValueWithheld(row.set_num) || isTrivialEstimate(row)) return { value: 0, basis: 'withheld' };
+  const v3 = pricingV3ReadEnabled(row.set_num, percent) || !!(num(row.pc_new_value) || num(row.pc_complete_value));
+  const sealed = (v3 && num(row.v3_new_fair)) || num(row.blended_value) || num(row.current_value) || 0;
+  const used = (v3 && num(row.v3_used_fair)) || num(row.ebay_used_value) || num(row.used_value) || 0;
+  const cap = Number(row.bl_new_qty) > 0 ? num(row.bl_new_value) || 0 : 0;
+  return conditionQuote(row.condition, sealed, used, cap);
 }
 
-/** One rollout-aware value chain shared by collection, profile and snapshots. */
-export function holdingValueForRollout(
-  row: HoldingValuationRow,
-  percent = pricingV3ReadPercent,
-): number {
-  // No sales and a swinging estimate: the holding counts as unpriced.
-  if (isValueWithheld(row.set_num) || isTrivialEstimate(row)) return 0;
-  const legacyNew = num(row.blended_value) || num(row.current_value) || 0;
-  const legacyUsed = num(row.ebay_used_value) || num(row.used_value) || legacyNew;
-  const isUsed = String(row.condition || '').startsWith('used');
-  const quarantineOverride = !!(num(row.pc_new_value) || num(row.pc_complete_value));
-  if (!pricingV3ReadEnabled(row.set_num, percent) && !quarantineOverride) {
-    return isUsed ? legacyUsed : openedHoldingValue(row, legacyNew);
-  }
-
-  const v3New = num(row.v3_new_fair) || legacyNew;
-  if (!isUsed) return openedHoldingValue(row, v3New);
-  return num(row.v3_used_fair) || num(row.ebay_used_value) || num(row.used_value) || v3New;
+export function holdingValueForRollout(row: HoldingValuationRow, percent = pricingV3ReadPercent): number {
+  return holdingQuoteForRollout(row, percent).value;
 }
 export function setSourceWeightMultipliers(m: Record<string, number>): void {
   for (const k of Object.keys(sourceWeightMultipliers)) delete sourceWeightMultipliers[k];
@@ -793,12 +779,12 @@ function enrichSetRecordInner<T extends Record<string, unknown>>(row: T, history
     ? basis
     : basis.filter(family => family.provider_family !== 'bricklink');
   const sourceBasis = publicBasis(newState.basis);
-  const publicNewState = bricklinkDisplayable(row)
+  const publicNewState = calibratedRange(bricklinkDisplayable(row)
     ? newState
-    : { ...newState, basis: sourceBasis };
-  const publicUsedState = bricklinkDisplayable(row)
+    : { ...newState, basis: sourceBasis });
+  const publicUsedState = calibratedRange(bricklinkDisplayable(row)
     ? usedState
-    : { ...usedState, basis: publicBasis(usedState.basis) };
+    : { ...usedState, basis: publicBasis(usedState.basis) });
   const beHeadline = isRetiredBrickEconomyHeadline(row);
   const legacyValue = num(row.blended_value) || (beHeadline ? null : num(row.current_value));
   const legacyConfidence = String(row.blended_confidence || '') as MarketConfidence;
