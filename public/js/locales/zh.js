@@ -918,7 +918,7 @@ export const zh = {
     proUnavailable: '此版本暂不支持 Pro。',
     proPatreonNote: '支持后 24 小时内开通 Pro。',
     proPatreon: '在 Patreon 上支持',
-    proBilledPlay: '通过 Google Play 计费。可在 Play 商店订阅中管理或取消。',
+    proBilledPlay: '通过 Google Play 计费。月度和年度方案会自动续订，直到你在 Play 商店订阅中取消。',
     proRestore: '恢复购买',
     proContinue: '继续',
     planCancel: '随时取消',

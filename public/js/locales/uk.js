@@ -1016,7 +1016,7 @@ export const uk = {
     proUnavailable: 'У цій збірці Pro поки недоступний.',
     proPatreonNote: 'Після внеску Pro вмикається протягом 24 годин.',
     proPatreon: 'Підтримати на Patreon',
-    proBilledPlay: 'Оплата через Google Play. Керувати чи скасувати можна в підписках Play Маркету.',
+    proBilledPlay: 'Оплата через Google Play. Місячна й річна підписки поновлюються автоматично, доки ви не скасуєте їх у підписках Play Маркету.',
     proRestore: 'Відновити покупки',
     proContinue: 'Продовжити',
     planCancel: 'Скасування будь-коли',

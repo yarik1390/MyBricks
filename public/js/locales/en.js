@@ -927,7 +927,7 @@ export const en = {
     proUnavailable: 'Pro isn\'t available in this build yet.',
     proPatreonNote: 'After you pledge, Pro is switched on within 24 hours.',
     proPatreon: 'Support on Patreon',
-    proBilledPlay: 'Billed through Google Play. Manage or cancel in Play Store subscriptions.',
+    proBilledPlay: 'Billed through Google Play. Monthly and yearly plans renew automatically until you cancel in Play Store subscriptions.',
     proRestore: 'Restore purchases',
     proContinue: 'Continue',
     planCancel: 'Cancel anytime',

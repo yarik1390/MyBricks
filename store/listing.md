@@ -72,20 +72,23 @@ Catalog data and images from Rebrickable. Market data from PriceCharting and eBa
 
 ## Google Play — Data Safety form (draft)
 Data **collected** and linked to the user:
-- **Personal info:** Email address (account management, sign-in).
-- **App activity / other:** Your collection & wishlist content, uploaded photos, reviews.
+- **Personal info:** Email address (account management, sign-in), name (optional display name), user IDs (account id, public handle).
+- **Messages → Other in-app messages:** swap chat messages between collectors.
+- **App activity:** app interactions (feature-use events linked to the account) and other user-generated content (collection, wishlist, notes, reviews, set stories, feedback, AI advisor questions).
 - **Photos:** Images you upload or scan (scan images sent to AI providers for identification).
 - **Financial info → Purchase history:** BricksVault Pro purchases (Google Play Billing, status recorded via RevenueCat). No card details.
+- **Financial info → Other financial info:** what the user paid and sold sets for (optional, entered by the user).
+- **Location → Approximate location:** country only, from the mobile network or IP address, to pick the shop and currency. No GPS, no location permission.
 - **Device or other IDs:** Firebase Cloud Messaging push token (only when notifications are allowed).
 Practices:
 - Data is **encrypted in transit**. ✔
 - Users **can request deletion** — and can delete their account in-app (Me → Delete account). ✔
 - Data is **not sold**. ✔
-- Data **shared** only with processors needed to run the app (hosting, auth, AI identification, pricing sources).
+- Data **shared**: none to declare. Hosting, sign-in, billing, email and AI providers act as service providers, which Play does not count as sharing; Google Sheets, Discord, Brickset and Rebrickable transfers happen only when the user connects them.
 
 ## Apple — App Privacy labels (draft)
 - **Data Used to Track You:** None.
-- **Data Linked to You:** Contact Info (email); User Content (photos, reviews, collection notes); Identifiers (user ID); Usage Data (diagnostics/aggregate).
+- **Data Linked to You:** Contact Info (email, optional name); User Content (photos, reviews, collection notes, swap messages); Purchases; Financial Info (optional purchase and sale prices); Identifiers (user ID, push token); Usage Data (product interaction).
 - **Data Not Linked to You:** Diagnostics (aggregate performance).
 - Purposes: App Functionality; (no Third-Party Advertising; no Tracking).
 - Account deletion available in-app: **Yes** (Me → Delete account).

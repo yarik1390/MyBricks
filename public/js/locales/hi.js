@@ -918,7 +918,7 @@ export const hi = {
     proUnavailable: 'इस बिल्ड में Pro अभी उपलब्ध नहीं है।',
     proPatreonNote: 'योगदान के बाद 24 घंटे में Pro चालू हो जाता है।',
     proPatreon: 'Patreon पर समर्थन करें',
-    proBilledPlay: 'Google Play से बिलिंग। Play Store सदस्यताओं में प्रबंधित या रद्द करें।',
+    proBilledPlay: 'Google Play से बिलिंग। मासिक और वार्षिक प्लान अपने आप रिन्यू होते हैं, जब तक आप Play Store सदस्यताओं में रद्द नहीं करते।',
     proRestore: 'खरीदारी बहाल करें',
     proContinue: 'आगे बढ़ें',
     planCancel: 'कभी भी रद्द करें',

@@ -1,4 +1,5 @@
 import type { Env } from '../types';
+import { stripImageMetadata } from './strip-metadata';
 
 /**
  * Opt-in scan photos for training the scan model (user_prefs.training_photos,
@@ -37,10 +38,13 @@ function decodeDataUrl(image: string): { bytes: Uint8Array; type: string } | nul
 export async function saveTrainingScanPhoto(env: Env, userId: string, image: string, predictedSetNum: string | null): Promise<string | null> {
   const decoded = decodeDataUrl(image);
   if (!decoded || !env.PHOTO_BUCKET) return null;
+  // Never keep where or with what a photo was taken.
+  const bytes = stripImageMetadata(decoded.bytes);
+  if (!bytes) return null;
   const id = crypto.randomUUID();
   const key = `${prefix(userId)}${id}.${decoded.type === 'image/png' ? 'png' : decoded.type === 'image/webp' ? 'webp' : 'jpg'}`;
   try {
-    await env.PHOTO_BUCKET.put(key, decoded.bytes, { httpMetadata: { contentType: decoded.type } });
+    await env.PHOTO_BUCKET.put(key, bytes, { httpMetadata: { contentType: decoded.type } });
     await env.DB.prepare('INSERT INTO training_scan_photos (id, user_id, r2_key, predicted_set_num) VALUES (?, ?, ?, ?)')
       .bind(id, userId, key, predictedSetNum).run();
     return id;

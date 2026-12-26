@@ -918,7 +918,7 @@ export const fr = {
     proUnavailable: 'Pro n’est pas encore disponible dans cette version.',
     proPatreonNote: 'Après votre contribution, Pro est activé sous 24 heures.',
     proPatreon: 'Soutenir sur Patreon',
-    proBilledPlay: 'Facturé via Google Play. Gérez ou résiliez dans les abonnements du Play Store.',
+    proBilledPlay: 'Facturé via Google Play. Les formules mensuelle et annuelle se renouvellent automatiquement jusqu’à leur résiliation dans les abonnements du Play Store.',
     proRestore: 'Restaurer les achats',
     proContinue: 'Continuer',
     planCancel: 'Résiliable à tout moment',
