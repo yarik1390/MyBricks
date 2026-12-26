@@ -44,7 +44,7 @@ export async function runCommunityComps(env: Env) {
              CASE WHEN condition IN ('new','sealed') THEN 'new_sealed' ELSE 'used_complete' END AS bucket
       FROM user_collection
       WHERE purchase_price > 0
-        AND purchased_at IS NOT NULL AND purchased_at >= date('now', ?1)
+        AND purchased_at IS NOT NULL AND purchased_at >= date('now', ?1) AND purchased_at < date('now', '+2 days')
       UNION ALL
       -- sold_price is the gross price for the whole holding (the sale sheet
       -- and the BrickLink sales import both record it that way), so a
@@ -53,7 +53,7 @@ export async function runCommunityComps(env: Env) {
              CASE WHEN condition IN ('new','sealed') THEN 'new_sealed' ELSE 'used_complete' END AS bucket
       FROM user_collection
       WHERE sold_price > 0
-        AND sold_at IS NOT NULL AND sold_at >= date('now', ?1)
+        AND sold_at IS NOT NULL AND sold_at >= date('now', ?1) AND sold_at < date('now', '+2 days')
     ) t
     JOIN lego_sets s ON s.set_num = t.set_num
     -- Only collectors who opted in (Data & import -> Share prices).

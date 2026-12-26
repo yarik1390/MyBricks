@@ -5,6 +5,8 @@
 // and are cleared when the set is added again, so they can't serve a tax year
 // or an accuracy check. Every sale path writes here as well.
 
+import { isFuturePurchaseDate } from './purchase-validate';
+
 export interface SaleInput {
   userId: string;
   setNum: string;
@@ -55,9 +57,12 @@ export function parseSaleBody(body: { sold_price?: unknown; sold_at?: unknown; s
     return { ok: false, error: 'sold_price must be a number > 0' };
   }
   const soldAt = body.sold_at ?? new Date().toISOString().slice(0, 10);
-  if (typeof soldAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(soldAt) || Number.isNaN(Date.parse(soldAt))) {
+  // Round trip: Date.parse('2026-02-30') is March 2, not an error.
+  if (typeof soldAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(soldAt)
+    || Number.isNaN(Date.parse(soldAt)) || new Date(soldAt).toISOString().slice(0, 10) !== soldAt) {
     return { ok: false, error: 'sold_at must be a valid YYYY-MM-DD date string' };
   }
+  if (isFuturePurchaseDate(soldAt)) return { ok: false, error: 'Sale date cannot be in the future' };
   const soldFees = body.sold_fees ?? null;
   if (soldFees !== null && (typeof soldFees !== 'number' || !Number.isFinite(soldFees) || soldFees < 0 || soldFees >= soldPrice)) {
     return { ok: false, error: 'sold_fees must be a number >= 0 and below the sold price' };

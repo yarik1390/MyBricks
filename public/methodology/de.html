@@ -17,7 +17,7 @@
     <li><strong>Jetzt verkaufen</strong> – Schätzung für einen schnellen Verkauf nach Marktplatzgebühren und einem Liquiditätsabschlag.</li>
     <li><strong>Jetzt kaufen</strong> – das heutige echte Händlerangebot, nie mit dem Wiederverkaufswert vermischt.</li>
     <li><strong>Zerlegen</strong> – der Wert von Teilen und Minifiguren, nur gezeigt, wenn die Teileabdeckung für eine ehrliche Angabe hoch genug ist.</li>
-    <li><strong>Prognose</strong> – pessimistisches, mittleres und optimistisches Szenario, erst nach mindestens 180 Tagen und 12 echten Beobachtungen.</li>
+    <li><strong>Prognose</strong> – pessimistisches, mittleres und optimistisches Szenario, erst nach mindestens 180 Tagen stabiler Preishistorie und 12 echten Beobachtungen.</li>
   </ol>
 
   <h2>Erst die Identität, dann der Preis</h2>
@@ -45,8 +45,8 @@
   Angebotsdaten erweitern nur Spannen; Referenzdaten berühren nie Preise.</p>
   <table>
     <tr><th>Quelle</th><th>Rolle</th><th>Aktualisierung</th></tr>
-    <tr><td>BrickLink</td><td>Verkaufswerte aus dem Preisführer</td><td>Pro Set aktualisiert, mit Zeitstempel am Set</td></tr>
-    <tr><td>eBay</td><td>Vergleichsverkäufe · Angebote als Ersatz</td><td>Verkäufe: wöchentlich · Angebote: etwa täglich</td></tr>
+    <tr><td>BrickLink</td><td>Verkaufswerte aus dem Preisführer, nur solange unser API-Zugang aktiv ist</td><td>Pro Set aktualisiert, mit Zeitstempel am Set</td></tr>
+    <tr><td>eBay</td><td>Frühere Verkaufsdurchschnitte, die mit dem Alter weniger zählen · Angebote als Ersatz</td><td>Verkäufe: derzeit nicht aktualisiert · Angebote: etwa täglich</td></tr>
     <tr><td>PriceCharting</td><td>Verkäufe (verifizierte Zuordnungen) · Liquidität</td><td>Historie in Masse + Prüfung bei Bedarf, mit Zeitstempel</td></tr>
     <tr><td>BricksVault-Wertmodell</td><td>Schätzung für Sets ohne Verkäufe, trainiert mit BrickLink-Verkäufen</td><td>Täglich neu trainiert</td></tr>
     <tr><td>Brickset / Rebrickable</td><td>Referenz (Bewertungen, UVP, Katalog)</td><td>Durchläufe über den ganzen Katalog</td></tr>
@@ -68,22 +68,24 @@
 
   <h2 id="estimate-accuracy">Wie genau die Schätzung ist</h2>
   <p>Hat ein Set keine eigenen aktuellen Verkäufe, siehst du die Schätzung unseres Modells. Es lernt aus BrickLink-Verkäufen ähnlicher Sets (Thema, Größe, Alter, Jahre seit dem Auslaufen, Preis pro Teil und Bewertung), nicht aus diesem Set. Wir testen es, indem wir die echten Verkaufspreise tausender Sets verbergen und vergleichen. Im letzten Test (November 2026) lag es bei rund 6 von 10 Sets bis 3 Jahre innerhalb von etwa 20 % des echten Preises, bei etwa der Hälfte der Sets von 4 bis 10 Jahren und nur bei etwa 4 von 10 älteren Sets, wo es zudem meist rund 10 % zu niedrig liegt. Deshalb tragen Schätzungen ein „~“ und den Hinweis <em>Geschätzt</em>: Nutze sie als grobe Orientierung und vertraue den eigenen Verkäufen eines Sets, sobald es welche gibt.</p>
+  <p>Manche Sets haben keinen veröffentlichten Verkaufspreis, nur eine Teilezahl. Schätzungen dafür sind deutlich schwächer: Echte Preise lagen etwa zwischen der Hälfte und dem Dreifachen der Schätzung, deshalb zeigen wir genau diese Spanne. Ein Set ohne Verkäufe, ohne Verkaufspreis und ohne Teilezahl zeigt gar keinen Preis.</p>
+
+  <h2 id="used-copies">Gebrauchte Exemplare ohne Gebrauchtverkäufe</h2>
+  <p>Gibt es keine aktuellen Gebrauchtverkäufe eines Sets, berechnen wir ein gebrauchtes, vollständiges Exemplar aus dem Preis für versiegelte Sets und dem Alter: 75 % davon bis 3 Jahre nach Erscheinen, 64 % bis 10, 52 % bis 20 und danach 42 %. Das sind die typischen Verhältnisse, die wir im Dezember 2026 bei Sets mit beiden Preisen gemessen haben. Auch dieser Wert trägt ein „~“.</p>
 
   <h2>Jede Nacht laufen Kontrollen</h2>
   <ul>
     <li>Wertsprünge über Nacht von ±40 % bei einem Set werden markiert und geprüft – automatisch übernommen nur, wenn der Markt sie wirklich bestätigt.</li>
-    <li>Ein ausgelesener Preis, der mehr als 3× vom bestätigten Wert des Sets abweicht, wird verworfen statt eingerechnet.</li>
+    <li>Ein Preis, der mehr als 3× vom bestätigten Wert des Sets abweicht, wird verworfen statt eingerechnet.</li>
     <li>Ausreißer aus nur einer Quelle (ein Marktplatz, keine Bestätigung) können keinen Wert überschreiben, dem die Historie widerspricht.</li>
   </ul>
 
   <h2>Echte Sammler-Transaktionen</h2>
   <p>BricksVault-Sammler können erfassen, was sie für ein Set tatsächlich bezahlt
-  und wofür sie es tatsächlich verkauft haben. Daraus bilden wir ein
-  Community-Preissignal. Es wird nur veröffentlicht, wenn <strong>fünf oder mehr
+  und wofür sie es tatsächlich verkauft haben. Nur bei Sammlern, die „Preise teilen“ einschalten (standardmäßig aus), bilden wir daraus ein Community-Preissignal. Es wird nur veröffentlicht, wenn <strong>fünf oder mehr
   unabhängige Sammler</strong> beigetragen haben, immer anonymisiert (gespeichert
   werden nur Mediane und Spannen) und wie jede andere Quelle um Ausreißer
-  bereinigt. Mit wachsender Community wird daraus eine Verkaufspreisquelle, die
-  kein Marktplatzausfall und keine Sperre wegnehmen kann.</p>
+  bereinigt. Mit wachsender Community wird daraus eine Verkaufspreisquelle, die von keinem Marktplatz abhängt.</p>
 
   <h2>Was wir nicht tun</h2>
   <ul>

@@ -6,6 +6,7 @@ import { appLink } from '../lib/app-url';
 import type { Env, Variables } from '../types';
 import { hashPin, verifyPin } from '../lib/kids-xp';
 import { holdingValueForRollout } from '../lib/market-sources';
+import { holdingBasisColumns } from '../lib/holding-basis';
 import { leaveHousehold } from './family';
 import { hasProAccess } from '../lib/early-access';
 import { touchAiTrial } from '../lib/ai-access';
@@ -106,7 +107,7 @@ app.get('/', async (c) => {
       SELECT uc.set_num, uc.condition, uc.quantity, uc.purchase_price,
              s.current_value, s.blended_value, s.used_value,
              s.ebay_used_value, s.pc_new_value, s.pc_complete_value,
-             svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, s.bl_new_value, s.bl_new_qty
+             svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ${holdingBasisColumns('s')}, s.bl_new_value, s.bl_new_qty
       FROM user_collection uc
       JOIN lego_sets s ON s.set_num = uc.set_num
       LEFT JOIN set_valuation_state svn ON svn.set_num=s.set_num AND svn.condition='new_sealed'
@@ -336,6 +337,7 @@ export const USER_SCOPED_TABLES = [
   'training_scan_photos',
   'app_feedback',
   'advisor_feedback',
+  'ai_trials',
   'user_prefs',
 ];
 
@@ -401,6 +403,8 @@ app.delete('/', async (c) => {
     db.prepare('DELETE FROM swap_messages WHERE swap_id IN (SELECT id FROM swap_requests WHERE from_user=? OR to_user=?)').bind(userId, userId),
     db.prepare('DELETE FROM swap_requests WHERE from_user=? OR to_user=?').bind(userId, userId),
     db.prepare('DELETE FROM swap_blocks WHERE user_id=? OR other_user=?').bind(userId, userId),
+    // Purchase amounts stay for the books, without the person.
+    db.prepare('UPDATE partner_revenue_events SET user_id=NULL WHERE user_id=?').bind(userId),
   ]);
 
   // 2) Purge every user-scoped table in a single atomic batch.
@@ -423,6 +427,15 @@ app.delete('/', async (c) => {
     } catch {
       // Non-fatal: data is already purged; the auth stub can be cleaned up later.
     }
+  }
+
+  // The promise is that the whole account goes. If the sign-in identity (their
+  // email, at Supabase) is still there, tell the admin so it gets removed by hand.
+  if (!authDeleted) {
+    await db.prepare(
+      `INSERT INTO app_feedback (user_id, message, screen) VALUES ('system', ?, 'account-deletion')`,
+    ).bind(`Account data deleted, but the Supabase sign-in identity ${userId} was not. Remove it in Supabase > Authentication > Users.`)
+      .run().catch(() => {});
   }
 
   return c.json({ ok: true, auth_deleted: authDeleted });

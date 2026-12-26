@@ -10,7 +10,7 @@ the 1024×500 feature graphic live in `store/play/`.
 
 ## Subtitle / short description
 - Apple subtitle (≤ 30): `Track & value your brick sets`
-- Play short description (≤ 80): `Track, value, and forecast your LEGO collection — with AI set scanning.`
+- Play short description (≤ 80): `Track and value your brick set collection, with AI set scanning.`
 
 ## Keywords (Apple, ≤ 100 chars, comma-separated)
 `brick,sets,minifig,collection,tracker,portfolio,value,scanner,wishlist,catalog,invest,retire`
@@ -30,9 +30,9 @@ ADD SETS IN SECONDS
 • Import from CSV, BrickLink or Rebrickable, and export any time.
 
 KNOW WHAT YOUR COLLECTION IS WORTH
-• Daily market values for every set, blended from BrickLink, eBay, PriceCharting and Brickset sales data.
+• Market values built from real sales data, refreshed daily. Sets without recent sales show a clearly marked estimate.
 • See your total portfolio value, profit and ROI, and which sets moved the most.
-• Price history and value forecasts for each set, with a clear explanation of where every number comes from.
+• Price history for each set, with a clear explanation of where every number comes from.
 • Value in your own currency, with retail prices for your region.
 
 NEVER MISS A DEAL OR A RETIREMENT
@@ -59,7 +59,7 @@ BricksVault Pro adds investor tools, full price history and richer exports.
 Estimated values and forecasts are for information only and are not financial advice.
 
 LEGO® is a trademark of the LEGO Group, which does not sponsor, authorize or endorse this app.
-Catalog data and images from Rebrickable. Market data from BrickLink, eBay, PriceCharting and Brickset.
+Catalog data and images from Rebrickable. Market data from PriceCharting and eBay. Retail prices from Brickset.
 ```
 
 ## Category
