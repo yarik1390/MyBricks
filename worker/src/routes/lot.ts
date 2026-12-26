@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { holdingValueForRollout } from '../lib/market-sources';
+import { holdingBasisColumns } from '../lib/holding-basis';
 import { hasProAccess } from '../lib/early-access';
 
 // Lot checker (mounted at /api/lot): is a bundle of sets (a garage-sale box, a
@@ -49,7 +50,7 @@ export function lotVerdict(resaleKeep: number, asking: number | null): { verdict
 
 const SET_COLS = `s.set_num, s.name, s.year, s.image_url, s.current_value, s.blended_value, s.used_value,
   s.ebay_used_value, s.pc_new_value, s.pc_complete_value, s.part_out_value,
-  svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair`;
+  svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ${holdingBasisColumns('s')}`;
 const SET_JOINS = `LEFT JOIN set_valuation_state svn ON svn.set_num = s.set_num AND svn.condition = 'new_sealed'
   LEFT JOIN set_valuation_state svu ON svu.set_num = s.set_num AND svu.condition = 'used_complete'`;
 
@@ -94,8 +95,7 @@ app.post('/value', async (c) => {
     const s = bySet.get(i.set_num);
     if (!s) { unpriced++; return { ...i, name: null, image_url: null, unit_value: null, value: null }; }
     const sealed = holdingValueForRollout({ ...s, condition: 'sealed' }, Number(c.env.PRICING_V3_READ_PERCENT || 0));
-    // A used price falls back to the sealed one only when no used signal exists at all.
-    const used = Number(s.v3_used_fair) || Number(s.ebay_used_value) || Number(s.used_value) || sealed;
+    const used = holdingValueForRollout({ ...s, condition: 'used_complete' }, Number(c.env.PRICING_V3_READ_PERCENT || 0));
     const unit = i.condition === 'sealed' ? sealed : i.condition === 'used' ? used : used * INCOMPLETE_SHARE;
     const unitValue = unit > 0 ? Math.round(unit * 100) / 100 : null;
     if (unitValue == null) unpriced++;

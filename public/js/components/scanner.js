@@ -2479,11 +2479,7 @@ export function updateFlipCalc(set, entry, storePrice) {
   const market = parseFloat(marketValueForCondition(set, condition) || 0);
   if (market <= 0) return;
 
-  let estPriceUsd = market;
-  if (condition.startsWith('used') && !set.ebay_used_value) {
-    const ratio = (set.used_value && set.current_value) ? (set.used_value / set.current_value) : 0.75;
-    estPriceUsd = market * ratio;
-  }
+  const estPriceUsd = market; // already the price for this condition
   // Same shared math (and the same exchange-rate conversion) as the deal
   // breakdown sheet — the user-entered store price is in THEIR currency, so
   // the net must be too, or the ROI is nonsense for non-USD users.

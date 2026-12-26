@@ -3,6 +3,7 @@ import { requireMember } from '../auth';
 import { formulaValuation } from '../lib/valuation';
 import { fetchTracked } from '../lib/http';
 import { enrichSetRecord, holdingValueForRollout, type HoldingValuationRow } from '../lib/market-sources';
+import { holdingBasisColumns } from '../lib/holding-basis';
 import { logEvent } from '../lib/analytics';
 import type { Env, Variables } from '../types';
 import { runSyncProcess } from './google-sync';
@@ -49,7 +50,7 @@ app.get('/', async (c) => {
       uc.storage_location, uc.acquisition_source, uc.is_complete, uc.missing_pieces, uc.custom_image_url, uc.sell_target,
       s.name, s.theme, s.year, s.pieces, s.minifigs,
       s.brickset_dimensions, s.packaging_type, s.brickset_image_urls,
-      s.retail_price, s.current_value, s.forecast_2y, s.forecast_5y,
+      s.retail_price, s.brickset_msrp, s.current_value, s.forecast_2y, s.forecast_5y,
       s.image_url, s.retired, s.retirement_risk_score, s.used_value, s.ebay_value,
       s.ebay_new_value, s.ebay_used_value, s.ebay_new_qty, s.ebay_used_qty,
       s.ebay_new_cached_at, s.ebay_used_cached_at, s.ebay_cached_at, s.cached_at,
@@ -362,7 +363,7 @@ app.get('/export', async (c) => {
       s.brickset_dimensions, s.packaging_type,
       s.retail_price, s.current_value, s.blended_value, s.used_value, s.ebay_used_value,
       s.pc_new_value, s.pc_complete_value,
-      svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, s.bl_new_value, s.bl_new_qty
+      svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ${holdingBasisColumns('s')}, s.bl_new_value, s.bl_new_qty
     FROM user_collection uc
     JOIN lego_sets s ON s.set_num = uc.set_num
     LEFT JOIN set_valuation_state svn ON svn.set_num = s.set_num AND svn.condition = 'new_sealed'

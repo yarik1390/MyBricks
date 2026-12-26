@@ -526,6 +526,20 @@ describe('computeDealScore', () => {
     assert.equal(r.verdict, 'great');
   });
 
+  it('judges a price against the value the app shows, not an old eBay average', () => {
+    const set = {
+      year: 2015, current_value: 50, ebay_new_value: 300, ebay_used_value: 20, market_value: 200,
+      valuation: { read_enabled: true, new: { fair_value: 200, confidence: 'medium' }, used: { fair_value: 104, confidence: 'estimated' } },
+    };
+    assert.equal(marketValueForCondition(set, 'new'), 200);
+    assert.equal(marketValueForCondition(set, 'used_good'), 104);
+    assert.equal(marketValueForCondition({ ...set, value_withheld: true }, 'new'), null);
+    // No used price at all: a share of the sealed one, never all of it.
+    const year = new Date().getFullYear();
+    assert.equal(marketValueForCondition({ current_value: 100, year }, 'used_good'), 75);
+    assert.equal(marketValueForCondition({ market_value: 100, year: year - 30 }, 'used_good'), 42);
+  });
+
   it('pct is (market - store) / market', () => {
     const r = computeDealScore(activeSet, 70);  // 30% below
     assert.ok(Math.abs(r.pct - 0.3) < 0.0001, `expected 0.3, got ${r.pct}`);
@@ -667,6 +681,21 @@ describe('isEstimatedValue / estMark', () => {
     assert.equal(isEstimatedValue({ valuation_method: 'formula_bulk', market_value: 900 }), false);
     assert.equal(isEstimatedValue({ valuation_method: 'formula_bulk', blended_value: 900 }), false);
     assert.equal(estMark({ valuation_method: 'market' }), '');
+  });
+  it('marks an engine value that is only our estimate, per condition', () => {
+    const set = {
+      market_value: 200, valuation_method: 'market',
+      valuation: { read_enabled: true, new: { fair_value: 200, confidence: 'medium' }, used: { fair_value: 128, confidence: 'estimated', flags: ['used_estimate'] } },
+    };
+    assert.equal(estMark(set), '');
+    assert.equal(estMark(set, 'used_good'), '~');
+    assert.equal(estMark({ ...set, condition: 'used_good' }), '~'); // a saved used copy
+    assert.equal(valuationConfidencePresentation(set, 'used').label, 'Rough estimate');
+    assert.match(valuationConfidencePresentation(set, 'used').detail, /sealed price/);
+    const guess = { market_value: 90, valuation: { read_enabled: true, new: { fair_value: 90, confidence: 'estimated' } } };
+    assert.equal(estMark(guess), '~');
+    assert.equal(valuationConfidencePresentation(guess).label, 'Rough estimate');
+    assert.equal(estMark({ blended_value: 90, blended_confidence: 'estimated' }), '~');
   });
   it('treats coming-soon retail as a fact, not an estimate', () => {
     assert.equal(isEstimatedValue({ coming_soon: true, valuation_method: 'formula_bulk' }), false);

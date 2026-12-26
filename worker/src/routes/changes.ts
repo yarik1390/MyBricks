@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { holdingValueForRollout } from '../lib/market-sources';
+import { holdingBasisColumns } from '../lib/holding-basis';
 import { SALES_CTE } from '../lib/realized-sales';
 
 // GET /api/changes?days=N — the Vault's "What changed" digest.
@@ -145,7 +146,7 @@ app.get('/', async (c) => {
              COALESCE(NULLIF(s.blended_value, 0), s.current_value) AS series_now,
              s.current_value, s.blended_value, s.used_value,
              s.ebay_used_value, s.pc_new_value, s.pc_complete_value,
-             svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, s.bl_new_value, s.bl_new_qty
+             svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ${holdingBasisColumns('s')}, s.bl_new_value, s.bl_new_qty
       FROM user_collection uc
       JOIN lego_sets s ON s.set_num = uc.set_num
       LEFT JOIN set_valuation_state svn ON svn.set_num = s.set_num AND svn.condition = 'new_sealed'

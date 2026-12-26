@@ -2,6 +2,8 @@ import { recentValueMedian, recentValueMedians } from './price-trend';
 import {
   buildForecastV3,
   legacySignalsFor,
+  reconcileConditions,
+  usedToSealedRatio,
   valueSignalsV3,
   type PricingSignal,
   type ValuationStateV3,
@@ -9,7 +11,7 @@ import {
 import { recordPricingWrites } from './pricing-budget';
 import { invalidateSetDetailMany } from './edge-cache';
 import { plausibleAskValue, isSynthesizedRetail } from './valuation';
-import { isValueWithheld, isTrivialEstimate, isPlaceholderRetail } from './value-withheld';
+import { isValueWithheld, isBaselessEstimate, isTrivialEstimate, isPlaceholderRetail } from './value-withheld';
 
 export type MarketConfidence = 'high' | 'medium' | 'low' | 'estimated';
 export type MarketFreshness = 'fresh' | 'stale' | 'expired' | 'missing';
@@ -252,11 +254,11 @@ export function buildMarketSources(row: Record<string, unknown>): MarketSource[]
     });
   }
 
-  if (num(row.retail_price)) {
+  if (displayRetail(row)) {
     sources.push({
       id: 'retail',
       name: 'Retail MSRP',
-      value: num(row.retail_price),
+      value: displayRetail(row),
       condition: 'retail',
       sample_count: null,
       last_updated: null,
@@ -408,6 +410,12 @@ export interface HoldingValuationRow {
   v3_used_fair?: unknown;
   bl_new_value?: unknown;
   bl_new_qty?: unknown;
+  /** From holdingBasisColumns(): the used estimate and the no-basis check. */
+  year?: unknown;
+  pieces?: unknown;
+  theme?: unknown;
+  retail_price?: unknown;
+  brickset_msrp?: unknown;
 }
 
 /** An OPENED copy (condition 'new': box open, not built) is capped at
@@ -427,17 +435,19 @@ export function holdingValueForRollout(
 ): number {
   // No sales and a swinging estimate: the holding counts as unpriced.
   if (isValueWithheld(row.set_num) || isTrivialEstimate(row)) return 0;
-  const legacyNew = num(row.blended_value) || num(row.current_value) || 0;
-  const legacyUsed = num(row.ebay_used_value) || num(row.used_value) || legacyNew;
+  const legacyNew = num(row.blended_value) || (isBaselessEstimate(row) ? null : num(row.current_value)) || 0;
+  const usedEstimate = (sealed: number) => Math.round(sealed * usedToSealedRatio(row.year) * 100) / 100;
+  const legacyUsed = num(row.ebay_used_value) || num(row.used_value) || usedEstimate(legacyNew);
   const isUsed = String(row.condition || '').startsWith('used');
   const quarantineOverride = !!(num(row.pc_new_value) || num(row.pc_complete_value));
   if (!pricingV3ReadEnabled(row.set_num, percent) && !quarantineOverride) {
     return isUsed ? legacyUsed : openedHoldingValue(row, legacyNew);
   }
 
-  const v3New = num(row.v3_new_fair) || legacyNew;
-  if (!isUsed) return openedHoldingValue(row, v3New);
-  return num(row.v3_used_fair) || num(row.ebay_used_value) || num(row.used_value) || v3New;
+  if (!isUsed) return openedHoldingValue(row, num(row.v3_new_fair) || legacyNew);
+  // With an engine state but no used value, the engine judged the raw used
+  // figures too thin (or their source is switched off): do not bring them back.
+  return num(row.v3_used_fair) || (num(row.v3_new_fair) ? usedEstimate(num(row.v3_new_fair)!) : legacyUsed);
 }
 export function setSourceWeightMultipliers(m: Record<string, number>): void {
   for (const k of Object.keys(sourceWeightMultipliers)) delete sourceWeightMultipliers[k];
@@ -602,6 +612,10 @@ export interface DealSignal {
 const DEAL_BUY_THRESHOLD = 0.10;
 const DEAL_PREMIUM_THRESHOLD = 0.10;
 const DEAL_MAX_CREDIBLE_DISCOUNT = 0.6;
+const LEGO_STOCK_MAX_AGE_MS = 30 * 86_400_000;
+// Sellers ask above what sells, so a median ask this far under the sold price
+// means the listings are parts or incomplete copies, not a bargain.
+const DEAL_MAX_CREDIBLE_RESALE_DISCOUNT = 0.35;
 
 /**
  * Compare the authoritative market value against the cheapest price the user
@@ -627,7 +641,7 @@ export function computeDealSignal(
   // Cheapest retail channel right now: lego.com (when in stock) vs the cheapest
   // live pricesAPI merchant offer (when in stock). lego.com is unnamed; a
   // pricesAPI offer carries its merchant so the UI can show a buy destination.
-  const legoRetail = Number(row.lego_in_stock) === 1 ? num(row.retail_price) : null;
+  const legoRetail = legoStorePrice(row);
   const paInStock = Number(row.pa_in_stock) === 1;
   const paOffer = paInStock ? num(row.pa_lowest_offer) : null;
   const paMerchant = paInStock && typeof row.pa_best_merchant === 'string' ? row.pa_best_merchant : null;
@@ -650,7 +664,7 @@ export function computeDealSignal(
   const discount = (mv - availablePrice) / mv;          // >0 → below market
   // A buyable price under ~40% of a corroborated market value is a data
   // mismatch (wrong item, stale value), not a deal — never badge or alert it.
-  if (discount > DEAL_MAX_CREDIBLE_DISCOUNT) return none;
+  if (discount > (channel === 'resale' ? DEAL_MAX_CREDIBLE_RESALE_DISCOUNT : DEAL_MAX_CREDIBLE_DISCOUNT)) return none;
   const discountPct = Math.round(discount * 1000) / 10; // one decimal
   const retiring = Number(row.retirement_risk_score) >= 70 || !!row.lego_retiring_soon;
 
@@ -725,6 +739,19 @@ export function displayRetail(row: Record<string, unknown>): number | null {
   return num(row.brickset_msrp) || num(row.upcoming_price) || null;
 }
 
+/**
+ * What LEGO.com charges for the set today, or null when nobody can buy it there.
+ * Without a Brickset MSRP the stored figure is a gift-with-purchase's declared
+ * value (Fruit Store 40684, "$19.99": 46 of the 118 retail "buy" badges on
+ * 2026-12-26) or the import placeholder. A stock check older than a month proves
+ * nothing about today.
+ */
+function legoStorePrice(row: Record<string, unknown>): number | null {
+  if (Number(row.lego_in_stock) !== 1 || !num(row.brickset_msrp)) return null;
+  if (Date.parse(String(row.lego_checked_at || '')) < Date.now() - LEGO_STOCK_MAX_AGE_MS) return null;
+  return displayRetail(row);
+}
+
 export function enrichSetRecord<T extends Record<string, unknown>>(row: T, history?: BlendHistory): T {
   let enriched = enrichSetRecordInner(row, history);
   // Display only: pricing above still reads the stored row unchanged.
@@ -735,6 +762,12 @@ export function enrichSetRecord<T extends Record<string, unknown>>(row: T, histo
   // Only a BrickEconomy scrape stands behind this set's number: show none.
   if (isRetiredBrickEconomyHeadline(row) && !num((enriched as Record<string, unknown>).market_value)) {
     return withholdSetValue(enriched, 'No market sales found yet, so no price is shown.');
+  }
+  if (isBaselessEstimate(row) && !num((enriched as Record<string, unknown>).market_value)) {
+    const used = (enriched as { valuation?: { used?: { fair_value?: unknown } } }).valuation?.used?.fair_value;
+    if (!num(used)) return withholdSetValue(enriched, 'No market sales and no real retail price, so no price is shown.');
+    // Used copies sell, so that price stays; only the invented sealed one goes.
+    enriched = { ...enriched, current_value: null };
   }
   if (isTrivialEstimate(row)) {
     const out = withholdSetValue(enriched, 'No market sales and no real retail price, so no price is shown.');
@@ -782,8 +815,11 @@ function enrichSetRecordInner<T extends Record<string, unknown>>(row: T, history
     ?? marketFreshness(row);
   const storedNew = row.__valuation_new as ValuationStateV3 | undefined;
   const storedUsed = row.__valuation_used as ValuationStateV3 | undefined;
-  const newState = storedNew?.model_version === 'v3' ? storedNew : computeV3State(row, 'new_sealed', history);
-  const usedState = storedUsed?.model_version === 'v3' ? storedUsed : computeV3State(row, 'used_complete');
+  const { newState, usedState } = reconcileConditions(
+    storedNew?.model_version === 'v3' ? storedNew : computeV3State(row, 'new_sealed', history),
+    storedUsed?.model_version === 'v3' ? storedUsed : computeV3State(row, 'used_complete'),
+    row.year,
+  );
   const rolloutReadEnabled = pricingV3ReadEnabled(row.set_num);
   const quarantineOverride = !!(
     newState.fair_value && (num(row.pc_new_value) || num(row.pc_complete_value))
@@ -831,7 +867,7 @@ function enrichSetRecordInner<T extends Record<string, unknown>>(row: T, history
   const storedForecast = row.__valuation_forecast as ReturnType<typeof buildForecastV3> | undefined;
   const forecast = storedForecast || buildForecastV3(newState, history, externalForecastInput(row));
   const acquisitionPrice = num(row.pa_lowest_offer)
-    || (Number(row.lego_in_stock) === 1 ? num(row.retail_price) : null);
+    || legoStorePrice(row);
   const retailOffer = row.__retail_offer as Record<string, unknown> | undefined;
   const publicRow = { ...row } as Record<string, unknown>;
   delete publicRow.__valuation_new;
@@ -858,6 +894,8 @@ function enrichSetRecordInner<T extends Record<string, unknown>>(row: T, history
   for (const key of ['pc_new_value', 'pc_complete_value', 'pc_loose_value', 'pc_cached_at', 'pc_id']) {
     delete publicRow[key];
   }
+  // BrickEconomy figures are unlicensed and switched off: no client gets them.
+  for (const key of Object.keys(publicRow)) if (key.startsWith('be_')) delete publicRow[key];
   // current_value on a BrickEconomy-headed row is the scrape itself; every
   // client fallback (wishlist targets, scanner, flip calc) reads it, so it
   // carries our own fair value instead. The legacy forecast columns are a
@@ -894,7 +932,7 @@ function enrichSetRecordInner<T extends Record<string, unknown>>(row: T, history
       acquisition: {
         market: String(retailOffer?.market || row.pa_market || 'FR').toUpperCase(),
         currency: String(retailOffer?.currency || 'USD').toUpperCase(),
-        msrp: num(retailOffer?.msrp) || num(row.brickset_msrp) || num(row.retail_price),
+        msrp: num(retailOffer?.msrp) || num(row.brickset_msrp) || displayRetail(row),
         item_price: num(retailOffer?.item_price) || acquisitionPrice,
         delivered_price: num(retailOffer?.delivered_price) || acquisitionPrice,
         merchant: text(retailOffer?.merchant) || text(row.pa_best_merchant),
@@ -958,7 +996,8 @@ export const BLEND_INPUT_COLUMNS =
   // pieces + brickset_msrp + be_retail feed the BrickEconomy plausibility
   // quarantine in legacySignalsFor (independent anchors for an LLM-scraped
   // value; be_retail marks a retail_price as scrape-derived, not independent).
-  'pieces, brickset_msrp, be_retail, ' +
+  // theme + year: recognise the placeholder retail, estimate used copies by age.
+  'pieces, brickset_msrp, be_retail, theme, year, ' +
   'valuation_method, current_value, used_value, bl_new_value, bl_new_qty, bl_new_min, bl_new_max, ' +
   'bl_used_qty, bl_used_min, bl_used_max, bl_cached_at, ' +
   'ebay_new_value, ebay_new_qty, ebay_new_cached_at, ebay_new_last_sold, ' +
@@ -969,7 +1008,7 @@ export const BLEND_INPUT_COLUMNS =
   'pc_new_value, pc_complete_value, pc_cached_at, ' +
   // Extra inputs the deal signal needs (persisted alongside blended_value so the
   // catalog deal filter + deal alerts share one source of truth with the badge).
-  'retail_price, lego_in_stock, retirement_risk_score, lego_retiring_soon';
+  'retail_price, lego_in_stock, lego_checked_at, retirement_risk_score, lego_retiring_soon';
 
 // Extended market inputs that live in the set_market_ext side table (lego_sets is
 // at D1's 100-column ceiling). LEFT JOINed into the blend reads below so the deal
@@ -981,12 +1020,17 @@ export const BLEND_EXT_COLUMNS =
   // BrickLink fallbacks for sets with <5 sold lots (thin sold + current listings).
   'bl_thin_value, bl_thin_qty, bl_ask_value, bl_ask_qty, bl_fallback_cached_at, ' +
   // BricksVault value model estimate (jobs/train-value-model.ts).
-  'model_value, model_cached_at';
+  'model_value, model_cached_at, ' +
+  // Real price anchors behind that estimate (hasNoRealRetail).
+  'bs_retail_alt, bundle_value';
 // Blend inputs that never leave the server: raw BrickLink figures with no 24h
 // display clock. The catalog projection omits them and relies on the persisted
 // v3 state, which the recompute rotation keeps current.
 export const SERVER_ONLY_BLEND_COLUMNS: readonly string[] = [
   'bl_thin_value', 'bl_thin_qty', 'bl_ask_value', 'bl_ask_qty', 'bl_fallback_cached_at',
+  'bs_retail_alt', 'bundle_value',
+  // Not secret: the catalog projection is at D1's 100-column limit.
+  'lego_checked_at',
 ];
 const BLEND_FROM = 'lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num';
 
@@ -1026,8 +1070,11 @@ function blendAndDealRow(row: Record<string, unknown>, history?: BlendHistory, e
   method: string | null;
   newState: ValuationStateV3; usedState: ValuationStateV3;
 } {
-  const newState = computeV3State(row, 'new_sealed', history, extraSignals);
-  const usedState = computeV3State(row, 'used_complete', undefined, extraSignals);
+  const { newState, usedState } = reconcileConditions(
+    computeV3State(row, 'new_sealed', history, extraSignals),
+    computeV3State(row, 'used_complete', undefined, extraSignals),
+    row.year,
+  );
   const blend: BlendedValue = {
     value: newState.fair_value,
     low: newState.low,

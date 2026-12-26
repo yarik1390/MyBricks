@@ -6,6 +6,7 @@ import { sendDiscordAlert } from '../lib/discord';
 import { sendWebPush } from '../lib/webpush';
 import { sendNativePushToUser } from '../lib/firebase-push';
 import { holdingValueForRollout, pricingV3ReadEnabled, type HoldingValuationRow } from '../lib/market-sources';
+import { holdingBasisColumns } from '../lib/holding-basis';
 import { earlyAccessPro } from '../lib/early-access';
 import { isSynthesizedRetail } from '../lib/valuation';
 
@@ -135,6 +136,8 @@ function trustedPrice(row: TrustFields, percent: number) {
   const v3 = pricingV3ReadEnabled(row.set_num, percent) || Number(row.pc_new_value) > 0 || Number(row.pc_complete_value) > 0;
   // A sealed fallback alone is insufficient to page a used-copy owner.
   if (used && !(Number(row.ebay_used_value) > 0 || Number(row.used_value) > 0 || (v3 && Number(row.v3_used_fair) > 0))) return null;
+  // With an engine state but no used one, the value is estimated from the sealed price.
+  if (used && v3 && Number(row.v3_new_fair) > 0 && !(Number(row.v3_used_fair) > 0)) return null;
   if (v3 && Number(used ? row.v3_used_fair : row.v3_new_fair) > 0) {
     const confidence = used ? row.v3_used_confidence : row.v3_new_confidence;
     return confidence === 'high' || confidence === 'medium' ? value : null;
@@ -145,7 +148,7 @@ function trustedPrice(row: TrustFields, percent: number) {
 }
 
 const priceColumns = `
-  ls.name AS set_name, ls.image_url, ls.retail_price, ls.theme, ls.year, ls.pieces,
+  ls.name AS set_name, ls.image_url, ls.retail_price, ls.brickset_msrp, ls.theme, ls.year, ls.pieces,
   ls.blended_value, ls.current_value, ls.blended_confidence, ls.valuation_method,
   ls.pc_new_value, ls.pc_complete_value, svn.fair_value AS v3_new_fair, svn.confidence AS v3_new_confidence`;
 
@@ -371,7 +374,7 @@ export async function runSellTargetAlerts(env: Env): Promise<{ fired: number }> 
            ls.name AS set_name, ls.image_url, ls.blended_confidence, ls.valuation_method,
            ls.current_value, ls.blended_value, ls.used_value,
            ls.ebay_used_value, ls.pc_new_value, ls.pc_complete_value,
-           svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ls.bl_new_value, ls.bl_new_qty,
+           svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ${holdingBasisColumns('ls')}, ls.bl_new_value, ls.bl_new_qty,
            svn.confidence AS v3_new_confidence, svu.confidence AS v3_used_confidence,
            ${categoryWanted('up', 'notify_sell_targets')} AS wanted
     FROM user_collection uc

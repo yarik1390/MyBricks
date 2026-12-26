@@ -3,10 +3,13 @@ import { isExactPriceChartingMatch } from './lib/pricecharting';
 import {
   freshnessWeight,
   buildForecastV3,
+  hasNoRealRetail,
   legacySignalsFor,
+  reconcileConditions,
   valueSignalsV3,
   type PricingSignal,
 } from './lib/valuation-v3';
+import { summarizeValueHistory } from './lib/price-trend';
 import { GOLDEN_PRICING_CASES } from './fixtures/pricing-golden';
 import { PRICING_WRITE_LIMITS, PRICING_WRITE_REFERENCE_PLAN, projectPricingWrites30d } from './lib/pricing-budget';
 import { holdingValueForRollout, pricingV3ReadEnabled } from './lib/market-sources';
@@ -452,5 +455,118 @@ describe('freshnessWeight', () => {
   it('keeps an old sold observation and a missing check date at the stale floor', () => {
     expect(freshnessWeight(sig(2, { source_observed_at: daysAgo(120) }), now)).toBe(0.35);
     expect(freshnessWeight(sig(2, { checked_at: null, source_observed_at: null }), now)).toBe(0.35);
+  });
+});
+
+describe('used copies without used sales', () => {
+  const state = (signals: PricingSignal[], condition: 'new_sealed' | 'used_complete') => valueSignalsV3(condition, signals);
+  const year = new Date().getFullYear();
+
+  it('estimates them from the sealed price by age instead of using the full sealed price', () => {
+    const sealed = state([sold('bricklink_new', 'bricklink', 200, 8)], 'new_sealed');
+    const none = state([], 'used_complete');
+    const value = (y: unknown) => reconcileConditions(sealed, none, y).usedState;
+    expect(value(year).fair_value).toBe(150);
+    expect(value(year - 10).fair_value).toBe(128);
+    expect(value(year - 15).fair_value).toBe(104);
+    expect(value(year - 30).fair_value).toBe(84);
+    expect(value(null).fair_value).toBe(128);
+    expect(value(year)).toMatchObject({ confidence: 'estimated', liquidation_value: null });
+    expect(value(year).flags).toContain('used_estimate');
+    expect(value(year).low!).toBeLessThan(150);
+    expect(value(year).high!).toBeGreaterThan(150);
+  });
+
+  it('never replaces real used sales, and re-derives a stored estimate when the sealed price moves', () => {
+    const sealed = state([sold('bricklink_new', 'bricklink', 200, 8)], 'new_sealed');
+    const used = state([sold('bricklink_used', 'bricklink', 90, 8, 'used_complete')], 'used_complete');
+    expect(reconcileConditions(sealed, used, year)).toEqual({ newState: sealed, usedState: used });
+    const stored = reconcileConditions(sealed, state([], 'used_complete'), year).usedState;
+    const dearer = state([sold('bricklink_new', 'bricklink', 400, 8)], 'new_sealed');
+    expect(reconcileConditions(dearer, stored, year).usedState.fair_value).toBe(300);
+  });
+
+  it('lifts a sealed ESTIMATE to what used copies sold for, but leaves sealed sales alone', () => {
+    const used = state([sold('bricklink_used', 'bricklink', 65, 8, 'used_complete')], 'used_complete');
+    const guess = state([{ ...sold('value_model', 'value_model', 9.4, 0), signal_type: 'estimate' }], 'new_sealed');
+    const lifted = reconcileConditions(guess, used, 2000).newState;
+    expect(lifted.fair_value).toBe(used.fair_value);
+    expect(lifted.confidence).toBe('estimated');
+    expect(lifted.high!).toBeGreaterThan(lifted.fair_value!);
+    const sealed = state([sold('bricklink_new', 'bricklink', 50, 8)], 'new_sealed');
+    expect(reconcileConditions(sealed, used, 2000).newState).toBe(sealed);
+  });
+
+  it('values a used holding the same way, with or without an engine state', () => {
+    const holding = { set_num: '10179-1', condition: 'used_good', quantity: 1, year, blended_value: 200, current_value: 200 };
+    expect(holdingValueForRollout(holding, 0)).toBe(150);
+    expect(holdingValueForRollout({ ...holding, v3_new_fair: 300 }, 100)).toBe(225);
+    expect(holdingValueForRollout({ ...holding, v3_new_fair: 300, v3_used_fair: 190 }, 100)).toBe(190);
+    // The engine judged the raw used figure too thin: it must not come back.
+    expect(holdingValueForRollout({ ...holding, v3_new_fair: 300, ebay_used_value: 20 }, 100)).toBe(225);
+    expect(holdingValueForRollout({ ...holding, condition: 'sealed', v3_new_fair: 300 }, 100)).toBe(300);
+  });
+});
+
+describe('estimates that rest on a placeholder retail', () => {
+  const base = { set_num: 'X-1', valuation_method: 'formula_bulk', theme: 'Town', current_value: 11, model_value: 12, model_cached_at: now, cached_at: now };
+  const estimate = (row: Record<string, unknown>) => valueSignalsV3('new_sealed', legacySignalsFor(row));
+
+  it('gives no value without a retail price or a piece count', () => {
+    const mask = { ...base, pieces: 0, retail_price: 11 };
+    expect(hasNoRealRetail(mask)).toBe(true);
+    expect(estimate(mask).fair_value).toBeNull();
+    // Any real anchor brings the estimate back.
+    for (const anchor of [{ brickset_msrp: 15 }, { bs_retail_alt: 15 }, { bundle_value: 30 }]) {
+      expect(estimate({ ...mask, ...anchor }).fair_value).toBe(12);
+    }
+    // A projection without the retail columns proves nothing.
+    expect(hasNoRealRetail({ set_num: 'X-1' })).toBe(false);
+  });
+
+  it('shows a much wider range than for a real retail price', () => {
+    const real = estimate({ ...base, pieces: 100, retail_price: 15, brickset_msrp: 15 });
+    const placeholder = estimate({ ...base, pieces: 100, retail_price: 11 });
+    expect(real).toMatchObject({ fair_value: 12, confidence: 'estimated' });
+    expect(real.high!).toBeCloseTo(12 * 1.35, 1);
+    expect(placeholder).toMatchObject({ fair_value: 12, low: 6, high: 36, confidence: 'estimated' });
+    expect(placeholder.flags).toContain('wide_range');
+  });
+
+  it('counts such a holding as unpriced, unless used copies of it sell', () => {
+    const mask = { set_num: 'X-1', condition: 'sealed', quantity: 1, valuation_method: 'formula_bulk', pieces: 0, theme: 'Gear', retail_price: 11, brickset_msrp: null, current_value: 220 };
+    expect(holdingValueForRollout(mask, 100)).toBe(0);
+    expect(holdingValueForRollout({ ...mask, condition: 'used_good' }, 100)).toBe(0);
+    expect(holdingValueForRollout({ ...mask, condition: 'used_good', v3_used_fair: 30 }, 100)).toBe(30);
+    expect(holdingValueForRollout({ ...mask, brickset_msrp: 15 }, 100)).toBe(220);
+  });
+});
+
+describe('value history behind the forecast', () => {
+  const DAY = 86_400_000;
+  const end = Date.parse('2026-12-01');
+  const series = (days: number, value: (daysAgo: number) => number) => Array.from({ length: days + 1 }, (_, i) => ({
+    snapshot_date: new Date(end - (days - i) * DAY).toISOString().slice(0, 10), current_value: value(days - i),
+  }));
+  const sealed = () => valueSignalsV3('new_sealed', [sold('bricklink_new', 'bricklink', 110, 8)]);
+
+  it('reaches past 180 days, so a steady set unlocks a forecast', () => {
+    const history = summarizeValueHistory(series(300, (ago) => 110 - ago / 30), end);
+    expect(history.days).toBe(300);
+    expect(history.points).toBeLessThanOrEqual(92); // the 90-day guard is unchanged
+    expect(history.recentMedian).toBeCloseTo(108.5, 0);
+    expect(buildForecastV3(sealed(), history).status).toBe('ready');
+  });
+
+  it('never reads a re-pricing as growth', () => {
+    // A source switched off 60 days ago: the value jumped 60% in one day.
+    const history = summarizeValueHistory(series(300, (ago) => (ago > 60 ? 70 : 112)), end);
+    expect(history.days).toBe(60);
+    expect(history.firstValue).toBe(112);
+    expect(buildForecastV3(sealed(), history).status).toBe('insufficient_history');
+  });
+
+  it('handles an empty history', () => {
+    expect(summarizeValueHistory([], end)).toEqual({ recentMedian: null, points: 0, days: 0, firstValue: null, lastValue: null });
   });
 });

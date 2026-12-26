@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/vitest-pool-workers/types" />
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { runPriceChartingBulk } from './jobs/pricecharting-bulk';
+import { runPriceChartingBulk, sweepOrphanStages } from './jobs/pricecharting-bulk';
 import { recomputeBlendedValues } from './lib/market-sources';
 import { clearSourceConfigCache, saveSourceConfig } from './lib/source-config';
 
@@ -41,6 +41,8 @@ describe('PriceCharting bulk identity verification', () => {
       pa_best_merchant TEXT, pa_offer_count INTEGER, pa_market TEXT, pa_cached_at TEXT
     )`).run();
     await db.prepare(`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)`).run();
+    await db.prepare(`CREATE TABLE IF NOT EXISTS set_barcodes (code TEXT PRIMARY KEY, set_num TEXT NOT NULL, kind TEXT, source TEXT, created_at TEXT)`).run();
+    await db.prepare('DELETE FROM set_barcodes').run();
     await db.prepare(`CREATE TABLE pricing_source_map (
       source TEXT, source_item_id TEXT, set_num TEXT, source_title TEXT, upc TEXT,
       variant_key TEXT, match_method TEXT, match_confidence REAL, status TEXT,
@@ -319,6 +321,17 @@ describe('PriceCharting bulk identity verification', () => {
     await db.prepare(`DROP TABLE ${orphan!.name}`).run();
   });
 
+  it('drops staging tables a killed run left behind, but not a run in progress', async () => {
+    const now = 1_800_000_000_000;
+    const id = 'a'.repeat(32);
+    const old = `_pc_bulk_${now - 90_000_000}_${id}`, live = `_pc_bulk_${now - 60_000}_${id}`;
+    for (const t of [old, `${old}_cand`, live]) await db.prepare(`CREATE TABLE ${t} (x)`).run();
+    expect(await sweepOrphanStages(db, now)).toBe(2);
+    const { results } = await db.prepare(`SELECT name FROM sqlite_master WHERE name LIKE '_pc_bulk_%'`).all();
+    expect(results).toEqual([{ name: live }]);
+    await db.prepare(`DROP TABLE ${live}`).run();
+  });
+
   it('surfaces cleanup failure after a successful import', async () => {
     const cleanupFailure = new Error('injected cleanup failure');
     const failingDb = new Proxy(db, {
@@ -343,6 +356,40 @@ describe('PriceCharting bulk identity verification', () => {
     expect(result.matched).toBe(1);
     const mapping = await db.prepare(`SELECT source_item_id,set_num,source_title,upc,status,match_method FROM pricing_source_map WHERE source_item_id='6910'`).first<any>();
     expect(mapping).toMatchObject({ source_item_id: '6910', set_num: '10300-1', upc: '0673419340373', status: 'verified', match_method: 'upc' });
+  });
+
+  // LEGO sells one set under a US (673419…) and an EU (570201…) barcode; the
+  // catalog keeps one. The feed's other code must not lock the set out.
+  it.each([
+    ['same code, extra leading zero', '673419340373', '0673419340373', 'Time Machine', 'Time Machine #10300'],
+    ['EU code where the catalog holds the US one', '673419340373', '5702016912739', 'Time Machine', 'Time Machine #10300'],
+    ['no agreement on the first word', '673419340373', '5702016912739', 'Kai’s Dragon Power Spinjitzu Flip', "Kai's Dragon Power Flip #10300"],
+  ])('prices a correctly numbered set: %s', async (_label, catalogUpc, feedUpc, name, title) => {
+    await db.prepare(`INSERT INTO lego_sets (set_num,name,upc,category) VALUES ('10300-1',?,?,'Normal')`).bind(name, catalogUpc).run();
+    expect(await importRows([`6910,LEGO Creator,${feedUpc},${title},$50,$90,$120,20`])).toMatchObject({ matched: 1 });
+    expect(await db.prepare(`SELECT value,source_item_id FROM pricing_signals WHERE set_num='10300-1' AND condition='new_sealed'`).first())
+      .toEqual({ value: 120, source_item_id: '6910' });
+  });
+
+  it('accepts a second barcode set_barcodes lists for the set, even without agreeing names', async () => {
+    await db.prepare(`INSERT INTO lego_sets (set_num,name,upc,category) VALUES ('2849-1','Helicopter','111111111111','Normal')`).run();
+    await db.prepare(`INSERT INTO set_barcodes (code,set_num,source) VALUES ('222222222222','2849-1','brickset')`).run();
+    expect(await importRows(['77,LEGO City,0222222222222,Gyrocopter #2849,$5,$9,$12,2'])).toMatchObject({ matched: 1 });
+  });
+
+  it.each([
+    ['another numbering scheme', 'Zoo with Baseboard', '570201400001', 'VW Van #25801', null],
+    ['a code the catalog holds for another set', 'Frog House', '673419381369', 'Frog House #25801', null],
+    ['a padded code the catalog holds for another set', 'Frog House', '0673419381369', 'Frog House #25801', null],
+    ['a code set_barcodes holds for another set', 'Mining Quad', '5702014857483', 'Mining Quad #25801', '5702014857483'],
+  ])('still refuses a different barcode for %s', async (_label, name, feedUpc, title, otherCode) => {
+    await db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num,name,upc,category) VALUES ('25801-1',?,'673419388504','Normal')`).bind(name),
+      db.prepare(`INSERT INTO lego_sets (set_num,name,upc,category) VALUES ('75370-1','Stormtrooper Mech','673419381369','Normal')`),
+      ...(otherCode ? [db.prepare(`INSERT INTO set_barcodes (code,set_num,source) VALUES (?,'75370-1','brickset')`).bind(otherCode)] : []),
+    ]);
+    expect(await importRows([`88,LEGO Sets,${feedUpc},${title},$5,$9,$12,2`])).toMatchObject({ matched: 0 });
+    expect(await db.prepare(`SELECT count(*) AS n FROM pricing_signals`).first()).toEqual({ n: 0 });
   });
 
   it('rejects UPC promotion when an explicit variant conflicts', async () => {

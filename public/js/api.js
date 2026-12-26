@@ -434,7 +434,7 @@ const SET_FIELDS = [
   'ebay_value','ebay_new_value','ebay_used_value','ebay_new_qty','ebay_used_qty',
   'ebay_new_cached_at','ebay_used_cached_at','cached_at','valuation_method','bl_new_value','bl_new_qty','bl_used_qty',
   'source','brickset','trend','market_sources','primary_value_source','confidence',
-  'value_withheld','coming_soon','upcoming_price','be_retail','retail_local',
+  'value_withheld','coming_soon','upcoming_price','retail_local',
   'freshness','valuation_explanation','valuation_expires_at','ebay_cached_at'
 ];
 

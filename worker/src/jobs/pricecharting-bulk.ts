@@ -5,6 +5,7 @@ import { recordIntegrationAttempt } from '../lib/integration-health';
 import { sourceEnabled } from '../lib/source-config';
 import { runPriceChartingTriage, type TriageResult } from './pricecharting-triage';
 import { reportStep } from '../lib/job-progress';
+import { namesAgree } from '../lib/pricecharting-identity';
 
 // ---------------------------------------------------------------------------
 // PriceCharting bulk LEGO CSV import (Legendary tier).
@@ -274,10 +275,26 @@ export async function runPriceChartingBulkFetch(env: Env): Promise<BulkResult> {
   return result;
 }
 
+/** Drop staging tables left by a run that was killed more than a day ago. */
+export async function sweepOrphanStages(db: D1Database, now = Date.now()): Promise<number> {
+  const { results } = await db.prepare(
+    `SELECT name FROM sqlite_master WHERE type='table' AND name GLOB '_pc_bulk_[0-9]*_*'`,
+  ).all<{ name: string }>();
+  let dropped = 0;
+  for (const { name } of results) {
+    const started = Number(/^_pc_bulk_(\d{13})_[0-9a-f]{32}(_sb|_cand)?$/.exec(name)?.[1]);
+    if (!started || now - started < 86_400_000) continue;
+    await db.prepare(`DROP TABLE IF EXISTS ${name}`).run();
+    dropped++;
+  }
+  return dropped;
+}
+
 async function processBulkCsv(env: Env, csvText: string): Promise<BulkResult> {
   // Isolate overlapping cron/admin imports; one run must never drop another's
   // evidence. A failed run can leave an orphan stage, but cannot poison a peer.
-  const STAGE = `_pc_bulk_${crypto.randomUUID().replace(/-/g, '')}`;
+  const STAGE = `_pc_bulk_${Date.now()}_${crypto.randomUUID().replace(/-/g, '')}`;
+  await sweepOrphanStages(env.DB).catch((e) => console.warn('[pc-bulk] orphan sweep failed:', (e as Error).message));
   // Helper tables, dropped with the stage. SETBASE maps every catalog set to
   // its base number ("10204-2" -> "10204") so variant checks are index lookups;
   // CAND holds the only (pcid, set_num) pairs any match rule can accept.
@@ -308,7 +325,7 @@ async function processBulkCsv(env: Env, csvText: string): Promise<BulkResult> {
   await env.DB.prepare(
     `CREATE TABLE ${STAGE} (
       pcid TEXT, upc TEXT, provider_category TEXT, title TEXT, setbase TEXT, setnum TEXT,
-      newv REAL, cibv REAL, loosev REAL, salesvol INTEGER
+      newv REAL, cibv REAL, loosev REAL, salesvol INTEGER, named INTEGER
     )`,
   ).run();
 
@@ -358,10 +375,13 @@ async function processBulkCsv(env: Env, csvText: string): Promise<BulkResult> {
     SELECT set_num, substr(set_num, 1, instr(set_num, '-') - 1) AS base
     FROM lego_sets WHERE instr(set_num, '-') > 1`).run();
   await env.DB.prepare(`CREATE INDEX ${SETBASE}_base ON ${SETBASE}(base, set_num)`).run();
+  // One barcode, several spellings: an EAN-13 with a leading 0 is the same number
+  // as the UPC-A. Listed out (not ltrim'd on both sides) so idx_sets_upc is used.
+  const UPC_SPELLINGS = `s.upc, ltrim(s.upc,'0'), '0'||ltrim(s.upc,'0'), '00'||ltrim(s.upc,'0')`;
   await env.DB.prepare(`CREATE TABLE ${CAND} AS
     SELECT s.pcid, ls.set_num FROM ${STAGE} s JOIN lego_sets ls ON ls.set_num=s.setnum
     UNION SELECT s.pcid, b.set_num FROM ${STAGE} s JOIN ${SETBASE} b ON b.base=s.setbase
-    UNION SELECT s.pcid, ls.set_num FROM ${STAGE} s JOIN lego_sets ls ON ls.upc=s.upc
+    UNION SELECT s.pcid, ls.set_num FROM ${STAGE} s JOIN lego_sets ls ON ls.upc IN (${UPC_SPELLINGS})
       WHERE s.upc IS NOT NULL AND s.upc<>''`).run();
   await env.DB.prepare(`CREATE INDEX ${CAND}_pcid ON ${CAND}(pcid, set_num)`).run();
 
@@ -373,11 +393,35 @@ async function processBulkCsv(env: Env, csvText: string): Promise<BulkResult> {
       WHERE b.base=s.setbase AND b.set_num=ls.set_num) AND NOT EXISTS (
       SELECT 1 FROM ${SETBASE} variant WHERE variant.base=s.setbase
         AND variant.set_num<>ls.set_num)))))`;
+  const SAME_UPC = `ltrim(ls.upc,'0')=ltrim(s.upc,'0')`;
+  // LEGO sells one set under several barcodes (US 673419…, EU 570201…) and
+  // lego_sets.upc keeps one of them, so a different code is not a contradiction
+  // by itself: read that way it dropped 5,799 of 9,249 correctly numbered
+  // products and left their prices to go stale. A different code passes when
+  // set_barcodes lists it for this set, or when the title's number names this set
+  // alone and the names agree (`named`). A code known for ANOTHER set still
+  // blocks the row, whatever the title says.
   const UPC_COMPATIBLE = `(s.upc IS NULL OR s.upc='' OR (
-    (ls.upc IS NULL OR ls.upc='' OR ls.upc=s.upc)
-    AND NOT EXISTS (SELECT 1 FROM lego_sets dup WHERE dup.upc=s.upc AND dup.set_num<>ls.set_num)))`;
-  const BY_SAFE_UPC = `s.upc=ls.upc AND s.upc IS NOT NULL AND s.upc<>''
+    (ls.upc IS NULL OR ls.upc='' OR ${SAME_UPC} OR s.named=1
+      OR EXISTS (SELECT 1 FROM set_barcodes b WHERE b.code IN (${UPC_SPELLINGS}) AND b.set_num=ls.set_num))
+    AND NOT EXISTS (SELECT 1 FROM lego_sets dup WHERE dup.upc IN (${UPC_SPELLINGS}) AND dup.set_num<>ls.set_num)
+    AND NOT EXISTS (SELECT 1 FROM set_barcodes b WHERE b.code IN (${UPC_SPELLINGS})
+      AND b.set_num<>'' AND b.set_num<>ls.set_num)))`;
+  const BY_SAFE_UPC = `${SAME_UPC} AND s.upc IS NOT NULL AND s.upc<>''
     AND ${TOKEN_COMPATIBLE} AND ${UPC_COMPATIBLE} AND ${CATEGORY_COMPATIBLE}`;
+
+  // The number alone is not identity ("VW Van #258" is not 258-1 "Zoo with
+  // Baseboard"), so where the barcode does not confirm it the names must agree.
+  const { results: unconfirmed } = await env.DB.prepare(`
+    SELECT s.pcid, s.title, ls.name FROM ${STAGE} s CROSS JOIN ${CAND} c CROSS JOIN lego_sets ls
+      ON c.pcid=s.pcid AND ls.set_num=c.set_num
+    WHERE s.setbase IS NOT NULL AND s.upc<>'' AND ls.upc<>'' AND NOT ${SAME_UPC} AND ${TOKEN_COMPATIBLE}
+  `).all<{ pcid: string; title: string | null; name: string | null }>();
+  const named = unconfirmed.filter((r) => namesAgree(r.title || '', r.name || '', true)).map((r) => r.pcid);
+  for (let i = 0; i < named.length; i += 2000) {
+    await env.DB.prepare(`UPDATE ${STAGE} SET named=1 WHERE pcid IN (SELECT value FROM json_each(?1))`)
+      .bind(JSON.stringify(named.slice(i, i + 2000))).run();
+  }
 
   // Preserve every old pc_id as a review candidate, never as verified evidence.
   await env.DB.prepare(`

@@ -182,7 +182,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         pa_retail_value REAL, pa_lowest_offer REAL, pa_in_stock INTEGER,
         pa_best_merchant TEXT, pa_offer_count INTEGER, pa_market TEXT, pa_cached_at TEXT,
         stockx_ask REAL, stockx_cached_at TEXT, ebay_sold_attempted_at TEXT, ebay_used_attempted_at TEXT,
-        bl_nodata_at TEXT, bl_thin_value REAL, bl_thin_qty INTEGER, bl_ask_value REAL, bl_ask_qty INTEGER, bl_fallback_cached_at TEXT, model_value REAL, model_cached_at TEXT, bs_retail_alt REAL
+        bl_nodata_at TEXT, bl_thin_value REAL, bl_thin_qty INTEGER, bl_ask_value REAL, bl_ask_qty INTEGER, bl_fallback_cached_at TEXT, model_value REAL, model_cached_at TEXT, bs_retail_alt REAL, bundle_value REAL
       )`,
       `CREATE TABLE set_valuation_state (
         completeness TEXT NOT NULL DEFAULT 'unknown', evidence_quality TEXT NOT NULL DEFAULT 'insufficient',
@@ -2739,7 +2739,7 @@ describe('Kids PIN and XP', () => {
         pa_retail_value REAL, pa_lowest_offer REAL, pa_in_stock INTEGER,
         pa_best_merchant TEXT, pa_offer_count INTEGER, pa_market TEXT, pa_cached_at TEXT,
         stockx_ask REAL, stockx_cached_at TEXT, ebay_sold_attempted_at TEXT, ebay_used_attempted_at TEXT,
-        bl_nodata_at TEXT, bl_thin_value REAL, bl_thin_qty INTEGER, bl_ask_value REAL, bl_ask_qty INTEGER, bl_fallback_cached_at TEXT, model_value REAL, model_cached_at TEXT, bs_retail_alt REAL
+        bl_nodata_at TEXT, bl_thin_value REAL, bl_thin_qty INTEGER, bl_ask_value REAL, bl_ask_qty INTEGER, bl_fallback_cached_at TEXT, model_value REAL, model_cached_at TEXT, bs_retail_alt REAL, bundle_value REAL
       )`,
       `INSERT INTO lego_sets (set_num, name, theme, current_value, retail_price)
        VALUES ('75192', 'Millennium Falcon', 'Star Wars', 849.99, 799.99)`,
@@ -2877,7 +2877,7 @@ describe('Kids PIN and XP', () => {
 
       const mine = (await (await app.fetch(new Request('http://localhost/api/sets/77001-1', { headers: auth() }), env)).json<any>()).set;
       expect(mine.ebay_ask_value).toBe(95);
-      expect(mine.be_value_new).toBe(82);
+      expect('be_value_new' in mine).toBe(false); // BrickEconomy: for nobody
       expect(mine.market_value).toBe(anon.market_value);
     });
 
@@ -3047,6 +3047,8 @@ describe('Account deletion (DELETE /api/me)', () => {
     }
     for (const t of ['households', 'household_members', 'swap_requests', 'swap_messages', 'swap_blocks']) await db.prepare(`DROP TABLE IF EXISTS ${t}`).run();
     await applyTestTables(db, ['households', 'household_members', 'swap_requests', 'swap_messages', 'swap_blocks']);
+    await db.prepare('DROP TABLE IF EXISTS partner_revenue_events').run();
+    await applyTestTables(db, ['partner_revenue_events']);
   });
 
   async function countRows(uid: string): Promise<number> {
@@ -3170,6 +3172,27 @@ describe('Account deletion (DELETE /api/me)', () => {
     const json = await res.json<{ ok: boolean; auth_deleted: boolean }>();
     expect(json.auth_deleted).toBe(false);
     expect(await countRows(userId)).toBe(0);
+  });
+
+  it('asks the admin to finish by hand when the sign-in identity could not be removed', async () => {
+    await db.prepare('DROP TABLE app_feedback').run();
+    await applyTestTables(db, ['app_feedback']);
+    await app.fetch(new Request('http://localhost/api/me', {
+      method: 'DELETE', headers: auth(), body: JSON.stringify({ confirm: 'DELETE' }),
+    }), env);
+    const note = await db.prepare("SELECT user_id, message, email FROM app_feedback WHERE screen='account-deletion'").first<any>();
+    expect(note).toMatchObject({ user_id: 'system', email: null });
+    expect(note.message).toContain(userId);
+  });
+
+  it('keeps purchase amounts for the books but drops who paid', async () => {
+    await db.prepare(`INSERT INTO partner_revenue_events (event_id, user_id, event_type, amount) VALUES ('e1', ?, 'INITIAL_PURCHASE', 4.99), ('e2', ?, 'RENEWAL', 4.99)`)
+      .bind(userId, otherUserId).run();
+    await app.fetch(new Request('http://localhost/api/me', {
+      method: 'DELETE', headers: auth(), body: JSON.stringify({ confirm: 'DELETE' }),
+    }), env);
+    const { results } = await db.prepare('SELECT event_id, user_id, amount FROM partner_revenue_events ORDER BY event_id').all();
+    expect(results).toEqual([{ event_id: 'e1', user_id: null, amount: 4.99 }, { event_id: 'e2', user_id: otherUserId, amount: 4.99 }]);
   });
 });
 

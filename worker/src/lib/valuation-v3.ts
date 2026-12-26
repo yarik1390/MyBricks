@@ -1,4 +1,4 @@
-import { independentRetailAnchor, isPlausibleMarketValue, plausibleAskValue } from './valuation';
+import { independentRetailAnchor, isPlausibleMarketValue, isSynthesizedRetail, plausibleAskValue } from './valuation';
 
 export type PricingCondition = 'new_sealed' | 'used_complete' | 'loose';
 export type PricingCompleteness = 'sealed' | 'complete' | 'incomplete' | 'unknown';
@@ -29,6 +29,9 @@ export interface PricingSignal {
    *  golden fixtures). A source can already be excluded outright via weight
    *  0/enabled:false — this only scales the ones that remain. */
   trust_multiplier?: number;
+  /** An estimate whose only price anchor is the catalog import's piece-count
+   *  placeholder, not a retail price anyone asked. Widens the shown range. */
+  weak_anchor?: boolean;
 }
 
 export interface ValuationBasis {
@@ -104,6 +107,15 @@ const STALE_FAMILY_WEIGHT = 0.5;
 // A fresh independent modeled family this close to a stale sold headline
 // corroborates it: the price is still believable, just not freshly proven.
 const STALE_CORROBORATION_RATIO = 1.25;
+// Used-complete price as a share of the sealed price, by years since release.
+// Medians over sets with both, 2026-12-26: PriceCharting 0.75 / 0.64 / 0.53 /
+// 0.43 and BrickLink sold 0.78 / 0.63 / 0.51 / 0.39 for 0-3 / 4-10 / 11-20 / 21+.
+const USED_TO_SEALED: Array<[maxAge: number, ratio: number]> = [[3, 0.75], [10, 0.64], [20, 0.52], [Infinity, 0.42]];
+// Real sold price over the estimate for sets whose retail is only the piece-count
+// placeholder: 0.5x at the 10th percentile, 3.2x at the 75th (272 sets,
+// 2026-12-26). The usual +/-35% held for the real-retail ones only.
+const WEAK_ANCHOR_LOW = 0.5;
+const WEAK_ANCHOR_HIGH = 3;
 const HISTORY_ANOMALY_HIGH = 2.5;
 const HISTORY_ANOMALY_LOW = 0.4;
 
@@ -471,6 +483,11 @@ export function valueSignalsV3(
   const halfWidth = confidence === 'high' ? 0.06 : confidence === 'medium' ? 0.15 : confidence === 'low' ? 0.30 : 0.35;
   let low = fairValue * (1 - halfWidth);
   let high = fairValue * (1 + halfWidth);
+  if (headlineFamilies === estimates && screened.some(signal => signal.signal_type === 'estimate' && signal.weak_anchor)) {
+    low = fairValue * WEAK_ANCHOR_LOW;
+    high = fairValue * WEAK_ANCHOR_HIGH;
+    flags.add('wide_range');
+  }
   for (const family of headlineFamilies) {
     low = Math.min(low, family.value);
     high = Math.max(high, family.value);
@@ -555,6 +572,73 @@ export function valueSignalsV3(
   };
 }
 
+/** True when no price anyone ever asked is on record for the set: no Brickset MSRP
+ *  or foreign retail, no priced contents, and retail_price is missing or only
+ *  the import's piece-count placeholder. A projection that did not select the
+ *  retail columns proves nothing and reads false. */
+export function hasNoRealRetail(row: Record<string, unknown>): boolean {
+  if (row.pieces === undefined || row.retail_price === undefined) return false;
+  if (positive(row.brickset_msrp) || positive(row.bs_retail_alt) || positive(row.bundle_value)) return false;
+  return !positive(row.retail_price) || isSynthesizedRetail(row);
+}
+
+/** Typical used-complete price as a share of sealed. Mirrors usedToSealedRatio()
+ *  in public/js/lib/pure-core.js. */
+export function usedToSealedRatio(year: unknown, nowYear = new Date().getFullYear()): number {
+  const y = Number(year);
+  if (!(y > 1900)) return USED_TO_SEALED[1][1];
+  return USED_TO_SEALED.find(([maxAge]) => nowYear - y <= maxAge)![1];
+}
+
+/**
+ * Settle the two conditions against each other, where one of them has no sales:
+ *  - No used sales: estimate a used copy from the sealed value. It used to fall
+ *    back to the full sealed price, which overstated 13,348 sets by a third to
+ *    more than double.
+ *  - The sealed value is only an estimate and sits under what used copies really
+ *    sold for: raise it to that price. A sealed copy is not worth less.
+ * Evidence is never overridden: two sold-led values stay as they are.
+ */
+export function reconcileConditions(
+  sealed: ValuationStateV3,
+  used: ValuationStateV3,
+  year: unknown,
+): { newState: ValuationStateV3; usedState: ValuationStateV3 } {
+  if (used.fair_value && used.confidence !== 'estimated') {
+    if (!sealed.fair_value || sealed.confidence !== 'estimated' || sealed.fair_value >= used.fair_value) {
+      return { newState: sealed, usedState: used };
+    }
+    const value = used.fair_value;
+    return {
+      newState: {
+        ...sealed,
+        fair_value: value,
+        low: roundMoney(Math.min(sealed.low ?? value, used.low ?? value)),
+        high: roundMoney(Math.max(sealed.high ?? value, value * 1.35)),
+        flags: [...new Set([...sealed.flags, 'wide_range'])],
+      },
+      usedState: used,
+    };
+  }
+  if (!sealed.fair_value) return { newState: sealed, usedState: used };
+  const ratio = usedToSealedRatio(year);
+  const value = roundMoney(sealed.fair_value * ratio);
+  return {
+    newState: sealed,
+    usedState: {
+      ...used,
+      fair_value: value,
+      low: roundMoney(Math.min(value * 0.65, (sealed.low ?? sealed.fair_value) * ratio)),
+      high: roundMoney(Math.max(value * 1.35, (sealed.high ?? sealed.fair_value) * ratio)),
+      liquidation_value: null,
+      confidence: 'estimated',
+      confidence_score: 20,
+      flags: [...new Set([...used.flags, 'used_estimate'])],
+      as_of: sealed.as_of,
+    },
+  };
+}
+
 /** Convert the existing columns into normalized inputs during the dual-write period. */
 export function legacySignalsFor(row: Record<string, unknown>): PricingSignal[] {
   const out: PricingSignal[] = [];
@@ -603,10 +687,15 @@ export function legacySignalsFor(row: Record<string, unknown>): PricingSignal[] 
   // outranks sold, modeled or multi-source asking evidence. It replaces the
   // heuristic formula / AI guess, which backtest worse.
   const model = positive(row.model_value);
+  // Neither a real retail nor a piece count: the "retail" is the import's 100-piece
+  // stand-in, so any estimate on it is invented (a mask pack at $220). No price
+  // is better. ~5,000 catalog rows, mostly gear and books (2026-12-26).
+  const weakAnchor = hasNoRealRetail(row);
+  if (weakAnchor && !(Number(row.pieces) > 0)) return out;
   if (model) {
-    add({ source: 'value_model', provider_family: 'value_model', condition: 'new_sealed', signal_type: 'estimate', value: model, checked_at: iso(row.model_cached_at) });
+    add({ source: 'value_model', provider_family: 'value_model', condition: 'new_sealed', signal_type: 'estimate', value: model, checked_at: iso(row.model_cached_at), weak_anchor: weakAnchor });
   } else if (method === 'formula_bulk' || method === 'local' || method === 'ai') {
-    add({ source: method === 'ai' ? 'ai_estimate' : 'formula', provider_family: method === 'ai' ? 'ai' : 'formula', condition: 'new_sealed', signal_type: 'estimate', value: positive(row.current_value), checked_at: cached });
+    add({ source: method === 'ai' ? 'ai_estimate' : 'formula', provider_family: method === 'ai' ? 'ai' : 'formula', condition: 'new_sealed', signal_type: 'estimate', value: positive(row.current_value), checked_at: cached, weak_anchor: weakAnchor });
   }
   return out;
 }
@@ -652,6 +741,6 @@ export function buildForecastV3(
 
   return {
     status: 'insufficient_history', base_value: fair, bear: null, base: null, bull: null,
-    confidence: 'low', methodology: 'Forecasts unlock after 180 days and at least 12 fair-value observations.', as_of: asOf,
+    confidence: 'low', methodology: 'Forecasts unlock after 180 days of steady price history.', as_of: asOf,
   };
 }

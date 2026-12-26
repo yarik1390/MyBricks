@@ -6,7 +6,7 @@ import { icon as kitIcon, iconBtn as kitIconBtn, row as kitRow, seg as kitSeg, f
 import { localMoneyToUsd, usdMoneyInputValue } from '../lib/money-input.js';
 import { derivePartOutDecision } from '../lib/part-out-decision.js';
 import { priceStripHTML, marketConfidenceHTML, marketSpreadHTML, marketDepthHTML, dealSignalHTML, partOutHTML, investmentPricingHTML, investmentPricingDetailHTML, soldEvidenceHTML } from './portfolio-detail-market.js';
-import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
+import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, isEstimatedValue, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
 import { t, tPlural, getLocale, kidsXpMessage, kidsBadgeLabel } from '../lib/i18n.js';
 import { evidenceLabel } from '../lib/sold-evidence.js';
 import { pricechartingAttributionHTML } from '../lib/partner-attribution.js';
@@ -338,7 +338,7 @@ function shopRetail(set) {
 
 function valueCardHTML(set, entry) {
   const v = copyValue(set, entry);
-  const est = !(set.valuation?.read_enabled && Number(set.valuation?.new?.fair_value) > 0) && !!estMark(set);
+  const est = !!estMark(set, entry?.condition || "sealed");
   const conf = valuationConfidencePresentation(set, isUsedCopy(entry) ? "used" : "new");
   const range = set.coming_soon ? null : valueRange(set, entry);
   const forecast = set.coming_soon ? 0 : realForecast(set);
@@ -689,7 +689,7 @@ function openSellOptionsSheet(set, entry) {
     inner: `${signal ? signalLine(signal, " bv-banner--sheet") : ""}
       ${market ? `<section class="bv-sellopt${partBest ? "" : partPocket > 0 ? " is-best" : ""}" aria-label="${escapeHtml(t("bvSet.sellWhole"))}">
         <div class="bv-sellopt__head"><span>${escapeHtml(t("bvSet.sellWhole"))}</span>${!partBest && partPocket > 0 ? best : ""}</div>
-        <span class="bv-num bv-sellopt__value">${escapeHtml(`${estMark(set)}${money0(market)}`)}</span>
+        <span class="bv-num bv-sellopt__value">${escapeHtml(`${estMark(set, entry?.condition || "sealed")}${money0(market)}`)}</span>
         ${fees != null ? kv(t("bvSet.feesApprox", { pct: Math.round(feePct) }), `−${money0(fees)}`, "bv-down") : ""}
         ${pocket != null ? kv(t("bvSet.inPocket"), money0(pocket)) : ""}${vsPaid(pocket)}
       </section>` : ""}
@@ -1054,7 +1054,10 @@ function valueProvenanceHTML(set, entry) {
   if (set.coming_soon) return '';
   const condition = isUsedCopy(entry) ? 'used' : 'new';
   const v3 = set.valuation?.read_enabled ? set.valuation[condition] : null;
-  if (Number(v3?.fair_value) > 0) {
+  if (condition === 'used' && Number(v3?.fair_value) > 0 && isEstimatedValue(set, 'used')) {
+    return `<div class="detail-summary-src">${escapeHtml(valuationConfidencePresentation(set, 'used').detail)}</div>`;
+  }
+  if (Number(v3?.fair_value) > 0 && !isEstimatedValue(set, condition)) {
     const families = Number(v3.independent_family_count || 0);
     const sales = evidenceLabel(v3);
     const lo = Number(v3.low), hi = Number(v3.high);
@@ -1064,13 +1067,13 @@ function valueProvenanceHTML(set, entry) {
     return `<div class="detail-summary-src">${tPlural('market.families', families)}${sales ? ' · ' + escapeHtml(sales) : ''}${range} · <a href="/methodology.html" style="color:inherit;text-decoration:underline;">How we price</a>${pcCreditHTML(set, condition)}</div>`;
   }
   if (condition === "used") return "";
-  if (Number(set.market_value) > 0) {
+  if (Number(set.market_value) > 0 && !isEstimatedValue(set, condition)) {
     const n = Array.isArray(set.market_value_basis) ? set.market_value_basis.length : 0;
     const lo = Number(set.market_value_low), hi = Number(set.market_value_high);
     const range = lo > 0 && hi > 0 && hi > lo ? t('detail.typicalRange', { low: fmtMoney(lo, { cents: 0 }), high: fmtMoney(hi, { cents: 0 }) }) : '';
     return n > 0 ? `<div class="detail-summary-src">${tPlural('detail.fromSources', n)}${range}${pcCreditHTML(set)}</div>` : '';
   }
-  if (estMark(set)) {
+  if (isEstimatedValue(set, condition)) {
     const ageClass = estimateAccuracyClass(set);
     const note = ageClass === 'New' ? t('detail.estimateAccNew') : ageClass === 'Mid' ? t('detail.estimateAccMid') : ageClass === 'Old' ? t('detail.estimateAccOld') : '';
     const accuracy = note
@@ -1768,11 +1771,15 @@ function manageTabHTML(set, entry) {
 // Sell-timing read for this holding: conservative 'sell' | 'watch' | 'hold'
 // with the reasons spelled out. Pure logic lives in computeSellSignal.
 function sellSignalFor(set, entry) {
+  const currentValue = marketValueForCondition(set, entry?.condition || "new");
+  // The forecast is for a sealed copy: scale it, or every used copy seems to
+  // have huge upside left.
+  const sealed = marketValueForCondition(set, "sealed");
   return computeSellSignal({
     purchasePrice: entry?.purchase_price,
-    currentValue: marketValueForCondition(set, entry?.condition || "new"),
+    currentValue,
     retired: !!set.retired,
-    forecast2y: set.forecast_2y,
+    forecast2y: sealed && currentValue ? Number(set.forecast_2y) * (currentValue / sealed) : null,
     trend: set.trend?.trend,
     slopePctPerWeek: set.trend?.slope_pct_per_week,
     salesVolume: set.pc_sales_volume,

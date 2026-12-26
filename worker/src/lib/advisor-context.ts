@@ -1,5 +1,6 @@
 import type { Env } from '../types';
 import { enrichSetRecord, holdingValueForRollout, type HoldingValuationRow } from './market-sources';
+import { holdingBasisColumns } from './holding-basis';
 
 // Builds a structured context string for the AI advisor. Covers collection,
 // wishlist, portfolio stats, market movers, 90-day price trends, resale spread,
@@ -68,7 +69,7 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
       SELECT uc.set_num, uc.condition, uc.quantity, uc.purchase_price, ls.theme,
              ls.current_value, ls.blended_value, ls.used_value, ls.ebay_used_value,
              ls.pc_new_value, ls.pc_complete_value, ls.bl_new_value, ls.bl_new_qty,
-             svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair
+             svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ${holdingBasisColumns('ls')}
       FROM user_collection uc
       JOIN lego_sets ls ON ls.set_num = uc.set_num
       LEFT JOIN set_valuation_state svn ON svn.set_num = ls.set_num AND svn.condition = 'new_sealed'

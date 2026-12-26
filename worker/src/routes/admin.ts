@@ -45,6 +45,7 @@ import { getPricingWriteBudget } from '../lib/pricing-budget';
 import { amazonReadiness } from '../lib/amazon';
 import { integrationReadiness } from '../lib/config-readiness';
 import { holdingValueForRollout } from '../lib/market-sources';
+import { holdingBasisColumns } from '../lib/holding-basis';
 import { auditAdminMutation, claimAdminOperation, settleAdminOperation } from '../lib/admin-audit';
 import type { Env, Variables } from '../types';
 import { saveBarcodeStatements } from '../lib/barcodes';
@@ -859,7 +860,7 @@ app.get('/pricing/v3-preview', async (c) => {
       uc.user_id, uc.set_num, uc.condition, uc.quantity, uc.purchase_price,
       s.current_value, s.blended_value, s.used_value,
       s.ebay_used_value, s.pc_new_value, s.pc_complete_value,
-      svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, s.bl_new_value, s.bl_new_qty
+      svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ${holdingBasisColumns('s')}, s.bl_new_value, s.bl_new_qty
     FROM user_collection uc
     JOIN lego_sets s ON s.set_num = uc.set_num
     LEFT JOIN set_valuation_state svn ON svn.set_num=s.set_num AND svn.condition='new_sealed'

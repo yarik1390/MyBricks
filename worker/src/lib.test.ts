@@ -784,7 +784,7 @@ describe('computeDealSignal (E3a)', () => {
 
   it('prefers live retail over the resale ask when in stock and cheaper', () => {
     const d = computeDealSignal(
-      { lego_in_stock: 1, retail_price: 120, ebay_ask_value: 180 },
+      { lego_in_stock: 1, retail_price: 120, brickset_msrp: 120, ebay_ask_value: 180 },
       { value: 200, confidence: 'high' },
     );
     expect(d.available_channel).toBe('retail');
@@ -838,9 +838,19 @@ describe('computeDealSignal (E3a)', () => {
     expect(d.available_merchant).toBeNull();
   });
 
+  it('ignores a gift-with-purchase value, a stale stock check and an ask far under the sold price', () => {
+    const market = { value: 200, confidence: 'high' as const };
+    const inStock = { lego_in_stock: 1, retail_price: 120, brickset_msrp: 120, lego_checked_at: new Date().toISOString() };
+    expect(computeDealSignal(inStock, market).signal).toBe('buy');
+    expect(computeDealSignal({ ...inStock, brickset_msrp: null }, market).signal).toBeNull();
+    expect(computeDealSignal({ ...inStock, lego_checked_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }, market).signal).toBeNull();
+    expect(computeDealSignal({ ebay_ask_value: 150, ebay_ask_qty: 6 }, market).signal).toBe('buy');
+    expect(computeDealSignal({ ebay_ask_value: 110, ebay_ask_qty: 6 }, market).signal).toBeNull();
+  });
+
   it('does not name a merchant when lego.com retail is the cheapest channel', () => {
     const d = computeDealSignal(
-      { lego_in_stock: 1, retail_price: 150, pa_in_stock: 1, pa_lowest_offer: 160, pa_best_merchant: 'Target' },
+      { lego_in_stock: 1, retail_price: 150, brickset_msrp: 150, pa_in_stock: 1, pa_lowest_offer: 160, pa_best_merchant: 'Target' },
       { value: 200, confidence: 'high' },
     );
     expect(d.available_price).toBe(150);
@@ -1269,6 +1279,15 @@ describe('sub-$1 placeholder estimates', () => {
     expect((enrichSetRecord({ ...tag, brickset_msrp: 0.5 }) as Record<string, any>).retail_price).toBe(0.5);
     const sold = enrichSetRecord({ ...tag, bl_new_value: 0.8 }) as Record<string, any>;
     expect(sold.value_withheld).toBeUndefined();
+    // Neither pieces nor a real RRP: the $220 is invented. Used sales stay visible.
+    const pack = { set_num: '8597-1', pieces: 0, theme: 'Gear', year: 2002, retail_price: 11, brickset_msrp: null, current_value: 220, valuation_method: 'formula_bulk' };
+    const none = enrichSetRecord({ ...pack }) as Record<string, any>;
+    expect(none.value_withheld).toBe(true);
+    expect(none.current_value).toBeNull();
+    const usedOnly = enrichSetRecord({ ...pack, used_value: 30, bl_used_qty: 9, bl_cached_at: new Date().toISOString() }) as Record<string, any>;
+    expect(usedOnly.value_withheld).toBeUndefined();
+    expect(usedOnly.current_value).toBeNull();
+    expect(usedOnly.valuation.used.fair_value).toBe(30);
     const normal = enrichSetRecord({ set_num: '30001-1', current_value: 4.5, valuation_method: 'formula_bulk' }) as Record<string, any>;
     expect(normal.value_withheld).toBeUndefined();
   });
