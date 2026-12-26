@@ -9,6 +9,7 @@ import { holdingValueForRollout, pricingV3ReadEnabled, type HoldingValuationRow 
 import { holdingBasisColumns } from '../lib/holding-basis';
 import { earlyAccessPro } from '../lib/early-access';
 import { isSynthesizedRetail } from '../lib/valuation';
+import { Outbox } from '../lib/outbox';
 
 export async function sendPushToUser(env: Env, userId: string, payload: string) {
   if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
@@ -53,7 +54,7 @@ export function wantsAlert(prefs: AlertPrefs, category: AlertCategory): boolean 
 // Quiet hours hold back PUSH only; the alert row (in-app) and email still go
 // out. Hours are local to the user's IANA timezone (UTC when unknown); a
 // window may wrap midnight (22 → 8).
-export function inQuietHours(prefs: AlertPrefs, now: Date = new Date()): boolean {
+export function inQuietHours(prefs: Pick<AlertPrefs, 'quiet_hours' | 'quiet_start' | 'quiet_end' | 'timezone'>, now: Date = new Date()): boolean {
   if (Number(prefs.quiet_hours) !== 1) return false;
   const start = Number.isInteger(prefs.quiet_start) ? Number(prefs.quiet_start) : 22;
   const end = Number.isInteger(prefs.quiet_end) ? Number(prefs.quiet_end) : 8;
@@ -168,6 +169,21 @@ async function* priceCandidates<T>(env: Env, sql: string, id: 'w.id' | 'uc.id') 
 }
 
 export async function runWishlistAlerts(env: Env) {
+  const out = new Outbox();
+  try {
+    const drops = await runTargetAlerts(env, out);
+    const spike = await runSpikeAlerts(env, out);
+    const sellTargets = await runSellTargetAlerts(env, out);
+    const retiring = await runRetirementAlerts(env, out);
+    const deals = await runDealAlerts(env, out);
+    const preorders = await runPreorderAlerts(env, out);
+    return { fired: drops.fired, spikes: spike.fired, sellTargets: sellTargets.fired, retiring: retiring.fired, deals: deals.fired, preorders: preorders.fired };
+  } finally {
+    await out.flush();
+  }
+}
+
+async function runTargetAlerts(env: Env, out: Outbox): Promise<{ fired: number }> {
   const percent = Number(env.PRICING_V3_READ_PERCENT || 0);
   type TargetRow = PriceRow & { id: number; target_price: number; pa_lowest_offer: number | null; pa_in_stock: number; pa_best_merchant: string | null };
   const rawResults = priceCandidates<TargetRow>(env, `
@@ -195,14 +211,7 @@ export async function runWishlistAlerts(env: Env) {
     if (results.length >= ALERTS_PER_KIND) break;
   }
 
-  if (!results.length) {
-    const spike = await runSpikeAlerts(env);
-    const sellTargets = await runSellTargetAlerts(env);
-    const retiring = await runRetirementAlerts(env);
-    const deals = await runDealAlerts(env);
-    const preorders = await runPreorderAlerts(env);
-    return { fired: 0, spikes: spike.fired, sellTargets: sellTargets.fired, retiring: retiring.fired, deals: deals.fired, preorders: preorders.fired };
-  }
+  if (!results.length) return { fired: 0 };
 
   const stmts: D1PreparedStatement[] = [];
   for (const row of results) {
@@ -236,21 +245,22 @@ export async function runWishlistAlerts(env: Env) {
     for (const row of rows) {
       if (prefs.email && env.RESEND_API_KEY) {
         const html = alertEmailHTML('drop', emailSet(row, row.current_value), { targetPrice: row.target_price, merchant: row.buy_merchant }, appBaseUrl(env));
-        sendAlertEmail(prefs.email, `${row.set_name} hit your target price`, html, env, userId).catch(() => {});
+        const to = prefs.email;
+        out.email(() => sendAlertEmail(to, `${row.set_name} hit your target price`, html, env, userId));
       }
       const at = row.buy_merchant ? ` at ${row.buy_merchant}` : '';
       if (prefs.discord_webhook_url) {
         const fmt = (n: number) => `$${n.toFixed(2)}`;
-        sendDiscordAlert(prefs.discord_webhook_url, {
+        out.add(sendDiscordAlert(prefs.discord_webhook_url, {
           host: appHost(env),
           title: `Price target reached: ${row.set_name}`,
           description: `**${row.set_num}** ${row.live ? "is available at" : "has an estimated value of"} **${fmt(row.current_value)}**${at}, at or below your target of ${fmt(row.target_price)}.`,
           color: 0x22c55e,
           imageUrl: row.image_url ?? undefined,
           url: appLink(env, `#/set/${encodeURIComponent(row.set_num)}`),
-        }).catch(() => {});
+        }));
       }
-      if (!quiet) sendPushToUser(env, row.user_id, JSON.stringify({
+      if (!quiet) out.add(sendPushToUser(env, row.user_id, JSON.stringify({
         title: `${row.set_name} dropped to ${money(row.current_value)}`,
         body: `${row.current_value < row.target_price ? 'Below' : 'At'} your ${money(row.target_price)} target${at}.`,
         url: `#/wishlist?alert=${encodeURIComponent(row.set_num)}`,
@@ -259,19 +269,14 @@ export async function runWishlistAlerts(env: Env) {
           { action: 'offers', title: 'Offers', url: setLink(row.set_num) },
           { action: 'alert', title: 'Price alert', url: `#/wishlist?alert=${encodeURIComponent(row.set_num)}` },
         ],
-      })).catch(() => {});
+      })));
     }
   }
 
-  const spike = await runSpikeAlerts(env);
-  const sellTargets = await runSellTargetAlerts(env);
-  const retiring = await runRetirementAlerts(env);
-  const deals = await runDealAlerts(env);
-  const preorders = await runPreorderAlerts(env);
-  return { fired: results.length, spikes: spike.fired, sellTargets: sellTargets.fired, retiring: retiring.fired, deals: deals.fired, preorders: preorders.fired };
+  return { fired: results.length };
 }
 
-async function runSpikeAlerts(env: Env): Promise<{ fired: number }> {
+async function runSpikeAlerts(env: Env, out: Outbox): Promise<{ fired: number }> {
   const percent = Number(env.PRICING_V3_READ_PERCENT || 0);
   const candidates = priceCandidates<PriceRow & { collection_id: number; purchase_price: number }>(env, `
     SELECT uc.id AS collection_id, uc.user_id, uc.set_num, uc.purchase_price, uc.condition,
@@ -328,22 +333,23 @@ async function runSpikeAlerts(env: Env): Promise<{ fired: number }> {
     for (const row of rows) {
       if (prefs.email && env.RESEND_API_KEY) {
         const html = alertEmailHTML('spike', emailSet(row, row.current_value), { purchasePrice: row.purchase_price }, appBaseUrl(env));
-        sendAlertEmail(prefs.email, `${row.set_name} is up +30% — spike alert`, html, env, userId).catch(() => {});
+        const to = prefs.email;
+        out.email(() => sendAlertEmail(to, `${row.set_name} is up ${Math.round((row.current_value - row.purchase_price) / row.purchase_price * 100)}%`, html, env, userId));
       }
       if (prefs.discord_webhook_url) {
         const fmt = (n: number) => `$${n.toFixed(2)}`;
         const pct = ((row.current_value - row.purchase_price) / row.purchase_price * 100).toFixed(0);
-        sendDiscordAlert(prefs.discord_webhook_url, {
+        out.add(sendDiscordAlert(prefs.discord_webhook_url, {
           host: appHost(env),
           title: `Value spike: ${row.set_name}`,
           description: `**${row.set_num}** spiked to **${fmt(row.current_value)}** (+${pct}% above your purchase price of ${fmt(row.purchase_price)}).`,
           color: 0xf97316,
           imageUrl: row.image_url ?? undefined,
           url: appLink(env, `#/set/${encodeURIComponent(row.set_num)}`),
-        }).catch(() => {});
+        }));
       }
       const pct2 = ((row.current_value - row.purchase_price) / row.purchase_price * 100).toFixed(0);
-      if (!quiet) sendPushToUser(env, row.user_id, JSON.stringify({
+      if (!quiet) out.add(sendPushToUser(env, row.user_id, JSON.stringify({
         title: `${row.set_name} is up ${pct2}%`,
         body: `Now ${money(row.current_value)} — you paid ${money(row.purchase_price)}.`,
         url: setLink(row.set_num),
@@ -352,7 +358,7 @@ async function runSpikeAlerts(env: Env): Promise<{ fired: number }> {
           { action: 'sell', title: 'Sell options', url: setLink(row.set_num, '/sell') },
           { action: 'target', title: 'Set sell target', url: setLink(row.set_num, '/target') },
         ],
-      })).catch(() => {});
+      })));
     }
   }
 
@@ -367,7 +373,7 @@ async function runSpikeAlerts(env: Env): Promise<{ fired: number }> {
 // (re-armed) when the value falls back below the target or the owner changes
 // the target (PATCH /api/collection/:id). Same trust rule as spikes: only
 // corroborated or market-method values fire.
-export async function runSellTargetAlerts(env: Env): Promise<{ fired: number }> {
+async function runSellTargetAlerts(env: Env, out: Outbox): Promise<{ fired: number }> {
   const rolloutPercent = Number(env.PRICING_V3_READ_PERCENT || 0);
   const holdings = priceCandidates<TrustFields & Record<string, unknown>>(env, `
     SELECT uc.id AS collection_id, uc.user_id, uc.set_num, uc.condition, uc.sell_target, uc.sell_target_alerted_at,
@@ -430,7 +436,7 @@ export async function runSellTargetAlerts(env: Env): Promise<{ fired: number }> 
     const prefs = prefsByUser.get(row.user_id);
     if (!prefs || !wantsAlert(prefs, 'sell') || inQuietHours(prefs)) continue;
     // Actions deep-link straight to the decision: sell options or a new target.
-    sendPushToUser(env, row.user_id, JSON.stringify({
+    out.add(sendPushToUser(env, row.user_id, JSON.stringify({
       title: `${row.set_name} reached your sell target`,
       body: `Now ${money(row.current_value)} — you set ${money(row.sell_target)}.`,
       url: `#/set/${encodeURIComponent(row.set_num)}/sell`,
@@ -439,7 +445,7 @@ export async function runSellTargetAlerts(env: Env): Promise<{ fired: number }> 
         { action: 'sell', title: 'Sell options', url: `#/set/${encodeURIComponent(row.set_num)}/sell` },
         { action: 'target', title: 'Raise target', url: `#/set/${encodeURIComponent(row.set_num)}/target` },
       ],
-    })).catch(() => {});
+    })));
   }
   return { fired: results.length };
 }
@@ -448,7 +454,7 @@ export async function runSellTargetAlerts(env: Env): Promise<{ fired: number }> 
 // flagged "retiring soon" — a discrete, act-now event (production ending often
 // precedes price increases). Deduped against wishlist_alerts itself (the
 // inserted row is the 30-day cooldown), so no per-row cooldown column is needed.
-async function runRetirementAlerts(env: Env): Promise<{ fired: number }> {
+async function runRetirementAlerts(env: Env, out: Outbox): Promise<{ fired: number }> {
   const { results } = await env.DB.prepare(`
     SELECT u.user_id, ls.set_num, ls.name AS set_name, COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) AS current_value, ls.image_url,
            ls.retail_price, ls.theme, ls.year, ls.pieces, ls.exit_date
@@ -500,25 +506,26 @@ async function runRetirementAlerts(env: Env): Promise<{ fired: number }> {
       const cv = Number(row.current_value) || 0;
       if (prefs.email && env.RESEND_API_KEY) {
         const html = alertEmailHTML('retiring', emailSet(row, cv), { exitDate: row.exit_date }, appBaseUrl(env));
-        sendAlertEmail(prefs.email, `${row.set_name} is retiring soon`, html, env, userId).catch(() => {});
+        const to = prefs.email;
+        out.email(() => sendAlertEmail(to, `${row.set_name} is retiring soon`, html, env, userId));
       }
       if (prefs.discord_webhook_url) {
-        sendDiscordAlert(prefs.discord_webhook_url, {
+        out.add(sendDiscordAlert(prefs.discord_webhook_url, {
           host: appHost(env),
           title: `Retiring soon: ${row.set_name}`,
           description: `**${row.set_num}** is now flagged as retiring soon${cv > 0 ? ` · current value $${cv.toFixed(2)}` : ''}. Production is ending — a good time to decide buy vs. hold.`,
           color: 0xef4444,
           imageUrl: row.image_url ?? undefined,
           url: appLink(env, `#/set/${encodeURIComponent(row.set_num)}`),
-        }).catch(() => {});
+        }));
       }
-      if (!quiet) sendPushToUser(env, row.user_id, JSON.stringify({
+      if (!quiet) out.add(sendPushToUser(env, row.user_id, JSON.stringify({
         title: `${row.set_name} is retiring soon`,
         body: 'LEGO.com is ending production — a good moment to decide buy or hold.',
         url: setLink(row.set_num),
         tag: `retiring-${row.set_num}`,
         actions: [{ action: 'retiring', title: 'Retiring soon', url: '#/retiring' }],
-      })).catch(() => {});
+      })));
     }
   }
 
@@ -529,7 +536,7 @@ async function runRetirementAlerts(env: Env): Promise<{ fired: number }> {
 // 'buy' (cheapest buyable price materially below market) — the same signal
 // behind the on-card badge and the catalog deal filter, so all three agree.
 // Deduped against wishlist_alerts (alert_type='deal', 30-day cooldown).
-async function runDealAlerts(env: Env): Promise<{ fired: number }> {
+async function runDealAlerts(env: Env, out: Outbox): Promise<{ fired: number }> {
   const { results } = await env.DB.prepare(`
     SELECT w.user_id, ls.set_num, ls.name AS set_name,
            COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) AS market_value,
@@ -573,25 +580,26 @@ async function runDealAlerts(env: Env): Promise<{ fired: number }> {
       const pctStr = Number.isFinite(pct) && pct >= 1 ? `~${Math.round(pct)}% below market` : 'below market';
       if (prefs.email && env.RESEND_API_KEY) {
         const html = alertEmailHTML('deal', emailSet(row, mv), { discountPct: row.deal_discount_pct }, appBaseUrl(env));
-        sendAlertEmail(prefs.email, `Buy window: ${row.set_name}`, html, env, userId).catch(() => {});
+        const to = prefs.email;
+        out.email(() => sendAlertEmail(to, `Buy window: ${row.set_name}`, html, env, userId));
       }
       if (prefs.discord_webhook_url) {
-        sendDiscordAlert(prefs.discord_webhook_url, {
+        out.add(sendDiscordAlert(prefs.discord_webhook_url, {
           host: appHost(env),
           title: `Buy window: ${row.set_name}`,
           description: `**${row.set_num}** from your wishlist is available ${pctStr}${mv > 0 ? ` (market value $${mv.toFixed(2)})` : ''}.`,
           color: 0x22c55e,
           imageUrl: row.image_url ?? undefined,
           url: appLink(env, `#/set/${encodeURIComponent(row.set_num)}`),
-        }).catch(() => {});
+        }));
       }
-      if (!quiet) sendPushToUser(env, row.user_id, JSON.stringify({
+      if (!quiet) out.add(sendPushToUser(env, row.user_id, JSON.stringify({
         title: `Buy window: ${row.set_name}`,
         body: `Available ${pctStr} right now.`,
         url: setLink(row.set_num),
         tag: `deal-${row.set_num}`,
         actions: [{ action: 'offers', title: 'Offers', url: setLink(row.set_num) }],
-      })).catch(() => {});
+      })));
     }
   }
 
@@ -602,7 +610,7 @@ async function runDealAlerts(env: Env): Promise<{ fired: number }> {
 // pre-order or is flagged coming soon — lock in launch-day availability. Uses
 // the lego_availability signal already captured for owned/wishlisted sets (zero
 // new scraping). Deduped via wishlist_alerts (alert_type='preorder', 30 days).
-async function runPreorderAlerts(env: Env): Promise<{ fired: number }> {
+async function runPreorderAlerts(env: Env, out: Outbox): Promise<{ fired: number }> {
   const { results } = await env.DB.prepare(`
     SELECT w.user_id, ls.set_num, ls.name AS set_name, COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) AS current_value, ls.image_url, ls.lego_availability,
       -- LEGO.com's announced price first, then Brickset's MSRP.
@@ -647,24 +655,25 @@ async function runPreorderAlerts(env: Env): Promise<{ fired: number }> {
       const label = row.lego_availability === 'coming_soon' ? 'coming soon' : 'available to pre-order';
       if (prefs.email && env.RESEND_API_KEY) {
         const html = alertEmailHTML('preorder', emailSet(row, Number(row.current_value) || 0), { availability: row.lego_availability }, appBaseUrl(env));
-        sendAlertEmail(prefs.email, `${row.set_name} is ${label}`, html, env, userId).catch(() => {});
+        const to = prefs.email;
+        out.email(() => sendAlertEmail(to, `${row.set_name} is ${label}`, html, env, userId));
       }
       if (prefs.discord_webhook_url) {
-        sendDiscordAlert(prefs.discord_webhook_url, {
+        out.add(sendDiscordAlert(prefs.discord_webhook_url, {
           host: appHost(env),
           title: `Available soon: ${row.set_name}`,
           description: `**${row.set_num}** from your wishlist is now ${label}. Lock in launch-day availability before it sells out.`,
           color: 0x3b82f6,
           imageUrl: row.image_url ?? undefined,
           url: appLink(env, `#/set/${encodeURIComponent(row.set_num)}`),
-        }).catch(() => {});
+        }));
       }
-      if (!quiet) sendPushToUser(env, row.user_id, JSON.stringify({
+      if (!quiet) out.add(sendPushToUser(env, row.user_id, JSON.stringify({
         title: `${row.set_name} is ${label}`,
         body: 'From your wishlist · LEGO.com',
         url: setLink(row.set_num),
         tag: `stock-${row.set_num}`,
-      })).catch(() => {});
+      })));
     }
   }
 

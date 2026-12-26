@@ -3,8 +3,9 @@ import { checkLegoStock, legoStockUpdate, normalizeLegoStockResult } from '../li
 import { quotaRemaining } from '../lib/api-quota';
 import { firecrawlEnabled } from '../lib/pricing-flags';
 import { sourceEnabled } from '../lib/source-config';
-import { backupScrapersAvailable } from '../lib/backup-scrapers';
 import { brightDataEnabled } from '../lib/brightdata-keys';
+import { decodoAvailable } from '../lib/decodo';
+import { zenrowsAvailable } from '../lib/zenrows';
 import { FIRECRAWL_MAX_CONCURRENCY } from '../lib/firecrawl';
 import { reportProgress } from '../lib/job-progress';
 
@@ -28,7 +29,13 @@ export const LEGO_STOCK_TIME_BUDGET_MS = 10 * 60_000;
 
 export async function runLegoStockRefresh(env: Env, options: { limit?: number; budgetMs?: number } = {}) {
   const deadline = Date.now() + (options.budgetMs ?? LEGO_STOCK_TIME_BUDGET_MS);
-  const hasBrightData = ((await sourceEnabled(env, 'brightdata')) && brightDataEnabled(env)) || (await backupScrapersAvailable(env));
+  // Raw page lanes: Bright Data, Decodo, ZenRows, each with its own daily budget.
+  const lanes = [
+    ...((await sourceEnabled(env, 'brightdata')) && brightDataEnabled(env) ? ['brightdata'] : []),
+    ...((await decodoAvailable(env)) ? ['decodo'] : []),
+    ...((await zenrowsAvailable(env)) ? ['zenrows'] : []),
+  ];
+  const hasBrightData = lanes.length > 0;
   const hasFirecrawl = (await sourceEnabled(env, 'firecrawl')) && firecrawlEnabled(env);
   if (!hasBrightData && !hasFirecrawl) {
     return { processed: 0, updated: 0, failed: 0, no_data: 0, partial: 0, limit: 0, skipped: 'Bright Data and Firecrawl disabled or unconfigured' };
@@ -45,13 +52,33 @@ export async function runLegoStockRefresh(env: Env, options: { limit?: number; b
   // credits panel over-report.
   const remaining = await quotaRemaining(env, 'firecrawl');
   if (!hasBrightData && remaining < 5) return { processed: 0, updated: 0, failed: 0, no_data: 0, partial: 0, limit: 0, skipped: 'firecrawl daily ceiling reached' };
-  const effLimit = hasBrightData ? limit : Math.min(limit, Math.floor(remaining / 5));
+  // Going on with every budget spent reads nothing, yet stamps each set as
+  // tried and sends it to the back of the queue.
+  let pages = Math.floor((hasFirecrawl ? remaining : 0) / 5);
+  for (const lane of lanes) pages += await quotaRemaining(env, lane);
+  if (pages < 1) return { processed: 0, updated: 0, failed: 0, no_data: 0, partial: 0, limit: 0, skipped: 'page budget for today is used up' };
+  const effLimit = Math.min(limit, pages);
 
   // Owned/wishlisted sets first; when that pool runs dry, keep going catalog-wide
   // over active retail sets. This makes the lane the authoritative retail-price +
   // stock-truth source instead of only a per-user checker.
+  //
+  // First of all (prio 2): coming-soon sets whose launch day has come, or has no
+  // known date but a year that has arrived, every 3 days. Reading their page is
+  // how the app learns that they are on sale.
   const { results } = await env.DB.prepare(`
     SELECT candidates.set_num FROM (
+      SELECT up.set_num, 2 AS prio
+      FROM (SELECT set_num FROM upcoming_sets
+            UNION SELECT set_num FROM lego_sets WHERE lego_availability IN ('coming_soon', 'pre_order')) up
+      JOIN lego_sets ls0 ON ls0.set_num = up.set_num
+      WHERE COALESCE(ls0.retired, 0) = 0
+        AND CASE WHEN ls0.launch_date IS NOT NULL THEN date(ls0.launch_date) <= date('now')
+                 ELSE COALESCE(ls0.year, 0) <= CAST(strftime('%Y', 'now') AS INTEGER) END
+        AND (ls0.lego_checked_at IS NULL OR ls0.lego_checked_at < datetime('now', '-3 days'))
+        AND NOT EXISTS (SELECT 1 FROM set_market_ext e WHERE e.set_num = up.set_num
+          AND e.lego_attempted_at >= datetime('now', '-3 days'))
+      UNION ALL
       SELECT ls.set_num, COALESCE(ls.lego_retiring_soon, 0) AS prio
       FROM lego_sets ls
       WHERE ls.retired = 0
@@ -71,7 +98,8 @@ export async function runLegoStockRefresh(env: Env, options: { limit?: number; b
     ) candidates LEFT JOIN set_market_ext ext ON ext.set_num=candidates.set_num
     WHERE ext.lego_attempted_at IS NULL OR ext.lego_attempted_at < datetime('now',
       CASE ext.lego_attempt_status WHEN 'partial' THEN '-1 day' ELSE '-1 hour' END)
-    ORDER BY (ext.lego_attempted_at IS NOT NULL), ext.lego_attempted_at, prio DESC, candidates.set_num
+    GROUP BY candidates.set_num
+    ORDER BY (MAX(prio) = 2) DESC, (ext.lego_attempted_at IS NOT NULL), ext.lego_attempted_at, MAX(prio) DESC, candidates.set_num
     LIMIT ?
   `).bind(effLimit).all<{ set_num: string }>();
 

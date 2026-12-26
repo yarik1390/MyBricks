@@ -116,7 +116,6 @@ describe('email_alerts preference', () => {
         ('u1','b','drop',datetime('now','-10 days')),('u1','c','spike',datetime('now'))`),
     ]);
     await runWeeklyDigest({ ...env, RESEND_API_KEY: 're_test', VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '' } as any);
-    await new Promise((r) => setTimeout(r, 0));
     expect(emails).toHaveLength(1);
     expect(emails[0]).toContain('Tree House');
     expect(emails[0].match(/\+\$40\.00/g)).toHaveLength(2);
@@ -135,12 +134,22 @@ describe('email_alerts preference', () => {
       db.prepare(`INSERT INTO portfolio_snapshots (user_id, snapshot_date, total_value, set_count) VALUES ('u1', date('now'), 500, 4), ('u2', date('now'), 300, 2)`),
     ]);
     await runWeeklyDigest({ ...env, RESEND_API_KEY: 're_test', VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '' } as any);
-    await new Promise((r) => setTimeout(r, 0));
     expect(sent).toEqual(['u1@example.com']);
   });
 });
 
 describe('sendAlertEmail', () => {
+  it('asks again when Resend says it is busy, and only then', async () => {
+    const replies = [429, 200, 500];
+    const fetched = vi.fn(async () => new Response('{}', { status: replies.shift(), headers: { 'retry-after': '0.01' } }));
+    vi.stubGlobal('fetch', fetched);
+    const e = { ...env, RESEND_API_KEY: 're_test' } as any;
+    expect(await sendAlertEmail('a@example.com', 's', 'h', e)).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(await sendAlertEmail('a@example.com', 's', 'h', e)).toBe(false);
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+
   it('adds List-Unsubscribe headers and the signed footer link', async () => {
     let payload: any = null;
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {

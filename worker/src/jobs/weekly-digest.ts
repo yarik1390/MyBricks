@@ -3,6 +3,7 @@ import { sendAlertEmail } from '../lib/resend';
 import { weeklyDigestEmailHTML } from '../lib/alert-email';
 import { appBaseUrl } from '../lib/app-url';
 import { sendPushToUser } from './wishlist-alerts';
+import { Outbox } from '../lib/outbox';
 
 // Sunday-morning vault digest (opt-in): "your vault moved +$X this week, top
 // mover, wishlist drops". Retention is a reliability feature here — the more
@@ -39,6 +40,7 @@ export async function runWeeklyDigest(env: Env) {
   `).all<DigestRow>();
 
   let sent = 0;
+  const out = new Outbox();
   for (const u of users) {
     if (u.now_value == null) continue; // nothing snapshotted yet — nothing to say
     const delta = u.now_value - (u.week_ago_value ?? u.now_value);
@@ -74,12 +76,13 @@ export async function runWeeklyDigest(env: Env) {
     }
     const body = lines.join(' ');
 
-    sendPushToUser(env, u.user_id, JSON.stringify({
+    out.add(sendPushToUser(env, u.user_id, JSON.stringify({
       title: 'Your weekly vault digest',
       body,
       url: '#/',
-    })).catch(() => {});
-    if (u.email && env.RESEND_API_KEY) {
+    })));
+    const to = u.email;
+    if (to && env.RESEND_API_KEY) {
       const html = weeklyDigestEmailHTML({
         nowValue: u.now_value,
         delta,
@@ -87,9 +90,10 @@ export async function runWeeklyDigest(env: Env) {
         mover: mover ? { setNum: mover.set_num, name: mover.name, delta: mover.delta, imageUrl: mover.image_url } : null,
         wishlistDrops: u.wishlist_drops, retiring: u.retiring, hasBaseline: u.week_ago_value != null,
       }, appBaseUrl(env));
-      sendAlertEmail(u.email, 'Your weekly vault digest', html, env, u.user_id).catch(() => {});
+      out.email(() => sendAlertEmail(to, 'Your weekly vault digest', html, env, u.user_id));
     }
     sent++;
   }
+  await out.flush();
   return { eligible: users.length, sent };
 }

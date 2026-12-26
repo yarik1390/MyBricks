@@ -28,7 +28,7 @@ const checkedAt = (setNum: string) =>
 describe('runLegoStockRefresh', () => {
   beforeEach(async () => {
     mockStock.mockReset();
-    await applyTestTables(db, ['lego_sets', 'set_market_ext', 'user_collection', 'user_wishlist', 'api_quota']);
+    await applyTestTables(db, ['lego_sets', 'set_market_ext', 'user_collection', 'user_wishlist', 'api_quota', 'upcoming_sets']);
   });
 
   it('skips when Firecrawl is disabled', async () => {
@@ -40,6 +40,30 @@ describe('runLegoStockRefresh', () => {
     await db.prepare(`INSERT INTO api_quota (service, day, used, cap) VALUES ('firecrawl', ?1, ?2, ?2)`).bind(today, QUOTA_CAPS.firecrawl).run();
     const r = await runLegoStockRefresh(withKey);
     expect(r.skipped).toMatch(/firecrawl daily ceiling/);
+  });
+
+  it('stops before marking sets as tried when every page budget is spent', async () => {
+    await seedOwnedActive();
+    const only = { ...env, FIRECRAWL_API_KEY: '', FIRECRAWL_API_KEYS: '', DECODO_AUTH_TOKEN: 'd' } as any;
+    await db.prepare(`INSERT INTO api_quota (service, day, used, cap) VALUES ('decodo', ?1, ?2, ?2)`).bind(today, QUOTA_CAPS.decodo).run();
+    expect((await runLegoStockRefresh(only)).skipped).toMatch(/page budget/);
+    expect(mockStock).not.toHaveBeenCalled();
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM set_market_ext').first<any>()).n).toBe(0);
+  });
+
+  it('reads coming-soon sets first once their launch day or year has come', async () => {
+    await seedOwnedActive('OWNED-1');
+    await db.prepare(`INSERT INTO lego_sets (set_num, name, retired, year, launch_date, lego_availability, lego_checked_at) VALUES
+      ('OUT-1','S',0,2020,date('now'),'coming_soon',datetime('now','-9 days')),
+      ('NODATE-1','S',0,2020,NULL,NULL,NULL),
+      ('SOON-1','S',0,2020,date('now','+9 days'),'coming_soon',NULL),
+      ('NEXTYEAR-1','S',0,2999,NULL,NULL,NULL),
+      ('RECENT-1','S',0,2020,date('now'),'pre_order',datetime('now','-1 day'))`).run();
+    await db.prepare(`INSERT INTO upcoming_sets (set_num, name) VALUES ('NODATE-1','S'), ('NEXTYEAR-1','S')`).run();
+    mockStock.mockResolvedValue({ in_stock: true, retiring_soon: false, availability: 'in_stock' } as any);
+    const r = await runLegoStockRefresh(withKey);
+    expect(r.processed).toBe(3);
+    expect(mockStock.mock.calls.map((c) => c[0])).toEqual(['NODATE-1', 'OUT-1', 'OWNED-1']);
   });
 
   it('does nothing for sets that are neither owned nor wishlisted', async () => {
