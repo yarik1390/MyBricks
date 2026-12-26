@@ -3,6 +3,8 @@ import { optionalMember, requireMember } from '../auth';
 import { fetchMinifigDetail } from '../lib/rebrickable';
 import { logEvent } from '../lib/analytics';
 import { minifigCsvField, parseMinifigHoldingBody } from '../lib/minifig-holding';
+import { displayMinifig, minifigPriceFresh, roundedEstimate } from '../lib/minifig-display';
+import { findSetByBarcodeLocal } from '../lib/barcodes';
 import type { Env, Variables } from '../types';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -125,7 +127,7 @@ app.get('/', async (c) => {
   }
 
   return c.json({
-    minifigs: results,
+    minifigs: results.map((r) => displayMinifig(r)),
     total,
     hasMore: offset + results.length < total,
     aggregates: {
@@ -160,9 +162,11 @@ app.get('/blindbox', async (c) => {
 
   // Resolve the scanned code to a catalog set: by UPC, the set number, or the
   // first individual-fig set number (some bags carry a fig-level barcode).
+  // A series is sold under several barcodes (US and EU, box and bag).
+  const byBarcode = await findSetByBarcodeLocal(c.env, code, c.get('userId'));
   const set = await c.env.DB.prepare(
-    `SELECT set_num, name, theme FROM lego_sets WHERE upc = ? OR set_num = ? OR set_num = ? LIMIT 1`
-  ).bind(code, code, code + '-1').first<{ set_num: string; name: string; theme: string }>();
+    `SELECT set_num, name, theme FROM lego_sets WHERE set_num = ?1 OR (?1 IS NULL AND set_num IN (?2, ?3)) LIMIT 1`
+  ).bind(byBarcode?.setNum ?? null, code, code + '-1').first<{ set_num: string; name: string; theme: string }>();
   if (!set) return c.json({ error: "That barcode isn't in the catalog. Try the series number (e.g. 71045)." }, 404);
   if (String(set.theme) !== 'Collectible Minifigures') {
     return c.json({ error: `That's "${set.name}" — not a Collectible Minifigures series.` }, 404);
@@ -170,7 +174,7 @@ app.get('/blindbox', async (c) => {
 
   const prefix = String(set.set_num).split('-')[0];
   const figsRes = await c.env.DB.prepare(
-    `SELECT DISTINCT m.fig_num, m.name, m.series, m.rarity, m.image_url, m.current_value, m.year, m.appears_in_sets
+    `SELECT DISTINCT m.fig_num, m.name, m.series, m.rarity, m.image_url, m.current_value, m.cached_at, m.year, m.appears_in_sets
      FROM lego_sets ls
      JOIN set_minifigs sm ON sm.set_num = ls.set_num
      JOIN minifigs m ON m.fig_num = sm.fig_num
@@ -188,7 +192,7 @@ app.get('/blindbox', async (c) => {
     .replace(/\s*-\s*(Random Box|Random Bag|Complete.*|Sealed Box).*$/i, '')
     .trim();
 
-  return c.json({ series, set_num: set.set_num, figs: figsRes.results });
+  return c.json({ series, set_num: set.set_num, figs: figsRes.results.map((r) => displayMinifig(r)) });
 });
 
 // GET /api/minifigs/rare-finds — the signed-in user's OWNED rare/legendary figs
@@ -198,7 +202,7 @@ app.get('/rare-finds', async (c) => {
   const userId = c.get('userId') || '';
   if (!userId) return c.json({ figs: [] });
   const { results } = await c.env.DB.prepare(`
-    SELECT m.fig_num, m.name, m.series, m.rarity, m.image_url, m.current_value,
+    SELECT m.fig_num, m.name, m.series, m.rarity, m.image_url, m.current_value, m.cached_at,
            m.year, m.num_parts, m.appears_in_sets, um.quantity
     FROM user_minifigs um
     JOIN minifigs m ON m.fig_num = um.fig_num
@@ -206,7 +210,7 @@ app.get('/rare-finds', async (c) => {
     ORDER BY CASE m.rarity WHEN 'legendary' THEN 2 ELSE 1 END DESC, COALESCE(m.current_value, 0) DESC
     LIMIT 24
   `).bind(userId).all<Record<string, unknown>>();
-  return c.json({ figs: results || [] });
+  return c.json({ figs: (results || []).map((r) => displayMinifig(r)) });
 });
 
 // GET /api/minifigs/export — private, owner-scoped loose-minifigure holdings.
@@ -259,12 +263,15 @@ app.get('/:fignum/history', async (c) => {
   const figNum = c.req.param('fignum');
   const days = Math.min(parseInt(c.req.query('days') || '90', 10), 365);
   const { results } = await c.env.DB.prepare(`
-    SELECT snapshot_date, current_value, ebay_value
+    SELECT snapshot_date, current_value
     FROM minifig_value_history
     WHERE fig_num = ? AND snapshot_date >= DATE('now', ?)
     ORDER BY snapshot_date ASC
-  `).bind(figNum, `-${days} days`).all();
-  return c.json({ history: results, days });
+  `).bind(figNum, `-${days} days`).all<{ snapshot_date: string; current_value: number | null }>();
+  // Same rule as the headline price: past days are our rounded estimates.
+  const history = results.map((r) => (Number(r.current_value) > 0 && !minifigPriceFresh(r.snapshot_date)
+    ? { ...r, current_value: roundedEstimate(Number(r.current_value)) } : r));
+  return c.json({ history, days });
 });
 
 // GET /api/minifigs/:fignum — single minifig detail: market value + sources +
@@ -274,7 +281,7 @@ app.get('/:fignum/history', async (c) => {
 app.get('/:fignum', async (c) => {
   const userId = c.get('userId') || '';
   const figNum = c.req.param('fignum');
-  const fig = await c.env.DB.prepare(`
+  const stored = await c.env.DB.prepare(`
     SELECT m.fig_num, m.name, m.series, m.rarity, m.image_url, m.year, m.num_parts,
            m.appears_in_sets, m.current_value, m.ebay_value, m.ebay_qty, m.source,
            m.cached_at, COALESCE(um.quantity, 0) AS owned_qty
@@ -282,7 +289,8 @@ app.get('/:fignum', async (c) => {
     LEFT JOIN user_minifigs um ON um.fig_num = m.fig_num AND um.user_id = ?
     WHERE m.fig_num = ?
   `).bind(userId, figNum).first<Record<string, unknown>>();
-  if (!fig) return c.json({ error: 'Minifig not found' }, 404);
+  if (!stored) return c.json({ error: 'Minifig not found' }, 404);
+  const fig = displayMinifig(stored);
 
   // Display value: real market value when priced, else a rarity-keyed estimate.
   const rarityFallback: Record<string, number> = { common: 3.5, uncommon: 7.5, rare: 18, legendary: 50 };
@@ -293,7 +301,7 @@ app.get('/:fignum', async (c) => {
   if (userId) c.header('Cache-Control', 'private, no-store');
   return c.json({
     holding,
-    minifig: { ...fig, value, value_is_estimate: !priced },
+    minifig: { ...fig, value, value_is_estimate: !priced || !!fig.value_is_estimate },
   });
 });
 

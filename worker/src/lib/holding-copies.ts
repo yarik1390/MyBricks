@@ -151,6 +151,16 @@ export async function syncCopiesToQuantity(db: D1Database, userId: string, setNu
   await syncHoldingFromCopies(db, userId, setNum);
 }
 
+/** After a bulk import: line tracked copies up with the new quantities (only the imported sets that are tracked per copy). */
+export async function syncTrackedCopies(db: D1Database, userId: string, setNums: string[]): Promise<void> {
+  if (!setNums.length) return;
+  const { results } = await db.prepare(
+    'SELECT DISTINCT set_num FROM holding_copies WHERE user_id = ? AND deleted_at IS NULL AND sold_at IS NULL',
+  ).bind(userId).all<{ set_num: string }>().catch(() => ({ results: [] as { set_num: string }[] }));
+  const imported = new Set(setNums);
+  for (const r of results) if (imported.has(r.set_num)) await syncCopiesToQuantity(db, userId, r.set_num);
+}
+
 /** Apply holding-level edits (price, condition, date…) to every active copy. */
 export async function applyHoldingFieldsToCopies(db: D1Database, userId: string, setNum: string, fields: Record<string, unknown>): Promise<void> {
   const keys = ['condition', 'purchase_price', 'purchased_at', 'storage_location', 'acquisition_source'].filter((k) => k in fields);

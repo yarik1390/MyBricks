@@ -13,8 +13,8 @@ import { runSyncProcess } from './google-sync';
 const FREE_TEXT_MAX = 500;
 import { awardXpForAdd } from '../lib/kids-xp';
 import { scheduleBuildCacheRecompute } from '../lib/build-matcher';
-import { activeCopies, applyHoldingFieldsToCopies, closeCopies, syncCopiesToQuantity, syncHoldingFromCopies } from '../lib/holding-copies';
-import { recordSale, preserveLegacySale } from '../lib/realized-sales';
+import { activeCopies, applyHoldingFieldsToCopies, closeCopies, syncCopiesToQuantity, syncHoldingFromCopies, syncTrackedCopies } from '../lib/holding-copies';
+import { parseSaleBody, recordSale, preserveLegacySale } from '../lib/realized-sales';
 import { hasProAccess } from '../lib/early-access';
 import { purchasePriceError, isFuturePurchaseDate } from '../lib/purchase-validate';
 
@@ -440,20 +440,12 @@ app.get('/history', async (c) => {
 app.post('/sell', async (c) => {
   const userId = c.get('userId');
   const body = await c.req.json<{ set_num?: string; sold_price?: number; sold_at?: string; sold_fees?: number }>().catch(() => ({} as Record<string, never>));
-  const { set_num, sold_price } = body;
+  const { set_num } = body;
   if (!set_num) return c.json({ error: 'set_num required' }, 400);
-  if (typeof sold_price !== 'number' || !Number.isFinite(sold_price) || sold_price <= 0) {
-    return c.json({ error: 'sold_price must be a number > 0' }, 400);
-  }
-  const sold_at = body.sold_at ?? new Date().toISOString().slice(0, 10);
-  if (typeof sold_at !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(sold_at) || Number.isNaN(Date.parse(sold_at))) {
-    return c.json({ error: 'sold_at must be a valid YYYY-MM-DD date string' }, 400);
-  }
-  // Marketplace, payment and shipping costs, so realized gain is net. Optional.
-  const sold_fees = body.sold_fees ?? null;
-  if (sold_fees !== null && (typeof sold_fees !== 'number' || !Number.isFinite(sold_fees) || sold_fees < 0 || sold_fees >= sold_price)) {
-    return c.json({ error: 'sold_fees must be a number >= 0 and below the sold price' }, 400);
-  }
+  // sold_fees: marketplace, payment and shipping costs, so realized gain is net.
+  const sale = parseSaleBody(body);
+  if (!sale.ok) return c.json({ error: sale.error }, 400);
+  const { soldPrice: sold_price, soldAt: sold_at, soldFees: sold_fees } = sale;
   const holding = await c.env.DB.prepare(
     'SELECT quantity, condition, purchase_price, purchased_at FROM user_collection WHERE user_id=? AND set_num=? AND deleted_at IS NULL'
   ).bind(userId, set_num).first<{ quantity: number; condition: string; purchase_price: number | null; purchased_at: string | null }>();
@@ -518,6 +510,7 @@ app.post('/import', async (c) => {
   }
 
   const accepted: number[] = [];
+  const importedSets: string[] = [];
   for (const [index, row] of (rows as Record<string, unknown>[]).entries()) {
     const set_num = String(row.set_num || '').trim();
     if (!set_num) { errors.push({ row, reason: 'missing set_num' }); continue; }
@@ -566,8 +559,10 @@ app.post('/import', async (c) => {
     const parsedPrice = rawPrice === undefined || rawPrice === null || String(rawPrice).trim() === ''
       ? null
       : Number(rawPrice);
-    const purchase_price = parsedPrice !== null && Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : null;
-    const purchased_at = row.purchased_at ? String(row.purchased_at) : null;
+    const purchase_price = parsedPrice !== null && purchasePriceError(parsedPrice) === null ? parsedPrice : null;
+    // A date that isn't a real past day would break holding periods and charts.
+    const rawDate = String(row.purchased_at ?? '').trim().slice(0, 10);
+    const purchased_at = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && !Number.isNaN(Date.parse(rawDate)) && !isFuturePurchaseDate(rawDate) ? rawDate : null;
     const notes = row.notes ? String(row.notes).slice(0, FREE_TEXT_MAX) : null;
     const storage_location = row.storage_location ? String(row.storage_location).slice(0, FREE_TEXT_MAX) : null;
     const acquisition_source = row.acquisition_source ? String(row.acquisition_source).slice(0, FREE_TEXT_MAX) : null;
@@ -594,18 +589,25 @@ app.post('/import', async (c) => {
         is_complete = EXCLUDED.is_complete,
         missing_pieces = EXCLUDED.missing_pieces,
         sell_target = COALESCE(EXCLUDED.sell_target, user_collection.sell_target),
+        sold_price = CASE WHEN user_collection.deleted_at IS NULL THEN user_collection.sold_price END,
+        sold_at = CASE WHEN user_collection.deleted_at IS NULL THEN user_collection.sold_at END,
+        sold_fees = CASE WHEN user_collection.deleted_at IS NULL THEN user_collection.sold_fees END,
         last_modified = datetime('now'),
         deleted_at = NULL
     `).bind(userId, set_num, quantity, condition, purchase_price, purchased_at,
         notes, storage_location, acquisition_source, is_complete, missing_pieces, sell_target));
     accepted.push(index);
+    importedSets.push(set_num);
     if (!overwrite) ownedSets.add(key);
   }
 
+  // Adding back a sold set starts a fresh holding; its sale stays in the ledger.
+  if (stmts.length) await preserveLegacySale(c.env.DB, userId).catch(() => {});
   // Batch writes conservatively to leave headroom in the invocation query budget.
   for (let i = 0; i < stmts.length; i += 100) {
     await c.env.DB.batch(stmts.slice(i, i + 100));
   }
+  await syncTrackedCopies(c.env.DB, userId, importedSets);
 
   const imported = stmts.length;
   const allDuplicates = imported === 0 && skipped === rows.length;

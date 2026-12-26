@@ -14,12 +14,11 @@ import { hasProAccess } from '../lib/early-access';
 // GET    /api/sales/value-check public: how close our displayed value was to
 //                               the prices collectors actually sold for
 //
-// Holding period: a sale more than 365 days after purchase is long-term, as in
-// most capital-gains regimes; without a purchase date the term is unknown. We
+// Holding period: a sale more than one calendar year after purchase is
+// long-term (a leap year has 366 days); without a purchase date the term is unknown. We
 // report numbers, not tax advice — the screen says so.
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
-const LONG_TERM_DAYS = 365;
 const DAY_MS = 86_400_000;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -37,6 +36,11 @@ export interface SaleRow {
   origin: string;
 }
 
+function oneYearAfter(date: string): number {
+  const d = new Date(date);
+  return d.setUTCFullYear(d.getUTCFullYear() + 1);
+}
+
 /** Pure: per-sale gain/term plus the year's totals. */
 export function summarizeSales(rows: SaleRow[]) {
   const sum = { sales: 0, units: 0, proceeds: 0, fees: 0, cost: 0, gain: 0, short_term_gain: 0, long_term_gain: 0, unknown_term_gain: 0, missing_cost: 0 };
@@ -46,7 +50,7 @@ export function summarizeSales(rows: SaleRow[]) {
     const cost = r.cost_basis == null ? null : Number(r.cost_basis);
     const gain = cost == null ? null : round2(net - cost);
     const held = r.purchased_at ? Math.floor((Date.parse(r.sold_at) - Date.parse(r.purchased_at)) / DAY_MS) : null;
-    const term = held == null || !Number.isFinite(held) ? null : held > LONG_TERM_DAYS ? 'long' : 'short';
+    const term = held == null || !Number.isFinite(held) ? null : Date.parse(r.sold_at) > oneYearAfter(r.purchased_at!) ? 'long' : 'short';
     sum.sales += 1;
     sum.units += Number(r.quantity) || 1;
     sum.proceeds += Number(r.sold_price);

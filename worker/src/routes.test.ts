@@ -1470,6 +1470,26 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
       if ('10179' in byNum) expect(byNum['10179']).toBeNull();
     });
 
+    it('importing a sold set starts a fresh holding, keeps the sale, and drops impossible dates', async () => {
+      await db.prepare(
+        `INSERT INTO user_collection (user_id, set_num, quantity, condition, purchase_price, sold_price, sold_at, deleted_at)
+         VALUES (?, '75192', 1, 'new', 700, 900, '2026-02-01', '2026-02-01')`
+      ).bind(userId).run();
+      const res = await app.fetch(new Request('http://localhost/api/collection/import', {
+        method: 'POST', headers: auth(),
+        body: JSON.stringify({ rows: [{ set_num: '75192', quantity: 1, purchase_price: 800, purchased_at: '2999-01-01' }] }),
+      }), env);
+      expect(res.status).toBe(200);
+      expect(await db.prepare(`SELECT purchase_price, purchased_at, sold_price, sold_at, deleted_at FROM user_collection WHERE user_id=? AND set_num='75192'`).bind(userId).first())
+        .toEqual({ purchase_price: 800, purchased_at: null, sold_price: null, sold_at: null, deleted_at: null });
+      expect(await db.prepare(`SELECT sold_price, cost_basis FROM realized_sales WHERE user_id=? AND set_num='75192'`).bind(userId).first())
+        .toEqual({ sold_price: 900, cost_basis: 700 });
+      const future = await app.fetch(new Request('http://localhost/api/collection/sell', {
+        method: 'POST', headers: auth(), body: JSON.stringify({ set_num: '75192', sold_price: 900, sold_at: '2999-01-01' }),
+      }), env);
+      expect(future.status).toBe(400);
+    });
+
     it('caps free-text fields at 500 chars server-side', async () => {
       const res = await app.fetch(new Request('http://localhost/api/collection', {
         method: 'POST',
@@ -2337,7 +2357,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
   it('GET /api/minifigs/:fignum returns a real value + source when priced', async () => {
     const db = (env as any).DB as D1Database;
     await db.prepare(
-      "INSERT INTO minifigs (fig_num, name, series, rarity, current_value, source, appears_in_sets) VALUES ('sw0020', 'Boba Fett', 'Star Wars', 'legendary', 95, 'bricklink+ebay', 4)"
+      "INSERT INTO minifigs (fig_num, name, series, rarity, current_value, source, appears_in_sets, cached_at) VALUES ('sw0020', 'Boba Fett', 'Star Wars', 'legendary', 95, 'bricklink+ebay', 4, datetime('now'))"
     ).run();
     const res = await app.fetch(new Request('http://localhost/api/minifigs/sw0020'), env);
     expect(res.status).toBe(200);
@@ -2345,6 +2365,11 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
     expect(body.minifig.value).toBeCloseTo(95, 1);
     expect(body.minifig.value_is_estimate).toBe(false);
     expect(body.minifig.source).toBe('bricklink+ebay');
+
+    // BrickLink figures may be shown for a day; later it is our own estimate.
+    await db.prepare("UPDATE minifigs SET current_value = 93.4, cached_at = datetime('now','-2 days') WHERE fig_num = 'sw0020'").run();
+    const later = await (await app.fetch(new Request('http://localhost/api/minifigs/sw0020'), env)).json<any>();
+    expect(later.minifig).toMatchObject({ value: 95, value_is_estimate: true, source: null });
   });
 
   it('GET /api/minifigs/:fignum flags a rarity estimate when unpriced', async () => {
