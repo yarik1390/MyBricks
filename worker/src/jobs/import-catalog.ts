@@ -1,6 +1,7 @@
 import { formulaValuation, isLikelyRetired, realRetailSql } from '../lib/valuation';
 import type { Env } from '../types';
 import { fetchTracked, fetchWithRetry } from '../lib/http';
+import { withD1Retry } from '../lib/d1-retry';
 
 const CDN = 'https://cdn.rebrickable.com/media/downloads';
 export const BATCH = 100;
@@ -73,7 +74,7 @@ export async function runBatches(
   let processed = 0;
   for (let i = 0; i < chunks.length; i += CONCURRENT) {
     const group = chunks.slice(i, i + CONCURRENT);
-    await Promise.all(group.map(c => db.batch(c)));
+    await Promise.all(group.map(c => withD1Retry(() => db.batch(c))));
     processed += group.reduce((sum, c) => sum + c.length, 0);
     if (options.onProgress) await options.onProgress(Math.min(processed, allStmts.length));
   }
@@ -124,7 +125,7 @@ export async function importSets(db: D1Database, env?: Env, options: CatalogImpo
     minifigs INTEGER, image_url TEXT, retail_price REAL, current_value REAL,
     forecast_2y REAL, forecast_5y REAL
   )`).run();
-  await db.prepare('DELETE FROM _rb_sets_stage').run();
+  await withD1Retry(() => db.prepare('DELETE FROM _rb_sets_stage').run());
 
   // 8 rows x 11 cols = 88 binds, under D1's 100-per-statement limit.
   const PER_STMT = 8;
@@ -188,16 +189,16 @@ export async function importSets(db: D1Database, env?: Env, options: CatalogImpo
                           WHEN COALESCE(ls.brickset_msrp, 0) > 0 THEN ls.brickset_msrp
                           WHEN ${realRetailSql('ls')} THEN ls.retail_price
                           ELSE s.retail_price END)`;
-  const inserted = await db.prepare(`
+  const inserted = await withD1Retry(() => db.prepare(`
     INSERT INTO lego_sets (set_num,name,year,theme,pieces,minifigs,image_url,retail_price,current_value,forecast_2y,forecast_5y,valuation_method,source,cached_at)
     SELECT s.set_num, s.name, s.year, s.theme, s.pieces, s.minifigs, s.image_url,
            s.retail_price, s.current_value, s.forecast_2y, s.forecast_5y,
            'formula_bulk', 'rebrickable', datetime('now')
     FROM _rb_sets_stage s
     WHERE NOT EXISTS (SELECT 1 FROM lego_sets ls WHERE ls.set_num = s.set_num)
-  `).run();
+  `).run());
   // IS NOT = null-safe inequality: unchanged rows write nothing at all.
-  const updated = await db.prepare(`
+  const updated = await withD1Retry(() => db.prepare(`
     UPDATE lego_sets AS ls SET
       name = s.name, year = s.year, theme = s.theme,
       -- Rebrickable lists a new set with 0 parts until it is inventoried;
@@ -223,8 +224,8 @@ export async function importSets(db: D1Database, env?: Env, options: CatalogImpo
         OR s.forecast_2y IS NOT ls.forecast_2y OR s.forecast_5y IS NOT ls.forecast_5y
         OR ls.valuation_method IS NOT 'formula_bulk'))
     )
-  `).run();
-  await db.prepare('DELETE FROM _rb_sets_stage').run();
+  `).run());
+  await withD1Retry(() => db.prepare('DELETE FROM _rb_sets_stage').run());
 
   return { loaded: sets.length - skipped, skipped, themes: themeRows.length, inserted: inserted.meta?.changes ?? 0, updated: updated.meta?.changes ?? 0 };
 }
@@ -239,7 +240,7 @@ export async function importFigs(db: D1Database, env?: Env, options: CatalogImpo
   await db.prepare(`CREATE TABLE IF NOT EXISTS _rb_figs_stage (
     fig_num TEXT PRIMARY KEY, name TEXT, image_url TEXT
   )`).run();
-  await db.prepare('DELETE FROM _rb_figs_stage').run();
+  await withD1Retry(() => db.prepare('DELETE FROM _rb_figs_stage').run());
 
   // 30 rows x 3 cols = 90 binds, under D1's 100-per-statement limit.
   const PER_STMT = 30;
@@ -262,12 +263,12 @@ export async function importFigs(db: D1Database, env?: Env, options: CatalogImpo
   });
 
   await options.onProgress?.({ current: 0, total: null, label: 'Applying minifig deltas' });
-  const inserted = await db.prepare(`
+  const inserted = await withD1Retry(() => db.prepare(`
     INSERT INTO minifigs (fig_num, name, image_url)
     SELECT s.fig_num, s.name, s.image_url FROM _rb_figs_stage s
     WHERE NOT EXISTS (SELECT 1 FROM minifigs m WHERE m.fig_num = s.fig_num)
-  `).run();
-  const updated = await db.prepare(`
+  `).run());
+  const updated = await withD1Retry(() => db.prepare(`
     UPDATE minifigs AS m SET
       name = s.name,
       image_url = COALESCE(s.image_url, m.image_url)
@@ -275,8 +276,8 @@ export async function importFigs(db: D1Database, env?: Env, options: CatalogImpo
     WHERE s.fig_num = m.fig_num AND (
       s.name IS NOT m.name OR COALESCE(s.image_url, m.image_url) IS NOT m.image_url
     )
-  `).run();
-  await db.prepare('DELETE FROM _rb_figs_stage').run();
+  `).run());
+  await withD1Retry(() => db.prepare('DELETE FROM _rb_figs_stage').run());
 
   return { loaded: figs.length, inserted: inserted.meta?.changes ?? 0, updated: updated.meta?.changes ?? 0 };
 }

@@ -548,6 +548,9 @@ async function persistBricksetDetails(
   c: Context<{ Bindings: Env; Variables: Variables }>,
   row: Record<string, unknown>,
 ): Promise<void> {
+  // Booked like every other Brickset call: unmetered set views used to exhaust
+  // the key and starve the bulk refresh (2026-11-23 to 12-26).
+  if (!(await spendQuota(c.env, 'brickset'))) return;
   const brickset = await fetchBricksetDetails(row.set_num as string, c.env).catch(() => null);
   if (!brickset) return;
   const updates: D1PreparedStatement[] = [];
@@ -917,7 +920,8 @@ async function buildSharedSetDetail(
       ON CONFLICT (set_num) DO UPDATE SET cached_at=datetime('now')
     `).bind(row.set_num, row.name, row.year, row.pieces, row.minifigs, row.image_url,
             row.retail_price, row.current_value, row.forecast_2y, row.forecast_5y).run();
-    const brickset = await fetchBricksetDetails(row.set_num, c.env).catch(() => null);
+    const brickset = await spendQuota(c.env, 'brickset')
+      ? await fetchBricksetDetails(row.set_num, c.env).catch(() => null) : null;
     if (brickset && brickset.minifigs !== null && brickset.minifigs > 0) {
       await c.env.DB.prepare('UPDATE lego_sets SET minifigs=? WHERE set_num=?')
         .bind(brickset.minifigs, row.set_num)
