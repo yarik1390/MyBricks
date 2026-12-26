@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { Env, Variables } from '../types';
-import { recordPartnerRevenueEvent } from '../lib/partner-revenue';
+import { holdsLifetime, moveLedger, recordPartnerRevenueEvent } from '../lib/partner-revenue';
 
 // RevenueCat webhook — the authoritative source of truth for the supporter
 // entitlement. RevenueCat sends server-to-server events (Google Play / Apple
@@ -24,13 +24,19 @@ const GRANT = new Set([
   'NON_RENEWING_PURCHASE', // e.g. the "lifetime" one-time product
   'SUBSCRIPTION_EXTENDED',
   'PRODUCT_CHANGE',
-  'TRANSFER',
+  'REFUND_REVERSED',
+  'TEMPORARY_ENTITLEMENT_GRANT', // the store is down; EXPIRATION follows if it was not real
 ]);
-const REVOKE = new Set([
-  'EXPIRATION',
-  'REFUND',
-  'SUBSCRIPTION_PAUSED',
-]);
+// EXPIRATION is the only event that ends a subscription. SUBSCRIPTION_PAUSED
+// only announces a pause at the end of the paid period (RevenueCat: "Don't
+// revoke access on this event"), and there is no REFUND event: a refund is a
+// CANCELLATION, handled below.
+
+/** Money received. Other events repeat the price without a new charge. */
+const CHARGE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'NON_RENEWING_PURCHASE']);
+
+// SDK-made ids for people who were not signed in: they have no account here.
+const isAccount = (id: unknown): id is string => typeof id === 'string' && !!id && !id.startsWith('$RCAnonymousID');
 
 // Constant-time string compare — a plain !== short-circuits on the first
 // differing byte, which leaks prefix-match timing to an attacker probing the
@@ -61,15 +67,46 @@ app.post('/webhook', async (c) => {
         aliases?: string[];
         id?: string;
         product_id?: string;
-        price?: number;
-        currency?: string;
+        price?: number | null;
         purchased_at_ms?: number;
+        expiration_at_ms?: number | null;
         transaction_id?: string;
+        cancel_reason?: string;
+        environment?: string;
+        transferred_from?: string[];
+        transferred_to?: string[];
       };
     }>()
     .catch(() => null);
   const ev = body?.event;
-  if (!ev?.type || !ev.app_user_id) return c.json({ error: 'bad payload' }, 400);
+  if (!ev?.type) return c.json({ error: 'bad payload' }, 400);
+
+  const grant = (ids: string[]) => ids.map((uid) =>
+    c.env.DB.prepare(
+      `INSERT INTO user_prefs (user_id, is_supporter, supporter_since, updated_at)
+       VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+       ON CONFLICT(user_id) DO UPDATE SET
+         is_supporter = 1,
+         supporter_since = COALESCE(user_prefs.supporter_since, CURRENT_TIMESTAMP),
+         updated_at = CURRENT_TIMESTAMP`
+    ).bind(uid));
+  const revoke = (ids: string[]) => ids.map((uid) =>
+    c.env.DB.prepare(
+      `UPDATE user_prefs SET is_supporter = 0, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
+    ).bind(uid));
+
+  // A purchase restored under another account. This event names both accounts
+  // and has no app_user_id.
+  if (ev.type === 'TRANSFER') {
+    const to = [...new Set((ev.transferred_to || []).filter(isAccount))];
+    const from = [...new Set((ev.transferred_from || []).filter(isAccount))].filter((id) => !to.includes(id));
+    const writes = [...revoke(from), ...grant(to)];
+    if (writes.length) await c.env.DB.batch(writes);
+    if (to.length) await moveLedger(c.env.DB, from, to[0]);
+    return c.json({ ok: true });
+  }
+
+  if (!ev.app_user_id) return c.json({ error: 'bad payload' }, 400);
 
   // Licensing revenue meter (see lib/partner-revenue.ts): PriceCharting's free
   // permission carries a $1,000/month commercial-agreement trigger, so purchase
@@ -77,40 +114,33 @@ app.post('/webhook', async (c) => {
   // failure must never reject a real purchase event.
   const eventId = ev.id
     || [ev.type, ev.app_user_id, ev.product_id, ev.purchased_at_ms ?? ev.transaction_id ?? ''].join(':');
-  await recordPartnerRevenueEvent(c.env.DB, {
+  // `price` is always US dollars, and negative for a refund. Test purchases are
+  // not revenue.
+  const refund = ev.type === 'CANCELLATION' && (ev.cancel_reason === 'CUSTOMER_SUPPORT' || Number(ev.price) < 0);
+  const price = Number(ev.price) || null;
+  if (ev.environment !== 'SANDBOX') await recordPartnerRevenueEvent(c.env.DB, {
     eventId,
     userId: ev.app_user_id,
     eventType: ev.type,
     productId: ev.product_id ?? null,
-    amount: ev.price ?? null,
-    currency: ev.currency ?? 'USD',
+    amount: refund ? Math.abs(price ?? 0) || null : CHARGE.has(ev.type) ? price : null,
+    currency: 'USD',
     eventAt: ev.purchased_at_ms ? new Date(ev.purchased_at_ms).toISOString() : null,
   });
 
   // app_user_id + aliases all reference the same person (Supabase user id).
-  const userIds = [...new Set([ev.app_user_id, ...(ev.aliases || [])])].filter(Boolean);
+  const userIds = [...new Set([ev.app_user_id, ...(ev.aliases || [])])].filter(isAccount);
+  if (!userIds.length) return c.json({ ok: true });
 
   if (GRANT.has(ev.type)) {
-    await c.env.DB.batch(
-      userIds.map((uid) =>
-        c.env.DB.prepare(
-          `INSERT INTO user_prefs (user_id, is_supporter, supporter_since, updated_at)
-           VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-           ON CONFLICT(user_id) DO UPDATE SET
-             is_supporter = 1,
-             supporter_since = COALESCE(user_prefs.supporter_since, CURRENT_TIMESTAMP),
-             updated_at = CURRENT_TIMESTAMP`
-        ).bind(uid)
-      )
-    );
-  } else if (REVOKE.has(ev.type)) {
-    await c.env.DB.batch(
-      userIds.map((uid) =>
-        c.env.DB.prepare(
-          `UPDATE user_prefs SET is_supporter = 0, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
-        ).bind(uid)
-      )
-    );
+    await c.env.DB.batch(grant(userIds));
+  } else if (ev.type === 'EXPIRATION') {
+    // Someone who bought lifetime while a subscription was still running keeps
+    // Pro when that subscription ends.
+    if (!(await holdsLifetime(c.env.DB, userIds))) await c.env.DB.batch(revoke(userIds));
+  } else if (refund && !ev.expiration_at_ms) {
+    // A refunded one-time purchase never expires, so this is its only signal.
+    await c.env.DB.batch(revoke(userIds));
   }
   // CANCELLATION / BILLING_ISSUE / TEST etc. → acknowledge with no change.
   return c.json({ ok: true });
