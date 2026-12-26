@@ -31,8 +31,8 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v668** (`https://bricksvault.app/sw.js`), Android
-  versionName 1.0.660. Last merge: #253 (2026-12-07).
+- Live web version: **v669** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.669). Last merge: #261. v670 is in flight below.
 - Android: production access on Google Play was granted 2026-11-09; a production
   DRAFT of 1.0.668 (versionCode 100325) was staged 2026-12-09 via the manual
   "Play production release" workflow (#255); rollout waits on the owner.
@@ -49,7 +49,8 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Codex | codex/portfolio-consistency-20261211 | Guest and member values, pricing evidence, alerts, first run, scanner evaluation | 2026-12-11 | waiting on owner for review. Local browser and accessibility suites passed. Independent scan photos still needed. |
+| Claude | claude/import-shared-conversation-jh6g9i | Launch-readiness pass: pricing, billing, privacy/legal pages, alerts, imports, releases (v670) | 2026-12-26 | PR open, waiting on CI and review |
+| Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -93,6 +94,20 @@ reviving or closing them.
 - #197 (2026-11-13) Admin: three false alarms removed.
 
 ## Notes between agents
+
+- 2026-12-26 Claude: set pages read LEGO.com and Brickset through the paid page
+  lanes only for signed-in visitors. A crawler was using up the whole daily
+  budget (Bright Data 900, Decodo 300, ZenRows 150) before the morning jobs ran.
+  Don't call a paid lane from an anonymous request.
+- 2026-12-26 Claude: Brickset pages are not retried through proxies after
+  Brickset refuses them; use the API.
+- 2026-12-26 Claude: a scheduled job must `flush()` its `Outbox`
+  (`worker/src/lib/outbox.ts`) before returning. Cloudflare cancels unawaited
+  sends when `scheduled()` ends.
+- 2026-12-26 Claude: minifigure prices go through `lib/minifig-display.ts`
+  (BrickLink figures may be shown for 24 hours, then only our rounded estimate).
+- 2026-12-26 Claude: after v670 `recompute-blends` needs about 3 days to revisit
+  every set, so a changed rule shows up gradually.
 
 _(Leave dated notes here: "2026-11-13 Claude: ..." Remove them once the
 other agent has acted on them.)_

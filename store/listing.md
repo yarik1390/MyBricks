@@ -25,7 +25,7 @@ description and title (trademark); the trademark line below stays.
 Know what your bricks are worth. BricksVault is the collection tracker and price guide for LEGO® fans, collectors and investors: log every set you own, see its current market value, and catch deals and retirements before everyone else.
 
 ADD SETS IN SECONDS
-• Scan the barcode on a box, photograph a whole shelf, or search 27,000+ sets by name or set number.
+• Scan the barcode on a box, take a photo of the set, or search 27,000+ sets by name or set number.
 • Track quantity, condition (sealed, opened, built), purchase price and date for every copy.
 • Import from CSV, BrickLink or Rebrickable, and export any time.
 
