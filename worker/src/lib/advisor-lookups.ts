@@ -81,7 +81,7 @@ const pctStr = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
 
 type Row = Record<string, unknown>;
 
-async function loadSets(env: Env, setNums: string[]): Promise<Row[]> {
+export async function loadSetRows(env: Env, setNums: string[]): Promise<Row[]> {
   if (!setNums.length) return [];
   const ph = setNums.map(() => '?').join(',');
   const [cards, extra] = await Promise.all([
@@ -203,7 +203,7 @@ async function retiringList(env: Env): Promise<Row[]> {
       s.retirement_risk_score DESC, COALESCE(NULLIF(s.blended_value, 0), s.current_value) DESC
     LIMIT ?
   `).bind(MAX_LIST).all<{ set_num: string }>();
-  return loadSets(env, (results || []).map((r) => r.set_num));
+  return loadSetRows(env, (results || []).map((r) => r.set_num));
 }
 
 async function dealList(env: Env): Promise<Row[]> {
@@ -214,7 +214,7 @@ async function dealList(env: Env): Promise<Row[]> {
     LIMIT ?
   `).bind(MAX_LIST * 2).all<{ set_num: string }>();
   // The gate may withhold a value (and so the deal): keep only shown deals.
-  const rows = await loadSets(env, (results || []).map((r) => r.set_num));
+  const rows = await loadSetRows(env, (results || []).map((r) => r.set_num));
   return rows.filter((r) => r.deal_signal === 'buy' && shownValue(r) != null).slice(0, MAX_LIST);
 }
 
@@ -253,7 +253,7 @@ export async function buildAdvisorLookups(
     }
 
     const [sets, changes, mine, retiring, deals, upcoming] = await Promise.all([
-      loadSets(env, setNums),
+      loadSetRows(env, setNums),
       valueChanges(env, setNums),
       ownership(env, userId, setNums),
       intents.retiring ? retiringList(env) : Promise.resolve([] as Row[]),

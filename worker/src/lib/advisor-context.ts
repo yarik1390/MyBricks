@@ -1,66 +1,31 @@
 import type { Env } from '../types';
-import { enrichSetRecord, holdingValueForRollout, type HoldingValuationRow } from './market-sources';
+import { holdingValueForRollout, type HoldingValuationRow } from './market-sources';
+import { loadSetRows, shownValue } from './advisor-lookups';
+import { displayMinifig } from './minifig-display';
 import { holdingBasisColumns } from './holding-basis';
 
+type HoldingRow = HoldingValuationRow & { theme: string | null; quantity: number; purchase_price: number | null };
+
+const CONDITION_LABEL: Record<string, string> = {
+  sealed: 'sealed', new: 'opened, like new', used_good: 'used, good', used_acceptable: 'used, acceptable',
+};
+
 // Builds a structured context string for the AI advisor. Covers collection,
-// wishlist, portfolio stats, market movers, 90-day price trends, resale spread,
+// wishlist, portfolio stats, market movers, 90-day price trends,
 // theme breakdown, and the richer signals: deal (buy/below-market), part-out
 // (sum-of-parts), retiring-soon, pre-order/coming-soon, and notable minifigs by
 // rarity. Source-anonymized — the advice is user-facing, so the context feeds
 // generic signal types/confidence, never a provider name.
 export async function buildAdvisorContext(userId: string, env: Env): Promise<string> {
-  const [topSets, wishlist, holdings, movers, trends, rareFigs] = await Promise.all([
+  const [wishlist, holdings, movers, trends, rareFigs] = await Promise.all([
     env.DB.prepare(`
-      SELECT ls.set_num, ls.name, ls.theme, COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) AS current_value, ls.retail_price,
-             COALESCE(ls.ebay_new_value, ls.ebay_value) AS ebay_value,
-             ls.ebay_used_value, ls.retired, ls.retirement_risk_score,
-             ls.valuation_method, ls.valuation_expires_at, ls.cached_at,
-             ls.bl_new_value, ls.bl_new_qty, ls.bl_used_qty, ls.used_value,
-             ls.blended_value,
-             ls.deal_signal, ls.deal_discount_pct, ls.deal_strong,
-             ls.part_out_value, ls.part_out_coverage,
-             ls.lego_availability, ls.lego_retiring_soon,
-             uc.purchase_price, uc.quantity, uc.condition, uc.purchased_at
-      FROM user_collection uc
-      JOIN lego_sets ls ON ls.set_num = uc.set_num
-      WHERE uc.user_id = ? AND uc.deleted_at IS NULL
-      ORDER BY COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) DESC
-      LIMIT 25
-    `).bind(userId).all<{
-      set_num: string; name: string; theme: string | null;
-      current_value: number; retail_price: number | null; ebay_value: number | null; ebay_used_value: number | null;
-      valuation_method: string | null; valuation_expires_at: string | null; cached_at: string | null;
-      bl_new_value: number | null; bl_new_qty: number | null; bl_used_qty: number | null; used_value: number | null;
-      retired: number; retirement_risk_score: number | null;
-      blended_value: number | null;
-      deal_signal: string | null; deal_discount_pct: number | null; deal_strong: number | null;
-      part_out_value: number | null; part_out_coverage: number | null;
-      lego_availability: string | null; lego_retiring_soon: number | null;
-      purchase_price: number | null; quantity: number;
-      condition: string | null; purchased_at: string | null;
-    }>(),
-
-    env.DB.prepare(`
-      SELECT ls.set_num, ls.name, COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) AS current_value,
-             COALESCE(ls.ebay_new_value, ls.ebay_value) AS ebay_value,
-             ls.ebay_used_value, ls.valuation_method,
-             ls.valuation_expires_at, ls.cached_at, ls.bl_new_value, ls.bl_new_qty,
-             ls.bl_used_qty, ls.used_value, uw.target_price,
-             ls.deal_signal, ls.deal_discount_pct, ls.deal_strong,
-             ls.lego_availability, ls.lego_retiring_soon
+      SELECT ls.set_num, uw.target_price
       FROM user_wishlist uw
       JOIN lego_sets ls ON ls.set_num = uw.set_num
       WHERE uw.user_id = ?
       ORDER BY COALESCE(NULLIF(ls.blended_value, 0), ls.current_value) DESC
       LIMIT 15
-    `).bind(userId).all<{
-      set_num: string; name: string; current_value: number;
-      valuation_method: string | null; valuation_expires_at: string | null; cached_at: string | null;
-      bl_new_value: number | null; bl_new_qty: number | null; bl_used_qty: number | null; used_value: number | null;
-      ebay_value: number | null; ebay_used_value: number | null; target_price: number | null;
-      deal_signal: string | null; deal_discount_pct: number | null; deal_strong: number | null;
-      lego_availability: string | null; lego_retiring_soon: number | null;
-    }>(),
+    `).bind(userId).all<{ set_num: string; target_price: number | null }>(),
 
     // Every holding, valued in JS by the same holdingValueForRollout chain as
     // the vault total and the daily value chart (condition-aware, opened-copy
@@ -75,10 +40,10 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
       LEFT JOIN set_valuation_state svn ON svn.set_num = ls.set_num AND svn.condition = 'new_sealed'
       LEFT JOIN set_valuation_state svu ON svu.set_num = ls.set_num AND svu.condition = 'used_complete'
       WHERE uc.user_id = ? AND uc.deleted_at IS NULL
-    `).bind(userId).all<HoldingValuationRow & { theme: string | null; quantity: number; purchase_price: number | null }>(),
+    `).bind(userId).all<HoldingRow>(),
 
     env.DB.prepare(`
-      SELECT set_num, name, COALESCE(NULLIF(blended_value, 0), current_value) AS current_value, retail_price, valuation_method
+      SELECT set_num
       FROM lego_sets
       WHERE valuation_expires_at > datetime('now', '-14 days')
         AND valuation_method IN ('market', 'ai', 'ebay_rss', 'ebay_sold')
@@ -89,10 +54,7 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
         )
       ORDER BY COALESCE(NULLIF(blended_value, 0), current_value) DESC
       LIMIT 10
-    `).bind(userId, userId).all<{
-      set_num: string; name: string; current_value: number;
-      retail_price: number | null; valuation_method: string;
-    }>(),
+    `).bind(userId, userId).all<{ set_num: string }>(),
 
     // 90-day price change per owned set: latest snapshot vs the first one in
     // the window (chronological, so a falling set reads negative), requiring
@@ -120,21 +82,24 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
     // Rare+ owned minifigs (G1 real rarity) — surfaces standout figs so the
     // advisor can flag hidden value in the minifig collection.
     env.DB.prepare(`
-      SELECT m.fig_num, m.name, m.rarity, m.current_value, um.quantity
+      SELECT m.fig_num, m.name, m.rarity, m.current_value, m.cached_at, um.quantity
       FROM user_minifigs um
       JOIN minifigs m ON m.fig_num = um.fig_num
       WHERE um.user_id = ? AND m.rarity IN ('rare', 'legendary')
       ORDER BY CASE m.rarity WHEN 'legendary' THEN 2 ELSE 1 END DESC, COALESCE(m.current_value, 0) DESC
       LIMIT 8
-    `).bind(userId).all<{ fig_num: string; name: string; rarity: string; current_value: number | null; quantity: number }>(),
+    `).bind(userId).all<{ fig_num: string; name: string; rarity: string; current_value: number | null; cached_at: string | null; quantity: number }>(),
   ]);
 
   const rolloutPercent = Number(env.PRICING_V3_READ_PERCENT || 0);
   const stats = { set_count: holdings.results.length, total_value: 0, total_paid: 0 };
+  const owned: Array<HoldingRow & { value: number }> = [];
   const themeAgg = new Map<string, { theme: string; sets: number; value: number; paid: number }>();
   for (const h of holdings.results) {
     const qty = Number(h.quantity || 1);
-    const value = holdingValueForRollout(h, rolloutPercent) * qty;
+    const each = holdingValueForRollout(h, rolloutPercent);
+    owned.push({ ...h, value: each });
+    const value = each * qty;
     const paid = (Number(h.purchase_price) || 0) * qty;
     stats.total_value += value;
     stats.total_paid += paid;
@@ -146,35 +111,31 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
   }
   const themes = { results: [...themeAgg.values()].sort((a, b) => b.value - a.value).slice(0, 5) };
 
+  // Catalog facts and values as the app shows them: a number the app withholds
+  // must not reach the assistant either.
+  const topOwned = owned.sort((x, y) => y.value - x.value).slice(0, 25);
+  const cards = new Map((await loadSetRows(env, [...new Set([
+    ...topOwned.map((h) => h.set_num),
+    ...wishlist.results.map((w) => w.set_num),
+    ...movers.results.map((m) => m.set_num),
+  ].map(String))])).map((r) => [String(r.set_num), r]));
+
   const fmt = (n: number | null | undefined) => n ? `$${n.toFixed(0)}` : 'unknown';
   const pct = (cur: number | null, paid: number | null) => {
     if (!cur || !paid || paid <= 0) return '';
     const g = ((cur - paid) / paid * 100).toFixed(0);
     return ` (${Number(g) >= 0 ? '+' : ''}${g}%)`;
   };
-  // Anonymized basis label — the advisor produces user-facing advice, so never
-  // feed it a raw provider name (source anonymization, B1). Maps the internal
-  // valuation method to a generic signal type.
-  const basisLabel = (method: string | null | undefined): string => {
-    switch (String(method || '')) {
-      case 'brickeconomy':
-      case 'market': return 'market';
-      case 'ebay_rss':
-      case 'ebay_sold': return 'recent sold';
-      case 'ai': return 'AI estimate';
-      default: return 'formula estimate';
-    }
-  };
   // Deal flag from the persisted signal (same one behind the badge/filter/alert).
-  const dealFlag = (signal: string | null, pctOff: number | null, strong: number | null): string => {
-    if (signal === 'buy') {
-      const p = Number.isFinite(Number(pctOff)) ? `${Math.abs(Math.round(Number(pctOff)))}% below` : 'below';
-      return ` [${strong ? 'STRONG BUY' : 'BUY'} — ${p} market]`;
+  const dealFlag = (s: Record<string, unknown>): string => {
+    if (s.deal_signal === 'buy') {
+      const p = Number(s.deal_discount_pct) ? `${Math.abs(Math.round(Number(s.deal_discount_pct)))}% below` : 'below';
+      return ` [${s.deal_strong ? 'STRONG BUY' : 'BUY'} — ${p} market]`;
     }
-    if (signal === 'premium') return ' [priced above market]';
+    if (s.deal_signal === 'premium') return ' [priced above market]';
     return '';
   };
-  const availFlag = (a: string | null): string =>
+  const availFlag = (a: unknown): string =>
     a === 'pre_order' ? ' [PRE-ORDER]' : a === 'coming_soon' ? ' [COMING SOON]' : '';
 
   // Build trend lookup map
@@ -202,67 +163,52 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
   }
 
   lines.push('TOP OWNED SETS:');
-  for (const s of topSets.results) {
-    const market = enrichSetRecord(s as unknown as Record<string, unknown>);
-    // A number the app withholds (only BrickEconomy behind it, or an
-    // unreliable estimate) must not reach the assistant either.
-    const shown = (market as Record<string, unknown>).value_withheld ? null : s.current_value;
-    const risk = s.retirement_risk_score != null && s.retirement_risk_score >= 70 ? ' [HIGH RETIRE RISK]' : '';
+  for (const h of topOwned) {
+    const s = cards.get(String(h.set_num));
+    if (!s) continue;
+    // What THIS copy is worth (sealed, opened or used), as in the vault.
+    const value = h.value > 0 ? h.value : null;
+    const conf = value && s.market_value_confidence ? ` (${s.market_value_confidence} confidence)` : '';
+    const risk = !s.retired && Number(s.retirement_risk_score) >= 70 ? ' [HIGH RETIRE RISK]' : '';
     const retiring = !s.retired && s.lego_retiring_soon ? ' [RETIRING SOON]' : '';
     const ret = s.retired ? ' [RETIRED]' : '';
-    const trend90 = trendMap.get(s.set_num);
-    const trendStr = trend90 != null ? ` | ${trend90 >= 0 ? '+' : ''}${trend90}%/90d` : '';
-    const sourceStr = ` | Conf: ${basisLabel(s.valuation_method)}/${market.confidence}/${market.freshness}`;
-    const dealStr = dealFlag(s.deal_signal, s.deal_discount_pct, s.deal_strong);
+    const trend90 = trendMap.get(String(h.set_num));
+    const trendStr = trend90 != null && value ? ` | Sealed price ${trend90 >= 0 ? '+' : ''}${trend90}%/90d` : '';
     // Part-out (sum-of-parts) — only when coverage is high (mirrors the UI gate).
     const partOutStr = (Number(s.part_out_value) > 0 && Number(s.part_out_coverage) >= 0.9)
       ? ` | Part-out: ${fmt(Number(s.part_out_value))}`
       : '';
-
-    // eBay vs BrickLink spread signal
-    let spreadStr = '';
-    if (s.ebay_value && shown) {
-      const spread = (s.ebay_value - shown) / shown;
-      if (spread > 0.15) spreadStr = ` [resale HOT +${(spread * 100).toFixed(0)}%]`;
-      else if (spread < -0.15) spreadStr = ` [resale WEAK -${(Math.abs(spread) * 100).toFixed(0)}%]`;
-    }
-
     lines.push(
-      `- ${s.name} (${s.set_num}) | ${s.theme || 'Unknown'} | Value: ${fmt(shown)}${pct(shown, s.purchase_price)}${sourceStr} | Paid: ${fmt(s.purchase_price)} | Qty: ${s.quantity}${trendStr}${partOutStr}${spreadStr}${dealStr}${risk}${retiring}${ret}`
+      `- ${s.name} (${s.set_num}) | ${s.theme || 'Unknown'} | ${CONDITION_LABEL[String(h.condition || 'new')] || 'opened'} | Value: ${fmt(value)}${pct(value, h.purchase_price)}${conf} | Paid: ${fmt(h.purchase_price)} | Qty: ${h.quantity}${trendStr}${partOutStr}${dealFlag(s)}${risk}${retiring}${ret}`
     );
   }
   lines.push('');
 
   if (wishlist.results.length > 0) {
-    lines.push('WISHLIST:');
+    lines.push('WISHLIST (sealed prices):');
     for (const w of wishlist.results) {
-      const market = enrichSetRecord(w as unknown as Record<string, unknown>);
-      const shownW = (market as Record<string, unknown>).value_withheld ? null : w.current_value;
+      const s = cards.get(String(w.set_num));
+      if (!s) continue;
+      const value = shownValue(s);
+      const conf = value && s.market_value_confidence ? ` (${s.market_value_confidence} confidence)` : '';
       const gap = w.target_price ? ` | Target: ${fmt(w.target_price)}` : '';
-      // resale spread on wishlist too
-      let spreadStr = '';
-      if (w.ebay_value && shownW) {
-        const spread = (w.ebay_value - shownW) / shownW;
-        if (spread > 0.15) spreadStr = ` [resale HOT +${(spread * 100).toFixed(0)}%]`;
-      }
-      const dealStr = dealFlag(w.deal_signal, w.deal_discount_pct, w.deal_strong);
-      const availStr = availFlag(w.lego_availability);
-      lines.push(`- ${w.name} (${w.set_num}) | Value: ${fmt(shownW)} | Conf: ${basisLabel(w.valuation_method)}/${market.confidence}/${market.freshness}${gap}${spreadStr}${dealStr}${availStr}`);
+      lines.push(`- ${s.name} (${s.set_num}) | Value: ${fmt(value)}${conf}${gap}${dealFlag(s)}${availFlag(s.lego_availability)}`);
     }
     lines.push('');
   }
 
-  if (movers.results.length > 0) {
-    lines.push('RECENTLY REPRICED (market data):');
-    for (const m of movers.results) {
-      lines.push(`- ${m.name}: ${fmt(m.current_value)} (retail was ${fmt(m.retail_price)})`);
+  const repriced = movers.results.map((m) => cards.get(String(m.set_num))).filter((s) => s && shownValue(s) != null);
+  if (repriced.length > 0) {
+    lines.push('RECENTLY REPRICED (sealed prices):');
+    for (const s of repriced) {
+      lines.push(`- ${s!.name}: ${fmt(shownValue(s!))} (retail was ${fmt(Number(s!.retail_price) || null)})`);
     }
     lines.push('');
   }
 
   if (rareFigs.results.length > 0) {
     lines.push('NOTABLE MINIFIGS (rare / legendary):');
-    for (const f of rareFigs.results) {
+    for (const f of rareFigs.results.map((r) => displayMinifig(r))) {
       lines.push(`- ${f.name} (${f.fig_num}) | ${f.rarity}${f.current_value ? ` | ${fmt(f.current_value)}` : ''}${f.quantity > 1 ? ` | x${f.quantity}` : ''}`);
     }
   }
