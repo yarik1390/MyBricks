@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { hasProAccess } from '../lib/early-access';
+import { stripImageMetadata } from '../lib/strip-metadata';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -54,11 +55,13 @@ app.post('/:id/photo', async (c) => {
 
   const bytes = await file.arrayBuffer();
   if (bytes.byteLength > 4_000_000) return c.json({ error: 'Image too large (max 4 MB)' }, 413);
+  const clean = stripImageMetadata(bytes);
+  if (!clean) return c.json({ error: 'This file could not be read as a photo' }, 415);
 
   // One stable key prevents old JPEGs shadowing replacements in other formats.
   const key = `${userId}/${row.set_num}.photo`;
 
-  await c.env.PHOTO_BUCKET.put(key, bytes, {
+  await c.env.PHOTO_BUCKET.put(key, clean, {
     httpMetadata: { contentType: file.type },
     customMetadata: { userId, setNum: row.set_num, uploadedAt: new Date().toISOString() },
   });
@@ -210,6 +213,8 @@ app.post('/:id/story', async (c) => {
   }
   const bytes = await file.arrayBuffer();
   if (bytes.byteLength > 4_000_000) return c.json({ error: 'Image too large (max 4 MB)' }, 413);
+  const clean = stripImageMetadata(bytes);
+  if (!clean) return c.json({ error: 'This file could not be read as a photo' }, 415);
   const caption = String(form.get('body') || '').trim().slice(0, STORY_BODY_MAX) || null;
 
   const ins = await c.env.DB.prepare(
@@ -218,7 +223,7 @@ app.post('/:id/story', async (c) => {
   if (!ins) return c.json({ error: 'Could not save story' }, 500);
   const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
   const key = `stories/${userId}/${ins.id}.${ext}`;
-  await c.env.PHOTO_BUCKET.put(key, bytes, {
+  await c.env.PHOTO_BUCKET.put(key, clean, {
     httpMetadata: { contentType: file.type },
     customMetadata: { userId, setNum: row.set_num, storyId: String(ins.id) },
   });

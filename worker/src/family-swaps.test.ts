@@ -75,6 +75,8 @@ describe('family vault', () => {
     const kidId = (await family('mum', 'GET', '/')).body.members.find((m: any) => !m.is_me).member_id;
     expect((await family('mum', 'DELETE', `/members/${kidId}`)).body.members).toHaveLength(1);
     expect((await family('kid', 'GET', '/')).body.household).toBeNull();
+    // The code they joined with no longer lets them back in.
+    expect((await family('kid', 'POST', '/join', { code: fresh })).status).toBe(404);
   });
 
   it('hands the household to the next member when the owner leaves', async () => {

@@ -15,7 +15,7 @@ import { holdingBasisColumns } from '../lib/holding-basis';
 // POST   /leave            leave; an owner hands the household to the longest
 //                          standing member, or it closes when nobody is left
 // POST   /code             new invite code (owner); the old one stops working
-// DELETE /members/:id      remove a member (owner)
+// DELETE /members/:id      remove a member (owner); also changes the invite code
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.use('*', requireMember);
 
@@ -182,6 +182,8 @@ app.delete('/members/:id', async (c) => {
   const res = await c.env.DB.prepare("DELETE FROM household_members WHERE rowid = ? AND household_id = ? AND role != 'owner'")
     .bind(Number(c.req.param('id')), mine.household_id).run();
   if (!res.meta.changes) return c.json({ error: 'Member not found' }, 404);
+  // They have seen the invite code, so it must stop working too.
+  await c.env.DB.prepare('UPDATE households SET invite_code = ? WHERE id = ?').bind(newInviteCode(), mine.household_id).run();
   return c.json(await familyView(c.env, userId));
 });
 

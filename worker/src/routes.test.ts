@@ -948,18 +948,30 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
       },
       delete: async (key: string) => { objects.delete(key); },
     } } as any;
-    const form = new FormData();
-    form.append('photo', new File([new Uint8Array([2, 3])], 'new.png', { type: 'image/png' }));
-    const upload = await app.fetch(new Request(`https://x/api/collection/${row.id}/photo`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form,
-    }), photoEnv);
+    // A one-pixel PNG with a text note in front of the picture data.
+    const bytes = (b64: string) => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    const clean = bytes('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    const note = bytes('AAAABHRFWHRob21lAAAAAA==');
+    const tagged = new Uint8Array([...clean.slice(0, 33), ...note, ...clean.slice(33)]);
+    const send = (body: Uint8Array) => {
+      const form = new FormData();
+      form.append('photo', new File([body], 'new.png', { type: 'image/png' }));
+      return app.fetch(new Request(`https://x/api/collection/${row.id}/photo`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form,
+      }), photoEnv);
+    };
+    // Not a picture, whatever its name says: refused, and nothing is replaced.
+    expect((await send(new Uint8Array(40).fill(65))).status).toBe(415);
+    expect(objects.has(`${userId}/75192.jpg`)).toBe(true);
+    const upload = await send(tagged);
     expect(upload.status).toBe(200);
     // Legacy key was cleaned up, while new .photo key is preserved
     expect(objects.has(`${userId}/75192.jpg`)).toBe(false);
     expect(objects.has(`${userId}/75192.photo`)).toBe(true);
     const photo = await app.fetch(new Request(`https://x/api/collection/${row.id}/photo`, { headers: auth() }), photoEnv);
     expect(photo.headers.get('content-type')).toBe('image/png');
-    expect(Array.from(new Uint8Array(await photo.arrayBuffer()))).toEqual([2, 3]);
+    // Stored without the note.
+    expect(Array.from(new Uint8Array(await photo.arrayBuffer()))).toEqual(Array.from(clean));
   });
 
   describe('PATCH /api/me', () => {
@@ -3255,6 +3267,50 @@ describe('RevenueCat webhook', () => {
   it('503s when the webhook secret is not configured', async () => {
     delete (env as any).REVENUECAT_WEBHOOK_AUTH;
     expect((await post('INITIAL_PURCHASE')).status).toBe(503);
+  });
+
+  const send = async (event: Record<string, unknown>) => (await app.fetch(new Request('http://localhost/api/revenuecat/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: AUTH }, body: JSON.stringify({ event }),
+  }), env)).status;
+  const pro = async (id: string) => (await db.prepare('SELECT is_supporter FROM user_prefs WHERE user_id=?').bind(id).first<{ is_supporter: number }>())?.is_supporter;
+
+  it('moves Pro to the account a purchase was restored on (TRANSFER has no app_user_id)', async () => {
+    await send({ type: 'NON_RENEWING_PURCHASE', id: 'l1', app_user_id: uid, product_id: 'lifetime', price: 79.99 });
+    expect(await send({ type: 'TRANSFER', id: 't1', transferred_from: [uid, '$RCAnonymousID:x'], transferred_to: ['rc-user-2'] })).toBe(200);
+    expect(await pro(uid)).toBe(0);
+    expect(await pro('rc-user-2')).toBe(1);
+    // The lifetime purchase moved too: an old subscription ending changes nothing.
+    await send({ type: 'EXPIRATION', id: 'x1', app_user_id: 'rc-user-2', product_id: 'monthly' });
+    expect(await pro('rc-user-2')).toBe(1);
+    expect(await pro('$RCAnonymousID:x')).toBeUndefined();
+  });
+
+  it('keeps Pro through a scheduled pause and until the subscription expires', async () => {
+    await send({ type: 'INITIAL_PURCHASE', id: 'p1', app_user_id: uid, product_id: 'monthly', price: 4.99 });
+    await send({ type: 'SUBSCRIPTION_PAUSED', id: 'p2', app_user_id: uid, product_id: 'monthly' });
+    expect(await pro(uid)).toBe(1);
+    await send({ type: 'EXPIRATION', id: 'p3', app_user_id: uid, product_id: 'monthly' });
+    expect(await pro(uid)).toBe(0);
+  });
+
+  it('keeps lifetime buyers when their old subscription ends, and revokes a refunded lifetime', async () => {
+    await send({ type: 'INITIAL_PURCHASE', id: 'a1', app_user_id: uid, product_id: 'monthly', price: 4.99 });
+    await send({ type: 'NON_RENEWING_PURCHASE', id: 'a2', app_user_id: uid, product_id: 'lifetime', price: 79.99 });
+    await send({ type: 'CANCELLATION', id: 'a3', app_user_id: uid, product_id: 'monthly', price: 4.99, cancel_reason: 'UNSUBSCRIBE', expiration_at_ms: 1 });
+    await send({ type: 'EXPIRATION', id: 'a4', app_user_id: uid, product_id: 'monthly', price: 4.99 });
+    expect(await pro(uid)).toBe(1);
+    await send({ type: 'CANCELLATION', id: 'a5', app_user_id: uid, product_id: 'lifetime', price: -79.99, cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: null });
+    expect(await pro(uid)).toBe(0);
+    // Two charges in, one refund out; the unsubscribe and the expiry are not money.
+    const sum = await db.prepare('SELECT ROUND(SUM(amount), 2) AS s FROM partner_revenue_events').first<{ s: number }>();
+    expect(sum!.s).toBe(4.99);
+  });
+
+  it('counts dollars whatever the buyer paid in, and never test purchases', async () => {
+    await send({ type: 'RENEWAL', id: 'c1', app_user_id: uid, product_id: 'monthly', price: 5.4, currency: 'EUR' });
+    await send({ type: 'RENEWAL', id: 'c2', app_user_id: uid, product_id: 'monthly', price: 4.99, environment: 'SANDBOX' });
+    const { results } = await db.prepare('SELECT event_id, amount, currency FROM partner_revenue_events').all();
+    expect(results).toEqual([{ event_id: 'c1', amount: 5.4, currency: 'USD' }]);
   });
 
   it('records the purchase amount for the commercial-agreement meter', async () => {
