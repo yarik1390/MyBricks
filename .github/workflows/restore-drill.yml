@@ -33,7 +33,7 @@ jobs:
       BACKUP_BUCKET: brickvault-backups
       # Name is set per run after validating the generated suffix.
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
 
