@@ -101,9 +101,28 @@ export async function loadSetRows(env: Env, setNums: string[]): Promise<Row[]> {
     .sort((a, b) => (order.get(String(a.set_num)) ?? 99) - (order.get(String(b.set_num)) ?? 99));
 }
 
+const EBAY_METHODS = new Set(['ebay_rss', 'ebay_sold']);
+
+/**
+ * True when the set's value rests on eBay data alone: the headline came from
+ * eBay sold comps, or every evidence family behind the shown value is eBay.
+ * eBay's API licence does not allow feeding its content into generative AI
+ * without written consent, so such a number is kept out of the assistant's
+ * prompt (the app itself still shows it). A blend where eBay is one of several
+ * sources is our own derived figure and stays in.
+ */
+export function ebayOnlyValue(row: Row): boolean {
+  if (EBAY_METHODS.has(String(row.valuation_method || ''))) return true;
+  const valuation = row.valuation as { new?: { basis?: unknown } } | undefined;
+  const basis = Array.isArray(valuation?.new?.basis) ? valuation!.new!.basis as Row[]
+    : Array.isArray(row.market_value_basis) ? row.market_value_basis as Row[] : [];
+  return basis.length > 0 && basis.every((b) => String(b?.provider_family || '') === 'ebay_market');
+}
+
 /** The value the app shows for a set, or null when it shows none. */
 export function shownValue(row: Row): number | null {
   if (row.value_withheld) return null;
+  if (ebayOnlyValue(row)) return null;
   for (const k of ['market_value', 'blended_value', 'current_value']) {
     const v = Number(row[k]);
     if (Number.isFinite(v) && v > 0) return v;
@@ -171,8 +190,8 @@ export function describeSet(
   } else {
     parts.push('no reliable market value yet (do not invent one)');
   }
-  if (change?.d90 != null) parts.push(`${pctStr(change.d90)} over 90 days`);
-  if (change?.d365 != null) parts.push(`${pctStr(change.d365)} over 1 year`);
+  if (value != null && change?.d90 != null) parts.push(`${pctStr(change.d90)} over 90 days`);
+  if (value != null && change?.d365 != null) parts.push(`${pctStr(change.d365)} over 1 year`);
   const avail = String(r.lego_availability || '');
   if (avail === 'coming_soon') parts.push('COMING SOON at LEGO');
   else if (avail === 'pre_order') parts.push('PRE-ORDER at LEGO');

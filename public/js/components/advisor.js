@@ -106,6 +106,7 @@ export async function renderAdvisorPage() {
         <textarea class="bv-adv__input" id="chatInput" aria-label="${escapeHtml(t('bvCommunity.advInputLabel'))}" placeholder="${escapeHtml(t('bvCommunity.advPlaceholder'))}" rows="1"></textarea>
         <button type="button" class="bv-adv__send" id="chatSend" aria-label="${escapeHtml(t('bvCommunity.advSend'))}">${icon('send', { size: 22 })}</button>
       </div>
+      <p class="bv-adv__note">${escapeHtml(t('bvCommunity.advDisclaimer'))}</p>
     </div>
   </main>`;
 

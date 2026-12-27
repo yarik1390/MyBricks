@@ -46,7 +46,7 @@ ENJOY YOUR COLLECTION
 • "What can I build?": models you can build from the parts you already own.
 • Minifigures tracker, sub-collections and a shareable public profile (private by default).
 • Brick Wrapped yearly recap, collector quests and the Price It! daily guessing game.
-• Family vault for collecting together, and a kid-safe Kids mode with a PIN.
+• Family vault for collecting together, and a Kids mode with a parent PIN.
 • Insurance report: a printable inventory of your sets and their value.
 
 BUILT FOR COLLECTORS

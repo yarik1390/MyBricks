@@ -31,8 +31,8 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v669** (`https://bricksvault.app/sw.js`), Android
-  versionName follows it (1.0.669). Last merge: #261. v670 is in flight below.
+- Live web version: **v670** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.670). Last merge: #262.
 - Android: production access on Google Play was granted 2026-11-09; a production
   DRAFT of 1.0.668 (versionCode 100325) was staged 2026-12-09 via the manual
   "Play production release" workflow (#255); rollout waits on the owner.
@@ -49,8 +49,8 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/import-shared-conversation-jh6g9i | Launch-readiness pass: pricing, billing, privacy/legal pages, alerts, imports, releases (v670) | 2026-12-26 | PR open, waiting on CI and review |
-| Claude | claude/project-thread-wigmwj | Pricing engine fixes (worker only): value model training on real retail, no merchandise estimates, bundle bonus-item rule, lone sold family vs model check (`jobs/train-value-model.ts`, `jobs/bundle-values.ts`, `lib/valuation-v3.ts`) | 2026-12-27 | working |
+| Claude | claude/project-thread-lkeatg | Legal recheck: advisor keeps eBay-only values out of the AI, AI disclaimer in the advisor, privacy/terms (on-device AI, AI features), compliance doc (v671) | 2026-12-27 | working |
+| Claude | claude/project-thread-wigmwj | Pricing engine fixes (worker only): value model training on real retail, no merchandise estimates, bundle bonus-item rule, lone sold family vs model check (`jobs/train-value-model.ts`, `jobs/bundle-values.ts`, `lib/valuation-v3.ts`) | 2026-12-27 | PR #265 open, waiting on CI |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public

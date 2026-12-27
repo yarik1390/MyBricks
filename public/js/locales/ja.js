@@ -1189,6 +1189,7 @@ export const ja = {
     advInputLabel: 'アドバイザーに質問',
     advKeyLink: 'キーを追加',
     advKeyTip: '無料のGeminiキーを追加すると、回答数の制限がなくなります。',
+    advDisclaimer: 'AIの回答は間違っていることがあります。投資助言ではありません。',
     advPromptTheme: 'テーマごとの調子は？',
     advPromptSell: '今月売るべきものは？',
     advPromptBuy: '少ない予算でのおすすめ',

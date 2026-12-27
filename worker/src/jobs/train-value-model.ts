@@ -3,8 +3,13 @@ import { pricingWritesAllowed } from '../lib/pricing-budget';
 import { realRetailSql } from '../lib/valuation';
 
 /**
- * BricksVault value model: our own estimate for sets with no market sales,
- * built only from data we hold (no licence needed).
+ * BricksVault value model: our own estimate for sets with no market sales.
+ *
+ * Licensing note: the training target is BrickLink's NEW sold guide, so the
+ * model is derived from BrickLink price-guide data. BrickLink's written OK
+ * (docs/pricing-partner-compliance.md §1) covers DISPLAY of guide data no more
+ * than 24 hours old; it does not explicitly cover training on stored, older
+ * guide rows. Treat this as unresolved until BrickLink confirms in writing.
  *
  * Trained daily, entirely in SQL, on every set with a reliable BrickLink NEW
  * sold guide (>=5 lots). In log space, predicted value / retail price is:

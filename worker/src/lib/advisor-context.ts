@@ -1,10 +1,19 @@
 import type { Env } from '../types';
 import { holdingValueForRollout, type HoldingValuationRow } from './market-sources';
-import { loadSetRows, shownValue } from './advisor-lookups';
+import { ebayOnlyValue, loadSetRows, shownValue } from './advisor-lookups';
 import { displayMinifig } from './minifig-display';
 import { holdingBasisColumns } from './holding-basis';
 
 type HoldingRow = HoldingValuationRow & { theme: string | null; quantity: number; purchase_price: number | null };
+
+// A used copy valued from eBay used comps with no other used
+// evidence (BrickLink used guide, PriceCharting complete) is eBay-only too.
+function ebayOnlyCopy(h: HoldingRow, card: Record<string, unknown>): boolean {
+  if (ebayOnlyValue(card)) return true;
+  if (!String(h.condition || '').startsWith('used')) return false;
+  const pos = (v: unknown) => Number(v) > 0;
+  return pos(h.ebay_used_value) && !pos(h.used_value) && !pos(h.pc_complete_value);
+}
 
 const CONDITION_LABEL: Record<string, string> = {
   sealed: 'sealed', new: 'opened, like new', used_good: 'used, good', used_acceptable: 'used, acceptable',
@@ -46,7 +55,7 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
       SELECT set_num
       FROM lego_sets
       WHERE valuation_expires_at > datetime('now', '-14 days')
-        AND valuation_method IN ('market', 'ai', 'ebay_rss', 'ebay_sold')
+        AND valuation_method IN ('market', 'ai')
         AND set_num IN (
           SELECT set_num FROM user_collection WHERE user_id = ? AND deleted_at IS NULL
           UNION
@@ -166,8 +175,10 @@ export async function buildAdvisorContext(userId: string, env: Env): Promise<str
   for (const h of topOwned) {
     const s = cards.get(String(h.set_num));
     if (!s) continue;
-    // What THIS copy is worth (sealed, opened or used), as in the vault.
-    const value = h.value > 0 ? h.value : null;
+    // What THIS copy is worth (sealed, opened or used), as in the vault. A
+    // number that rests on eBay data alone stays out of the prompt (see
+    // ebayOnlyValue); the vault total above is our own aggregate and stays.
+    const value = h.value > 0 && !ebayOnlyCopy(h, s) ? h.value : null;
     const conf = value && s.market_value_confidence ? ` (${s.market_value_confidence} confidence)` : '';
     const risk = !s.retired && Number(s.retirement_risk_score) >= 70 ? ' [HIGH RETIRE RISK]' : '';
     const retiring = !s.retired && s.lego_retiring_soon ? ' [RETIRING SOON]' : '';
