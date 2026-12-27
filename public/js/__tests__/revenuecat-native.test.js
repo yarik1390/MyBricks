@@ -47,7 +47,7 @@ async function loadRevenueCat({ userId = null, apiKey = 'goog_test', purchaseErr
   const api = await import(`../api.js?rc-test=${Date.now()}-${Math.random()}`);
   api.loadSession();
   const rc = await import(`../lib/revenuecat-native.js?rc-test=${Date.now()}-${Math.random()}`);
-  return { rc, calls };
+  return { rc, calls, plugins };
 }
 
 test('onboarding can open RevenueCat anonymously before sign-in', async () => {
@@ -90,4 +90,16 @@ test('backing out of the Google Play sheet is a cancel, not an error', async () 
   const { rc } = await loadRevenueCat({ purchaseError: { code: '1', message: 'cancelled', data: { userCancelled: true } } });
   const result = await rc.purchaseProPlan('ANNUAL');
   assert.deepEqual(result, { ok: false, reason: 'cancelled', detail: 'cancelled' });
+});
+
+test('a signed-out phone forgets the last account before anything is bought', async () => {
+  const { rc, calls, plugins } = await loadRevenueCat();
+  let anonymous = false; // the SDK still remembers the previous account
+  plugins.Purchases.isAnonymous = async () => ({ isAnonymous: anonymous });
+  plugins.Purchases.logOut = async () => { calls.push(['logOut']); anonymous = true; };
+  await rc.purchaseProPlan('ANNUAL');
+  await rc.proPlanPrices();
+  const order = calls.map(([name]) => name);
+  assert.equal(order.filter((name) => name === 'logOut').length, 1);
+  assert.ok(order.indexOf('logOut') < order.indexOf('purchase'));
 });

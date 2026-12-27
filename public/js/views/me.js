@@ -87,7 +87,7 @@ function statMoney(n) {
 function footerHTML() {
   return `<footer class="bv-profile__foot">
       <p class="me-footer-links"><a href="/methodology.html">How We Price</a> · <button type="button" class="legal-sheet-link" data-legal-sheet="partners">${escapeHtml(t('bvAccount.dataSources'))}</button> · <button type="button" class="legal-sheet-link" data-legal-sheet="privacy">${escapeHtml(t('bvAccount.privacy'))}</button> · <button type="button" class="legal-sheet-link" data-legal-sheet="terms">${escapeHtml(t('bvAccount.terms'))}</button></p>
-      <p class="app-credits">${escapeHtml(t('bvAccount.credits'))} ${escapeHtml(t('bvAccount.trademark'))}</p>
+      <p class="app-credits">${escapeHtml(t('bvAccount.credits'))} ${escapeHtml(t('bvAccount.trademark'))} <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></p>
       <p class="bv-profile__version" id="appVersionLine">BRICKSVAULT · STACK SOMETHING BEAUTIFUL</p>
     </footer>`;
 }
@@ -299,6 +299,12 @@ function wire(me, shelf) {
   $("#signOutRow")?.addEventListener("click", async () => {
     haptic("medium");
     await clearVaultWidget();
+    // Stop this device's alerts while we can still tell the server; otherwise
+    // the account keeps sending them to a signed-out phone.
+    await Promise.race([
+      import('../lib/push-delivery.js').then(async (m) => { if (await m.pushStatus() === 'on') await m.turnOffPush(); }).catch(() => {}),
+      new Promise((r) => setTimeout(r, 4000)),
+    ]);
     await sbSignOut();
     await clearLocalSessionState();
     go("#/");

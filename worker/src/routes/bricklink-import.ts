@@ -146,17 +146,40 @@ app.post('/import-csv', async (c) => {
   }
 
   const writes: D1PreparedStatement[] = [];
+  let vaultChanged = false;
   if (mode === 'purchases') {
+    // One vault row per set, so several orders of the same set merge: copies
+    // add up, the price is the average paid per copy, the first date counts.
+    const buys = new Map<string, { qty: number; pricedQty: number; paidUsd: number; date: string | null; condition: string; orders: number }>();
     for (const row of parsed) {
       if (!known.has(row.setNum)) { skipped++; errors.push(`${row.setNum}: not in catalog`); continue; }
+      const buy = buys.get(row.setNum) ?? { qty: 0, pricedQty: 0, paidUsd: 0, date: null, condition: row.condition, orders: 0 };
+      buy.qty += row.qty;
+      buy.orders++;
+      if (row.unitPriceUsd !== null) { buy.pricedQty += row.qty; buy.paidUsd += row.unitPriceUsd * row.qty; }
+      if (row.date && (!buy.date || row.date < buy.date)) buy.date = row.date;
+      buys.set(row.setNum, buy);
+    }
+    // A set already logged keeps the collector's own entry, and one they
+    // removed or sold stays out: these orders are older than that.
+    const { results: mine } = await c.env.DB.prepare('SELECT set_num, deleted_at FROM user_collection WHERE user_id = ?')
+      .bind(userId).all<{ set_num: string; deleted_at: string | null }>();
+    const logged = new Map(mine.map((r) => [r.set_num, r.deleted_at]));
+    for (const [setNum, buy] of buys) {
+      if (logged.has(setNum)) {
+        skipped += buy.orders;
+        errors.push(logged.get(setNum) ? `${setNum}: removed or sold earlier, add it by hand if you have it again` : `${setNum}: already in your vault`);
+        continue;
+      }
       writes.push(c.env.DB.prepare(`
         INSERT INTO user_collection (user_id, set_num, quantity, condition, purchase_price, purchased_at,
           acquisition_source, last_modified, added_at)
         VALUES (?, ?, ?, ?, ?, ?, 'bricklink', datetime('now'), datetime('now'))
         ON CONFLICT (user_id, set_num) DO NOTHING
-      `).bind(userId, row.setNum, row.qty, row.condition, round2(row.unitPriceUsd), row.date));
+      `).bind(userId, setNum, buy.qty, buy.condition, round2(buy.pricedQty ? buy.paidUsd / buy.pricedQty : null), buy.date));
       added++;
     }
+    vaultChanged = added > 0;
   } else {
     const sales = new Map<string, { qty: number; totalUsd: number; date: string; condition: string }>();
     for (const row of parsed) {
@@ -197,7 +220,6 @@ app.post('/import-csv', async (c) => {
           (SELECT current_value FROM set_value_history WHERE set_num = ? AND snapshot_date <= ? AND snapshot_date >= DATE(?, '-14 days') ORDER BY snapshot_date DESC LIMIT 1),
           (SELECT COALESCE(NULLIF(blended_value, 0), current_value) FROM lego_sets WHERE set_num = ?)), 'holding', 'bricklink')
       `).bind(userId, setNum, qty, condition, cost, purchasedAt, price, date, setNum, date, date, setNum);
-    let vaultChanged = false;
     for (const [setNum, sale] of sales) {
       const unit = sale.totalUsd / sale.qty;
       const row = existing.get(setNum);
@@ -247,13 +269,13 @@ app.post('/import-csv', async (c) => {
         errors.push(`${setNum}: sale already recorded`);
       }
     }
-    if (vaultChanged) scheduleBuildCacheRecompute(c.env, userId, c.executionCtx);
   }
 
   // Keep write batches modest for invocation headroom.
   for (let i = 0; i < writes.length; i += 100) {
     await c.env.DB.batch(writes.slice(i, i + 100));
   }
+  if (vaultChanged) scheduleBuildCacheRecompute(c.env, userId, c.executionCtx);
 
   return c.json({ ok: true, mode, added, sold, skipped, errors: errors.slice(0, 20) });
 });

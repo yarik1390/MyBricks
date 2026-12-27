@@ -89,6 +89,8 @@ describe('runPriceChartingBulk', () => {
       pa_best_merchant TEXT, pa_offer_count INTEGER, pa_market TEXT, pa_cached_at TEXT
     )`).run();
     await db.prepare(`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)`).run();
+    await db.prepare(`CREATE TABLE IF NOT EXISTS set_barcodes (code TEXT PRIMARY KEY, set_num TEXT NOT NULL, kind TEXT, source TEXT, created_at TEXT)`).run();
+    await db.prepare('DELETE FROM set_barcodes').run();
     await db.prepare(`CREATE TABLE pricing_source_map (
       source TEXT, source_item_id TEXT, set_num TEXT, source_title TEXT, upc TEXT,
       variant_key TEXT, match_method TEXT, match_confidence REAL, status TEXT,

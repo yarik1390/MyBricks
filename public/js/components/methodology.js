@@ -7,7 +7,7 @@ let cachedContent = '';
 let cachedLocale = '';
 
 // Translated copies of #methodologyContent live in /methodology/<locale>.html
-// (fragments only, same headings in the same order so the 01-09 numbering
+// (fragments only, same headings in the same order so the numbering
 // holds). English, or a missing translation, reads the page itself.
 async function loadTranslatedContent(locale) {
   if (!locale || locale === 'en') return '';

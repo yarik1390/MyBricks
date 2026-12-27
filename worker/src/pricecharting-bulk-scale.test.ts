@@ -40,6 +40,8 @@ describe('PriceCharting bulk import at catalog scale', () => {
       set_num TEXT PRIMARY KEY, pc_loose_value REAL, pc_sales_volume INTEGER, bs_retail_alt REAL
     )`).run();
     await db.prepare(`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)`).run();
+    await db.prepare(`CREATE TABLE IF NOT EXISTS set_barcodes (code TEXT PRIMARY KEY, set_num TEXT NOT NULL, kind TEXT, source TEXT, created_at TEXT)`).run();
+    await db.prepare('DELETE FROM set_barcodes').run();
     await db.prepare(`CREATE TABLE pricing_source_map (
       source TEXT, source_item_id TEXT, set_num TEXT, source_title TEXT, upc TEXT,
       variant_key TEXT, match_method TEXT, match_confidence REAL, status TEXT,
@@ -70,7 +72,7 @@ describe('PriceCharting bulk import at catalog scale', () => {
     for (let i = 0; i < N; i++) {
       const base = 10000 + i;
       const pcid = String(500000 + i);
-      stmts.push(db.prepare(`INSERT INTO lego_sets (set_num,name,category) VALUES (?,?,'Normal')`).bind(`${base}-1`, `Set ${base}`));
+      stmts.push(db.prepare(`INSERT INTO lego_sets (set_num,name,category,upc) VALUES (?,?,'Normal',?)`).bind(`${base}-1`, `Castle Set ${base}`, i % 2 ? `673419${base}1` : null));
       // Every fifth base has a second variant, so a bare "#base" title is ambiguous.
       if (i % 5 === 0) stmts.push(db.prepare(`INSERT INTO lego_sets (set_num,name,category) VALUES (?,?,'Normal')`).bind(`${base}-2`, `Set ${base} v2`));
       stmts.push(db.prepare(`INSERT INTO pricing_source_map (source,source_item_id,set_num,source_title,variant_key,match_method,match_confidence,status,verified_at,updated_at)
@@ -82,7 +84,8 @@ describe('PriceCharting bulk import at catalog scale', () => {
     // A third of titles carry only the base number.
     const rows = Array.from({ length: N }, (_, i) => {
       const base = 10000 + i;
-      return `${500000 + i},LEGO Sets,,Castle Set #${i % 3 ? `${base}-1` : base},$40,$60,$50,12`;
+      // Odd rows carry the EU barcode while the catalog holds the US one.
+      return `${500000 + i},LEGO Sets,${i % 2 ? `5702015${base}1` : ''},Castle Set #${i % 3 ? `${base}-1` : base},$40,$60,$50,12`;
     });
 
     const started = Date.now();

@@ -38,11 +38,35 @@ const RELEASED = `(retired = 1 OR (
   AND lego_availability IN ('in_stock', 'back_order', 'sold_out', 'retiring')
 ))`;
 
+// Brickset's US launch date has come, and LEGO.com has not said "coming soon"
+// since. Without this a set stays "coming soon" until its page is read again.
+const LAUNCHED = `(date(launch_date) <= date('now')
+  AND NOT (COALESCE(lego_availability, '') IN ('coming_soon', 'pre_order')
+    AND COALESCE(date(lego_checked_at) > date(launch_date) AND datetime(lego_checked_at) >= datetime('now', '-14 days'), 0))
+  AND NOT EXISTS (SELECT 1 FROM upcoming_sets seen WHERE seen.set_num = lego_sets.set_num
+    AND date(seen.scraped_at) > date(lego_sets.launch_date) AND datetime(seen.scraped_at) >= datetime('now', '-14 days')))`;
+
 async function pruneReleasedUpcoming(env: Env): Promise<number> {
   const res = await env.DB.prepare(
-    `DELETE FROM upcoming_sets WHERE set_num IN (SELECT set_num FROM lego_sets WHERE ${RELEASED})`,
+    `DELETE FROM upcoming_sets WHERE set_num IN (SELECT set_num FROM lego_sets WHERE ${RELEASED} OR ${LAUNCHED})`,
   ).run();
-  return res.meta.changes ?? 0;
+  let removed = res.meta.changes ?? 0;
+  // Sets known only from news reports: out once the reported day and the set's
+  // year have come (the mirror of promoteUpcoming in exa-news.ts).
+  removed += await env.DB.prepare(
+    `DELETE FROM upcoming_sets WHERE scraped_at IS NULL AND set_num IN (
+       SELECT ls.set_num FROM lego_sets ls
+       WHERE ls.year <= CAST(strftime('%Y', 'now') AS INTEGER)
+         AND COALESCE(ls.lego_availability, '') NOT IN ('coming_soon', 'pre_order')
+         AND (SELECT MAX(date(n.expected_date)) FROM set_news n WHERE n.set_num = ls.set_num AND n.kind = 'upcoming') <= date('now'))`,
+  ).run().then((r) => r.meta.changes ?? 0).catch(() => 0);
+  // The old "coming soon" stock reading no longer applies; the next page read
+  // fills in the real one.
+  await env.DB.prepare(
+    `UPDATE lego_sets SET lego_availability = NULL, lego_in_stock = NULL
+     WHERE lego_availability IN ('coming_soon', 'pre_order') AND ${LAUNCHED}`,
+  ).run();
+  return removed;
 }
 
 /**

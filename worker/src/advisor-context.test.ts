@@ -33,4 +33,20 @@ describe('buildAdvisorContext', () => {
     expect(ctx).toContain('Total value: $80 | Total paid: $50');
     expect(ctx).toContain('- City: 1 sets, $80 value');
   });
+
+  it('quotes a used copy at its used value and never a withheld number', async () => {
+    await db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num, name, theme, year, current_value, blended_value, valuation_method) VALUES
+        ('USED-1', 'Used Set', 'City', 2015, 300, 300, 'market'), ('HIDE-1', 'Hidden Set', 'City', 2015, 777, NULL, 'brickeconomy')`),
+      db.prepare(`INSERT INTO set_valuation_state (set_num, condition, fair_value) VALUES ('USED-1', 'new_sealed', 300), ('USED-1', 'used_complete', 120)`),
+      db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition, purchase_price) VALUES ('u1', 'USED-1', 1, 'used_good', 100)`),
+      db.prepare(`INSERT INTO user_wishlist (user_id, set_num, target_price) VALUES ('u1', 'HIDE-1', 500)`),
+    ]);
+    const ctx = await buildAdvisorContext('u1', { ...(env as any), PRICING_V3_READ_PERCENT: '100' });
+    const line = ctx.split('\n').find((l) => l.startsWith('- Used Set'))!;
+    expect(line).toContain('used, good');
+    expect(line).not.toContain('$300');
+    expect(ctx).toContain('- Hidden Set (HIDE-1) | Value: unknown | Target: $500');
+    expect(ctx).not.toContain('777');
+  });
 });

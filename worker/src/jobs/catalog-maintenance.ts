@@ -148,5 +148,8 @@ export async function runDailyCatalogMaintenance(env: Env) {
   if (active) return { skipped: true, reason: `run ${active.id} already active`, minifigCounts };
   const barcode = await runDailyBarcodeMaintenance(env);
   const valuation = await runDailyValuationMaintenance(env);
-  return { barcode, valuation, minifigCounts };
+  // A sweep that read nothing is a failure someone must see: it stood still for
+  // a month (2026-11-23 to 12-26) behind a green run.
+  const stuck = barcode.note ? { failed: 1, reason: barcode.note } : {};
+  return { barcode, valuation, minifigCounts, ...stuck };
 }

@@ -1,6 +1,20 @@
 import { Hono } from 'hono';
 import { requireMember } from '../auth';
+import { syncTrackedCopies } from '../lib/holding-copies';
+import { preserveLegacySale } from '../lib/realized-sales';
 import type { Env, Variables } from '../types';
+
+const PAGE_SIZE = 500; // Brickset's maximum
+const MAX_PAGES = 20;
+
+interface BricksetOwnedSet {
+  number: string;
+  numberVariant?: number;
+  /** v3 puts the user's own data here; `owned` on the set itself is the old shape. */
+  collection?: { owned?: boolean; qtyOwned?: number };
+  owned?: boolean;
+  qtyOwned?: number;
+}
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -77,23 +91,33 @@ app.post('/sync', async (c) => {
   if (!userHash) return c.json({ error: 'Brickset account not connected' }, 400);
 
   try {
-    // POST form body keeps the userHash (a credential) and params out of the
-    // request URL/logs; Brickset v3.asmx accepts form-encoded POST.
-    const resp = await fetch('https://brickset.com/api/v3.asmx/getSets', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-      body: new URLSearchParams({ apiKey: c.env.BRICKSET_API_KEY, userHash, params: '{"owned":1,"pageSize":500}' }).toString(),
-    });
-    if (!resp.ok) return c.json({ error: `Brickset API error: ${resp.status}` }, 502);
-    const data = await resp.json() as {
-      status?: string;
-      message?: string;
-      sets?: Array<{ setID: number; number: string; numberVariant: number; name: string; year: number; owned: boolean }>;
-    };
-    if (data.status !== 'success') return c.json({ error: data.message || 'Brickset returned error' }, 502);
-
-    const sets = (data.sets || []).filter(s => s.owned);
-    const setNums = [...new Set(sets.map(s => `${s.number}-${s.numberVariant || 1}`))];
+    // The request asks for owned sets only, so a set counts unless Brickset says
+    // it is not owned. Big collections span several pages.
+    const quantities = new Map<string, number>();
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      // POST form body keeps the userHash (a credential) and params out of the
+      // request URL/logs; Brickset v3.asmx accepts form-encoded POST.
+      const resp = await fetch('https://brickset.com/api/v3.asmx/getSets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams({
+          apiKey: c.env.BRICKSET_API_KEY, userHash,
+          params: JSON.stringify({ owned: 1, pageSize: PAGE_SIZE, pageNumber: page }),
+        }).toString(),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!resp.ok) return c.json({ error: `Brickset API error: ${resp.status}` }, 502);
+      const data = await resp.json() as { status?: string; message?: string; sets?: BricksetOwnedSet[] };
+      if (data.status !== 'success') return c.json({ error: data.message || 'Brickset returned error' }, 502);
+      const sets = data.sets || [];
+      for (const s of sets) {
+        if ((s.collection?.owned ?? s.owned) === false) continue;
+        const qty = Math.floor(Number(s.collection?.qtyOwned ?? s.qtyOwned)) || 1;
+        quantities.set(`${s.number}-${s.numberVariant || 1}`, Math.max(1, qty));
+      }
+      if (sets.length < PAGE_SIZE) break;
+    }
+    const setNums = [...quantities.keys()];
 
     // Batch the catalog-existence check: one IN(...) query per 100 sets instead
     // of a SELECT per set (the old N+1).
@@ -107,6 +131,10 @@ app.post('/sync', async (c) => {
       for (const r of results) known.add(r.set_num);
     }
 
+    // A set sold here but still owned on Brickset starts a fresh holding; the
+    // sale stays in the ledger (same as the Rebrickable import).
+    await preserveLegacySale(c.env.DB, userId).catch(() => {});
+
     // unknown = not in our catalog; already = in the vault before this run.
     // skipped (their sum) stays for older clients.
     let unknown = 0;
@@ -118,12 +146,13 @@ app.post('/sync', async (c) => {
       if (!known.has(setNum)) { unknown++; continue; }
       toInsert.push(setNum);
       inserts.push(c.env.DB.prepare(
-        `INSERT INTO user_collection (user_id, set_num, acquisition_source, last_modified, added_at)
-         VALUES (?, ?, 'brickset', datetime('now'), datetime('now'))
+        `INSERT INTO user_collection (user_id, set_num, quantity, acquisition_source, last_modified, added_at)
+         VALUES (?, ?, ?, 'brickset', datetime('now'), datetime('now'))
          ON CONFLICT (user_id, set_num) DO UPDATE SET
-           deleted_at = NULL, last_modified = datetime('now')
+           deleted_at = NULL, quantity = excluded.quantity, acquisition_source = 'brickset',
+           sold_price = NULL, sold_at = NULL, sold_fees = NULL, last_modified = datetime('now')
          WHERE user_collection.deleted_at IS NOT NULL`
-      ).bind(userId, setNum));
+      ).bind(userId, setNum, quantities.get(setNum) ?? 1));
     }
     // Keep write batches modest to leave headroom in the invocation query budget.
     for (let i = 0; i < inserts.length; i += 100) {
@@ -133,6 +162,7 @@ app.post('/sync', async (c) => {
         else already++;
       });
     }
+    await syncTrackedCopies(c.env.DB, userId, addedSetNums);
     return c.json({
       ok: true,
       added: addedSetNums.length,
@@ -140,7 +170,7 @@ app.post('/sync', async (c) => {
       unknown,
       already,
       added_set_nums: addedSetNums,
-      total: sets.length,
+      total: setNums.length,
     });
   } catch (e) {
     console.warn('[brickset/sync] failed:', (e as Error).message);

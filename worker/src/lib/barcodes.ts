@@ -1,4 +1,5 @@
 import type { Env } from '../types';
+import { spendQuota } from './api-quota';
 import { searchBricksetByBarcode } from './brickset';
 import { fetchWithRetry } from './http';
 
@@ -172,7 +173,7 @@ export async function findSetByBarcodeRemote(env: Env, raw: string): Promise<Bar
   if (await recentMiss(env, codes)) return null;
   const scanned = String(raw).replace(/\D/g, '');
 
-  const bs = await searchBricksetByBarcode(codes, env);
+  const bs = env.BRICKSET_API_KEY && await spendQuota(env, 'brickset') ? await searchBricksetByBarcode(codes, env) : null;
   if (bs && await catalogHas(env, bs.setNum)) {
     await saveAll(env, bs.setNum, [scanned, bs.codes.upc, bs.codes.ean], 'brickset');
     return { setNum: bs.setNum, source: 'brickset' };

@@ -918,7 +918,7 @@ export const de = {
     proUnavailable: 'Pro ist in diesem Build noch nicht verfügbar.',
     proPatreonNote: 'Nach deiner Unterstützung wird Pro innerhalb von 24 Stunden aktiviert.',
     proPatreon: 'Auf Patreon unterstützen',
-    proBilledPlay: 'Abrechnung über Google Play. Verwalten oder kündigen in den Play-Store-Abos.',
+    proBilledPlay: 'Abrechnung über Google Play. Monats- und Jahresabos verlängern sich automatisch, bis du sie in den Play-Store-Abos kündigst.',
     proRestore: 'Käufe wiederherstellen',
     proContinue: 'Weiter',
     planCancel: 'Jederzeit kündbar',

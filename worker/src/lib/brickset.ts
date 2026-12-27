@@ -175,6 +175,8 @@ export interface BricksetPageResult {
   // codes = every barcode Brickset lists for the set (US UPC and EU/UK EAN).
   sets: Array<{ setNum: string; upc: string | null; codes: BricksetBarcodes; enrichment: BricksetEnrichment }>;
   total: number;
+  /** Catalog year per set number. */
+  years?: Map<string, number>;
 }
 
 // Brickset bulk barcode page size. Kept well under Brickset's 500 max so the
@@ -260,7 +262,9 @@ export async function fetchBarcodesPage(page: number, env: Env): Promise<Brickse
     // raw barcode shape — confirms the field name end-to-end on real data.
     const withCode = sets.filter(s => s.upc).length;
     lastBarcodeFetchDiag = { ok: true, page, sets: data.sets.length, withCode, detail: `matches=${data.matches ?? 0}` };
-    return { sets, total: data.matches ?? 0 };
+    const years = new Map<string, number>();
+    for (const s of data.sets) if (s.number && Number(s.year)) years.set(`${s.number}-${s.numberVariant ?? 1}`, Number(s.year));
+    return { sets, total: data.matches ?? 0, years };
   } catch (e) {
     const detail = (e as Error).message || String(e);
     console.warn(`[brickset] page ${page} error:`, detail);

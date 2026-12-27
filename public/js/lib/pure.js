@@ -7,7 +7,7 @@ export { jwtSub, displayValueOf, withDisplayValue, shouldUseKeyboardShell, nextO
 // here (not merely forwarded) needs a real import as well. canonicalSetMarketMeta
 // called displayValueOf and threw "displayValueOf is not defined" at runtime,
 // in the browser as well as in tests.
-import { displayValueOf } from './pure-core.js';
+import { displayValueOf, holdingValue, usedToSealedRatio } from './pure-core.js';
 
 /**
  * Pure, stateless helper functions with no DOM, state, or network dependencies.
@@ -321,7 +321,7 @@ function positiveNumber(value) {
 export function computeStoreVerdict(set = {}, storePrice) {
   const market = marketValueForCondition(set, set?.condition || "new");
   if (!market) return null;
-  const estimated = isEstimatedValue(set);
+  const estimated = isEstimatedValue(set, set?.condition || "new");
   // Retired sets rarely discount, so a small cut is already a grab (mirrors
   // computeDealScore's greatThreshold).
   const greatThreshold = set.retired ? 0.05 : 0.15;
@@ -403,16 +403,25 @@ export function ebaySoldSummary(set = {}) {
   };
 }
 
-export { openedCopyValue, holdingValue } from './pure-core.js';
+export { openedCopyValue, holdingValue, usedToSealedRatio } from './pure-core.js';
 
+// What the scanner verdict, flip calculator and sell signal judge a price
+// against: the same number the app shows for this copy. The raw eBay columns
+// only stand in for a row the pricing engine has not valued. They used to come
+// first, so a verdict could rest on an eBay average months older than the price
+// printed next to it.
 export function marketValueForCondition(set = {}, condition = "new") {
+  if (set.value_withheld) return null;
+  const v3 = set.valuation?.read_enabled ? set.valuation : null;
+  if ([set.market_value, set.blended_value, set.holding_market_value, v3?.new?.fair_value, v3?.used?.fair_value].some((v) => Number(v) > 0)) {
+    return positiveNumber(holdingValue(set, condition));
+  }
   const summary = ebaySoldSummary(set);
   const isUsed = String(condition || "").startsWith("used");
   if (isUsed) {
     return summary.usedValue
       || positiveNumber(set.used_value)
-      || summary.newValue
-      || positiveNumber(set.current_value);
+      || positiveNumber((summary.newValue || positiveNumber(set.current_value) || 0) * usedToSealedRatio(set.year));
   }
   return summary.newValue || positiveNumber(set.current_value);
 }
@@ -511,16 +520,23 @@ export function flipEconomics({ marketUsd, rate = 1, feePct = 13.25, paymentPct 
 // value survived and the stored value came from the attribute formula, a local
 // guess, or an AI gap-fill. Drives the "~" prefix on prices so estimates never
 // read with the same authority as real market values. Coming-soon sets show the
-// announced retail, which is a fact, not an estimate.
-export function isEstimatedValue(set = {}) {
+// announced retail, which is a fact, not an estimate. The pricing engine fills
+// market_value with its own estimate when a set has no sales, so its confidence
+// decides; a used copy (saved holding, or `condition`) is judged on its own state.
+export function isEstimatedValue(set = {}, condition = set.condition) {
   if (set.coming_soon || set.value_withheld) return false;
-  if (Number(set.market_value) > 0 || Number(set.blended_value) > 0) return false;
+  const used = String(condition || "").startsWith("used");
+  const state = set.valuation?.read_enabled ? set.valuation[used ? "used" : "new"] : null;
+  if (Number(state?.fair_value) > 0) return state.confidence === "estimated";
+  if (Number(set.market_value) > 0 || Number(set.blended_value) > 0) {
+    return (set.market_value_confidence || set.blended_confidence) === "estimated";
+  }
   const m = String(set.valuation_method || "");
   return m === "formula_bulk" || m === "local" || m === "ai" || m === "";
 }
 
 // "~" for estimated values, "" for market-derived ones — prepend to fmtMoney.
-export const estMark = (set) => (isEstimatedValue(set) ? "~" : "");
+export const estMark = (set, condition = set?.condition) => (isEstimatedValue(set, condition) ? "~" : "");
 
 // Age class for the honest accuracy note under a model estimate. Mirrors the
 // value model's own classes (train-value-model.ts `ac`): 0-3, 4-10, 11+ years
@@ -553,6 +569,11 @@ export function valuationConfidencePresentation(set = {}, condition = "new") {
   }
   if (method === "formula_bulk" || method === "local") {
     return { label: "Rough estimate", tone: "low", detail: "Estimated from the set's attributes until a market refresh runs" };
+  }
+  if (confidence === "estimated") {
+    return condition === "used" && Array.isArray(v3?.flags) && v3.flags.includes("used_estimate")
+      ? { label: "Rough estimate", tone: "low", detail: "No recent used sales, so this is worked out from the sealed price" }
+      : { label: "Rough estimate", tone: "low", detail: "No recent sales of this set, so this is our own estimate" };
   }
   if (confidence === "high") {
     return { label: "Reliable price", tone: "good", detail: "Multiple fresh market sources agree on this price" };

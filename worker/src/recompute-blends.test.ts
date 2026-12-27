@@ -110,7 +110,7 @@ describe('runBlendRecomputeBackfill', () => {
   it('reaches PriceCharting-era rows without starving other rows', async () => {
     await db.batch([
       db.prepare(`INSERT INTO lego_sets (set_num, name, current_value, blended_value) VALUES ('CLEAN-1','Clean',80,80)`),
-      db.prepare(`INSERT INTO lego_sets (set_num, name, valuation_method, current_value, blended_value, pc_new_value) VALUES ('PC-1','Bad mapping','formula_bulk',100,900,900)`),
+      db.prepare(`INSERT INTO lego_sets (set_num, name, pieces, valuation_method, current_value, blended_value, pc_new_value) VALUES ('PC-1','Bad mapping',500,'formula_bulk',100,900,900)`),
     ]);
     const result = await runBlendRecomputeBackfill(env as any, { limit: 1 });
     expect(result.candidates).toBe(1);

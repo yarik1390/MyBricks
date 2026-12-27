@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { optionalMember, requireMember } from '../auth';
+import { minifigPriceFresh, roundedEstimate } from '../lib/minifig-display';
 import { publicSetDetail } from '../lib/public-set-detail';
 import { edgeCached, invalidateSetDetail, RETAIL_MARKETS, setDetailCacheKey } from '../lib/edge-cache';
 import { formulaValuation, valuationExpiryModifier, isPlausibleMarketValue, independentRetailAnchor, plausibleAskValue } from '../lib/valuation';
@@ -548,6 +549,9 @@ async function persistBricksetDetails(
   c: Context<{ Bindings: Env; Variables: Variables }>,
   row: Record<string, unknown>,
 ): Promise<void> {
+  // Booked like every other Brickset call: unmetered set views used to exhaust
+  // the key and starve the bulk refresh (2026-11-23 to 12-26).
+  if (!(await spendQuota(c.env, 'brickset'))) return;
   const brickset = await fetchBricksetDetails(row.set_num as string, c.env).catch(() => null);
   if (!brickset) return;
   const updates: D1PreparedStatement[] = [];
@@ -699,13 +703,14 @@ async function buildSharedSetDetail(
         .bind(setNum).first<{ price_usd: number | null }>().catch(() => null),
       c.env.DB.prepare(
         // fig_value: the minifig's own market value (BrickLink/eBay), only
-        // where one was measured — never a rarity estimate.
+        // where one was measured — never a rarity estimate. Rounded below once
+        // it is over a day old (lib/minifig-display.ts).
         `SELECT sm.fig_num, sm.quantity, sm.fig_name, sm.fig_img_url,
-                CASE WHEN m.current_value > 0 AND m.source IN ('bricklink', 'ebay') THEN m.current_value END AS fig_value
+                CASE WHEN m.current_value > 0 AND m.source IN ('bricklink', 'ebay') THEN m.current_value END AS fig_value, m.cached_at AS fig_cached_at
            FROM set_minifigs sm LEFT JOIN minifigs m ON m.fig_num = sm.fig_num
           WHERE sm.set_num=? ORDER BY fig_value IS NULL, fig_value DESC, sm.quantity DESC`
-      ).bind(setNum).all<{ fig_num: string; quantity: number; fig_name: string; fig_img_url: string | null; fig_value: number | null }>()
-        .catch(() => ({ results: [] as Array<{ fig_num: string; quantity: number; fig_name: string; fig_img_url: string | null; fig_value: number | null }> })),
+      ).bind(setNum).all<{ fig_num: string; quantity: number; fig_name: string; fig_img_url: string | null; fig_value: number | null; fig_cached_at: string | null }>()
+        .catch(() => ({ results: [] as Array<{ fig_num: string; quantity: number; fig_name: string; fig_img_url: string | null; fig_value: number | null; fig_cached_at: string | null }> })),
       getCachedPriceTrend(setNum, c.env),
       recentValueMedian(c.env.DB, setNum).catch(() => undefined),
       // Verified PriceCharting identity, for partner attribution. Only a
@@ -740,7 +745,9 @@ async function buildSharedSetDetail(
     // Verified PriceCharting identity rides on the row as a private field the
     // enricher promotes to the public additive field (market-sources.ts).
     if (pcMapRes?.id) set.__pricecharting_item_id = pcMapRes.id;
-    const setMinifigs = setMinifigsRes.results ?? [];
+    const setMinifigs = (setMinifigsRes.results ?? []).map(({ fig_cached_at, ...f }) => ({
+      ...f, fig_value: f.fig_value && !minifigPriceFresh(fig_cached_at) ? roundedEstimate(f.fig_value) : f.fig_value,
+    }));
     // Wave 2. Both of these need the user's market and nothing else, so they go
     // together — the Amazon lookup used to wait on the retail offer it is only
     // ever *compared against*.
@@ -838,12 +845,17 @@ async function buildSharedSetDetail(
     // that the frontend already falls back to. Everyone after gets a fast
     // response AND the data. Matches how LEGO stock and minifig population in
     // this same handler already behave.
-    if (!resultSet.brickset_enriched_at) {
+    // Signed-in viewers only, here and for LEGO.com below: both spend a small
+    // daily budget. A crawler reading every set page used up all 900 LEGO.com
+    // page reads by 07:30 each day (2026-12-22 to 26), so the stock and
+    // coming-soon jobs got nothing.
+    const member = !!c.get('userId');
+    if (member && !resultSet.brickset_enriched_at) {
       c.executionCtx.waitUntil(persistBricksetDetails(c, resultSet));
     }
 
     // Background LEGO.com stock check — runs for active sets not checked in 24h
-    if (!resultSet.retired && (
+    if (member && !resultSet.retired && (
       !resultSet.lego_checked_at ||
       new Date(resultSet.lego_checked_at as string) < new Date(Date.now() - 86_400_000)
     )) {
@@ -917,7 +929,8 @@ async function buildSharedSetDetail(
       ON CONFLICT (set_num) DO UPDATE SET cached_at=datetime('now')
     `).bind(row.set_num, row.name, row.year, row.pieces, row.minifigs, row.image_url,
             row.retail_price, row.current_value, row.forecast_2y, row.forecast_5y).run();
-    const brickset = await fetchBricksetDetails(row.set_num, c.env).catch(() => null);
+    const brickset = await spendQuota(c.env, 'brickset')
+      ? await fetchBricksetDetails(row.set_num, c.env).catch(() => null) : null;
     if (brickset && brickset.minifigs !== null && brickset.minifigs > 0) {
       await c.env.DB.prepare('UPDATE lego_sets SET minifigs=? WHERE set_num=?')
         .bind(brickset.minifigs, row.set_num)

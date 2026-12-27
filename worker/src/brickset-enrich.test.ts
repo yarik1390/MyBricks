@@ -206,6 +206,16 @@ describe('runBricksetEnrich Brickset API lane', () => {
     expect(r).toMatchObject({ processed: 1, updated: 0, failed: 0, no_data: 1 });
   });
 
+  it('takes a 403 from brickset.com as a no: no proxy, and no more page reads this run', async () => {
+    await db.prepare(`INSERT INTO lego_sets (set_num, name, year) VALUES ('10305-1','Lion Knights', 2022), ('10306-1','Atari', 2022)`).run();
+    mockScrape.mockResolvedValue({ data: { rawHtml: '<dl><dt>RRP</dt><dd>$1.00</dd></dl>' } } as any);
+    const r = await runBricksetEnrich({ ...withKey, BRICKSET_API_KEY: '', DECODO_API_KEY: 'd', ZENROWS_API_KEY: 'z' });
+    expect(r).toMatchObject({ processed: 2, updated: 0, failed: 0, deferred: 2 });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockScrape).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   it('names the Brickset API error when every set fails', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);
@@ -223,7 +233,7 @@ describe('runBricksetEnrich Brickset API lane', () => {
     await db.prepare(`INSERT INTO api_quota (service, day, used, cap) VALUES ('brickset', ?1, ?2, ?3)`)
       .bind(today, QUOTA_CAPS.brickset - 20, QUOTA_CAPS.brickset).run();
     const r = await runBricksetEnrich(apiEnv);
-    expect(r).toMatchObject({ processed: 1, updated: 0, failed: 1 });
+    expect(r).toMatchObject({ processed: 1, updated: 0, failed: 0, deferred: 1 });
     const q = await db.prepare(`SELECT used FROM api_quota WHERE service='brickset' AND day=?`).bind(today).first<any>();
     expect(q.used).toBe(QUOTA_CAPS.brickset - 20);
   });
@@ -235,6 +245,6 @@ describe('runBricksetEnrich Brickset API lane', () => {
     }
     await db.batch(stmts);
     const r = await runBricksetEnrich(apiEnv, { limit: 37 });
-    expect(r).toMatchObject({ processed: 37, updated: 35, failed: 0, deferred: 2 });
+    expect(r).toMatchObject({ processed: 37, updated: 15, failed: 0, deferred: 22 });
   });
 });

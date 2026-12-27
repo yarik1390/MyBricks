@@ -182,7 +182,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         pa_retail_value REAL, pa_lowest_offer REAL, pa_in_stock INTEGER,
         pa_best_merchant TEXT, pa_offer_count INTEGER, pa_market TEXT, pa_cached_at TEXT,
         stockx_ask REAL, stockx_cached_at TEXT, ebay_sold_attempted_at TEXT, ebay_used_attempted_at TEXT,
-        bl_nodata_at TEXT, bl_thin_value REAL, bl_thin_qty INTEGER, bl_ask_value REAL, bl_ask_qty INTEGER, bl_fallback_cached_at TEXT, model_value REAL, model_cached_at TEXT, bs_retail_alt REAL
+        bl_nodata_at TEXT, bl_thin_value REAL, bl_thin_qty INTEGER, bl_ask_value REAL, bl_ask_qty INTEGER, bl_fallback_cached_at TEXT, model_value REAL, model_cached_at TEXT, bs_retail_alt REAL, bundle_value REAL
       )`,
       `CREATE TABLE set_valuation_state (
         completeness TEXT NOT NULL DEFAULT 'unknown', evidence_quality TEXT NOT NULL DEFAULT 'insufficient',
@@ -948,18 +948,30 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
       },
       delete: async (key: string) => { objects.delete(key); },
     } } as any;
-    const form = new FormData();
-    form.append('photo', new File([new Uint8Array([2, 3])], 'new.png', { type: 'image/png' }));
-    const upload = await app.fetch(new Request(`https://x/api/collection/${row.id}/photo`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form,
-    }), photoEnv);
+    // A one-pixel PNG with a text note in front of the picture data.
+    const bytes = (b64: string) => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    const clean = bytes('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    const note = bytes('AAAABHRFWHRob21lAAAAAA==');
+    const tagged = new Uint8Array([...clean.slice(0, 33), ...note, ...clean.slice(33)]);
+    const send = (body: Uint8Array) => {
+      const form = new FormData();
+      form.append('photo', new File([body], 'new.png', { type: 'image/png' }));
+      return app.fetch(new Request(`https://x/api/collection/${row.id}/photo`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form,
+      }), photoEnv);
+    };
+    // Not a picture, whatever its name says: refused, and nothing is replaced.
+    expect((await send(new Uint8Array(40).fill(65))).status).toBe(415);
+    expect(objects.has(`${userId}/75192.jpg`)).toBe(true);
+    const upload = await send(tagged);
     expect(upload.status).toBe(200);
     // Legacy key was cleaned up, while new .photo key is preserved
     expect(objects.has(`${userId}/75192.jpg`)).toBe(false);
     expect(objects.has(`${userId}/75192.photo`)).toBe(true);
     const photo = await app.fetch(new Request(`https://x/api/collection/${row.id}/photo`, { headers: auth() }), photoEnv);
     expect(photo.headers.get('content-type')).toBe('image/png');
-    expect(Array.from(new Uint8Array(await photo.arrayBuffer()))).toEqual([2, 3]);
+    // Stored without the note.
+    expect(Array.from(new Uint8Array(await photo.arrayBuffer()))).toEqual(Array.from(clean));
   });
 
   describe('PATCH /api/me', () => {
@@ -1456,6 +1468,26 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
       const byNum = Object.fromEntries(saved.results.map((r: any) => [r.set_num, r.sell_target]));
       expect(byNum['75192']).toBe(1000);
       if ('10179' in byNum) expect(byNum['10179']).toBeNull();
+    });
+
+    it('importing a sold set starts a fresh holding, keeps the sale, and drops impossible dates', async () => {
+      await db.prepare(
+        `INSERT INTO user_collection (user_id, set_num, quantity, condition, purchase_price, sold_price, sold_at, deleted_at)
+         VALUES (?, '75192', 1, 'new', 700, 900, '2026-02-01', '2026-02-01')`
+      ).bind(userId).run();
+      const res = await app.fetch(new Request('http://localhost/api/collection/import', {
+        method: 'POST', headers: auth(),
+        body: JSON.stringify({ rows: [{ set_num: '75192', quantity: 1, purchase_price: 800, purchased_at: '2999-01-01' }] }),
+      }), env);
+      expect(res.status).toBe(200);
+      expect(await db.prepare(`SELECT purchase_price, purchased_at, sold_price, sold_at, deleted_at FROM user_collection WHERE user_id=? AND set_num='75192'`).bind(userId).first())
+        .toEqual({ purchase_price: 800, purchased_at: null, sold_price: null, sold_at: null, deleted_at: null });
+      expect(await db.prepare(`SELECT sold_price, cost_basis FROM realized_sales WHERE user_id=? AND set_num='75192'`).bind(userId).first())
+        .toEqual({ sold_price: 900, cost_basis: 700 });
+      const future = await app.fetch(new Request('http://localhost/api/collection/sell', {
+        method: 'POST', headers: auth(), body: JSON.stringify({ set_num: '75192', sold_price: 900, sold_at: '2999-01-01' }),
+      }), env);
+      expect(future.status).toBe(400);
     });
 
     it('caps free-text fields at 500 chars server-side', async () => {
@@ -2325,7 +2357,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
   it('GET /api/minifigs/:fignum returns a real value + source when priced', async () => {
     const db = (env as any).DB as D1Database;
     await db.prepare(
-      "INSERT INTO minifigs (fig_num, name, series, rarity, current_value, source, appears_in_sets) VALUES ('sw0020', 'Boba Fett', 'Star Wars', 'legendary', 95, 'bricklink+ebay', 4)"
+      "INSERT INTO minifigs (fig_num, name, series, rarity, current_value, source, appears_in_sets, cached_at) VALUES ('sw0020', 'Boba Fett', 'Star Wars', 'legendary', 95, 'bricklink+ebay', 4, datetime('now'))"
     ).run();
     const res = await app.fetch(new Request('http://localhost/api/minifigs/sw0020'), env);
     expect(res.status).toBe(200);
@@ -2333,6 +2365,11 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
     expect(body.minifig.value).toBeCloseTo(95, 1);
     expect(body.minifig.value_is_estimate).toBe(false);
     expect(body.minifig.source).toBe('bricklink+ebay');
+
+    // BrickLink figures may be shown for a day; later it is our own estimate.
+    await db.prepare("UPDATE minifigs SET current_value = 93.4, cached_at = datetime('now','-2 days') WHERE fig_num = 'sw0020'").run();
+    const later = await (await app.fetch(new Request('http://localhost/api/minifigs/sw0020'), env)).json<any>();
+    expect(later.minifig).toMatchObject({ value: 95, value_is_estimate: true, source: null });
   });
 
   it('GET /api/minifigs/:fignum flags a rarity estimate when unpriced', async () => {
@@ -2739,7 +2776,7 @@ describe('Kids PIN and XP', () => {
         pa_retail_value REAL, pa_lowest_offer REAL, pa_in_stock INTEGER,
         pa_best_merchant TEXT, pa_offer_count INTEGER, pa_market TEXT, pa_cached_at TEXT,
         stockx_ask REAL, stockx_cached_at TEXT, ebay_sold_attempted_at TEXT, ebay_used_attempted_at TEXT,
-        bl_nodata_at TEXT, bl_thin_value REAL, bl_thin_qty INTEGER, bl_ask_value REAL, bl_ask_qty INTEGER, bl_fallback_cached_at TEXT, model_value REAL, model_cached_at TEXT, bs_retail_alt REAL
+        bl_nodata_at TEXT, bl_thin_value REAL, bl_thin_qty INTEGER, bl_ask_value REAL, bl_ask_qty INTEGER, bl_fallback_cached_at TEXT, model_value REAL, model_cached_at TEXT, bs_retail_alt REAL, bundle_value REAL
       )`,
       `INSERT INTO lego_sets (set_num, name, theme, current_value, retail_price)
        VALUES ('75192', 'Millennium Falcon', 'Star Wars', 849.99, 799.99)`,
@@ -2877,7 +2914,7 @@ describe('Kids PIN and XP', () => {
 
       const mine = (await (await app.fetch(new Request('http://localhost/api/sets/77001-1', { headers: auth() }), env)).json<any>()).set;
       expect(mine.ebay_ask_value).toBe(95);
-      expect(mine.be_value_new).toBe(82);
+      expect('be_value_new' in mine).toBe(false); // BrickEconomy: for nobody
       expect(mine.market_value).toBe(anon.market_value);
     });
 
@@ -3047,6 +3084,8 @@ describe('Account deletion (DELETE /api/me)', () => {
     }
     for (const t of ['households', 'household_members', 'swap_requests', 'swap_messages', 'swap_blocks']) await db.prepare(`DROP TABLE IF EXISTS ${t}`).run();
     await applyTestTables(db, ['households', 'household_members', 'swap_requests', 'swap_messages', 'swap_blocks']);
+    await db.prepare('DROP TABLE IF EXISTS partner_revenue_events').run();
+    await applyTestTables(db, ['partner_revenue_events']);
   });
 
   async function countRows(uid: string): Promise<number> {
@@ -3171,6 +3210,27 @@ describe('Account deletion (DELETE /api/me)', () => {
     expect(json.auth_deleted).toBe(false);
     expect(await countRows(userId)).toBe(0);
   });
+
+  it('asks the admin to finish by hand when the sign-in identity could not be removed', async () => {
+    await db.prepare('DROP TABLE app_feedback').run();
+    await applyTestTables(db, ['app_feedback']);
+    await app.fetch(new Request('http://localhost/api/me', {
+      method: 'DELETE', headers: auth(), body: JSON.stringify({ confirm: 'DELETE' }),
+    }), env);
+    const note = await db.prepare("SELECT user_id, message, email FROM app_feedback WHERE screen='account-deletion'").first<any>();
+    expect(note).toMatchObject({ user_id: 'system', email: null });
+    expect(note.message).toContain(userId);
+  });
+
+  it('keeps purchase amounts for the books but drops who paid', async () => {
+    await db.prepare(`INSERT INTO partner_revenue_events (event_id, user_id, event_type, amount) VALUES ('e1', ?, 'INITIAL_PURCHASE', 4.99), ('e2', ?, 'RENEWAL', 4.99)`)
+      .bind(userId, otherUserId).run();
+    await app.fetch(new Request('http://localhost/api/me', {
+      method: 'DELETE', headers: auth(), body: JSON.stringify({ confirm: 'DELETE' }),
+    }), env);
+    const { results } = await db.prepare('SELECT event_id, user_id, amount FROM partner_revenue_events ORDER BY event_id').all();
+    expect(results).toEqual([{ event_id: 'e1', user_id: null, amount: 4.99 }, { event_id: 'e2', user_id: otherUserId, amount: 4.99 }]);
+  });
 });
 
 describe('RevenueCat webhook', () => {
@@ -3232,6 +3292,50 @@ describe('RevenueCat webhook', () => {
   it('503s when the webhook secret is not configured', async () => {
     delete (env as any).REVENUECAT_WEBHOOK_AUTH;
     expect((await post('INITIAL_PURCHASE')).status).toBe(503);
+  });
+
+  const send = async (event: Record<string, unknown>) => (await app.fetch(new Request('http://localhost/api/revenuecat/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: AUTH }, body: JSON.stringify({ event }),
+  }), env)).status;
+  const pro = async (id: string) => (await db.prepare('SELECT is_supporter FROM user_prefs WHERE user_id=?').bind(id).first<{ is_supporter: number }>())?.is_supporter;
+
+  it('moves Pro to the account a purchase was restored on (TRANSFER has no app_user_id)', async () => {
+    await send({ type: 'NON_RENEWING_PURCHASE', id: 'l1', app_user_id: uid, product_id: 'lifetime', price: 79.99 });
+    expect(await send({ type: 'TRANSFER', id: 't1', transferred_from: [uid, '$RCAnonymousID:x'], transferred_to: ['rc-user-2'] })).toBe(200);
+    expect(await pro(uid)).toBe(0);
+    expect(await pro('rc-user-2')).toBe(1);
+    // The lifetime purchase moved too: an old subscription ending changes nothing.
+    await send({ type: 'EXPIRATION', id: 'x1', app_user_id: 'rc-user-2', product_id: 'monthly' });
+    expect(await pro('rc-user-2')).toBe(1);
+    expect(await pro('$RCAnonymousID:x')).toBeUndefined();
+  });
+
+  it('keeps Pro through a scheduled pause and until the subscription expires', async () => {
+    await send({ type: 'INITIAL_PURCHASE', id: 'p1', app_user_id: uid, product_id: 'monthly', price: 4.99 });
+    await send({ type: 'SUBSCRIPTION_PAUSED', id: 'p2', app_user_id: uid, product_id: 'monthly' });
+    expect(await pro(uid)).toBe(1);
+    await send({ type: 'EXPIRATION', id: 'p3', app_user_id: uid, product_id: 'monthly' });
+    expect(await pro(uid)).toBe(0);
+  });
+
+  it('keeps lifetime buyers when their old subscription ends, and revokes a refunded lifetime', async () => {
+    await send({ type: 'INITIAL_PURCHASE', id: 'a1', app_user_id: uid, product_id: 'monthly', price: 4.99 });
+    await send({ type: 'NON_RENEWING_PURCHASE', id: 'a2', app_user_id: uid, product_id: 'lifetime', price: 79.99 });
+    await send({ type: 'CANCELLATION', id: 'a3', app_user_id: uid, product_id: 'monthly', price: 4.99, cancel_reason: 'UNSUBSCRIBE', expiration_at_ms: 1 });
+    await send({ type: 'EXPIRATION', id: 'a4', app_user_id: uid, product_id: 'monthly', price: 4.99 });
+    expect(await pro(uid)).toBe(1);
+    await send({ type: 'CANCELLATION', id: 'a5', app_user_id: uid, product_id: 'lifetime', price: -79.99, cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: null });
+    expect(await pro(uid)).toBe(0);
+    // Two charges in, one refund out; the unsubscribe and the expiry are not money.
+    const sum = await db.prepare('SELECT ROUND(SUM(amount), 2) AS s FROM partner_revenue_events').first<{ s: number }>();
+    expect(sum!.s).toBe(4.99);
+  });
+
+  it('counts dollars whatever the buyer paid in, and never test purchases', async () => {
+    await send({ type: 'RENEWAL', id: 'c1', app_user_id: uid, product_id: 'monthly', price: 5.4, currency: 'EUR' });
+    await send({ type: 'RENEWAL', id: 'c2', app_user_id: uid, product_id: 'monthly', price: 4.99, environment: 'SANDBOX' });
+    const { results } = await db.prepare('SELECT event_id, amount, currency FROM partner_revenue_events').all();
+    expect(results).toEqual([{ event_id: 'c1', amount: 5.4, currency: 'USD' }]);
   });
 
   it('records the purchase amount for the commercial-agreement meter', async () => {

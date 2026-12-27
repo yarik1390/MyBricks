@@ -1,6 +1,8 @@
 import type { Env } from '../types';
-import { fetchBarcodesPage, BARCODE_PAGE_SIZE, getLastBarcodeFetchDiag } from '../lib/brickset';
+import { fetchBarcodesPage, BARCODE_PAGE_SIZE, getLastBarcodeFetchDiag, type BricksetEnrichment } from '../lib/brickset';
 import { saveBarcodeStatements } from '../lib/barcodes';
+import { spendQuotaFailClosed } from '../lib/api-quota';
+import { isPlaceholderDescription } from '../lib/describe-i18n';
 
 export interface BackfillResult {
   processed: number;
@@ -150,6 +152,26 @@ export async function runBackfillUpc(env: Env, options: BackfillOptions = {}): P
 
 }
 
+/** Drop values that can't be right before they replace stored ones. */
+export function sweepFields(e: BricksetEnrichment, year: number | null, now = new Date()): BricksetEnrichment {
+  const today = now.toISOString().slice(0, 10);
+  const day = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+  const unreleased = !!year && year > now.getUTCFullYear();
+  const exitDate = day(e.exitDate);
+  const reviewed = !unreleased && !!e.rating && e.rating > 0 && e.rating <= 5;
+  return {
+    ...e,
+    // $0 is Brickset's price for gifts with purchase, not a retail price.
+    msrp: e.msrp && e.msrp >= 1 && e.msrp <= 2000 ? e.msrp : null,
+    launchDate: day(e.launchDate),
+    exitDate: unreleased && exitDate && exitDate <= today ? null : exitDate,
+    retiredYear: exitDate && exitDate <= today ? Number(exitDate.slice(0, 4)) : null,
+    rating: reviewed ? e.rating : null,
+    reviewCount: reviewed ? e.reviewCount : null,
+    description: isPlaceholderDescription(e.description) ? null : e.description,
+  };
+}
+
 async function tryBulkBackfill(
   env: Env,
   options: BackfillOptions,
@@ -162,8 +184,10 @@ async function tryBulkBackfill(
   let pagesRead = 0;
   let anyPageSucceeded = false;
   let complete = false;
+  let budgetSpent = false;
 
   while (true) {
+    if (!(await spendQuotaFailClosed(env, 'brickset'))) { budgetSpent = true; break; }
     const result = await fetchBarcodesPage(page, env);
     if (!result) break;
     if (!result.sets.length) {
@@ -190,23 +214,23 @@ async function tryBulkBackfill(
           env.DB.prepare("UPDATE lego_sets SET upc=? WHERE set_num=? AND NULLIF(TRIM(COALESCE(upc, '')), '') IS NULL").bind(upc, setNum),
         );
       }
-      // Backfill the rich Brickset fields for EVERY set in the page (not just
-      // barcode hits), riding the getSets call we already made. Gap-fill only
-      // (COALESCE) so existing data is never clobbered; retail_price is
-      // gap-filled from official MSRP but never overwritten (avoids shifting
-      // formula values catalog-wide). brickset_enriched_at marks the set done
-      // so it's enriched exactly once and later sweeps skip it.
-      const e = enrichment;
+      // Refresh the rich Brickset fields for EVERY set in the page (not just
+      // barcode hits), riding the getSets call we already made. Prices, ratings
+      // and the exit date change, so Brickset's current value wins; the rest is
+      // gap-fill only (COALESCE). retail_price is gap-filled from official MSRP
+      // but never overwritten (avoids shifting formula values catalog-wide).
+      // brickset_enriched_at limits it to once every 30 days per set.
+      const e = sweepFields(enrichment, Number(result.years?.get(setNum)) || null);
       enrichStmts.push(
         env.DB.prepare(
           `UPDATE lego_sets SET
-             brickset_msrp = COALESCE(brickset_msrp, ?),
+             brickset_msrp = COALESCE(?, brickset_msrp),
              launch_date = COALESCE(launch_date, ?),
-             exit_date = COALESCE(exit_date, ?),
+             exit_date = COALESCE(?, exit_date),
              age_min = COALESCE(age_min, ?),
              age_max = COALESCE(age_max, ?),
-             brickset_rating = COALESCE(brickset_rating, ?),
-             brickset_review_count = COALESCE(brickset_review_count, ?),
+             brickset_rating = COALESCE(?, brickset_rating),
+             brickset_review_count = COALESCE(?, brickset_review_count),
              subtheme = COALESCE(subtheme, ?),
              retired_year = COALESCE(retired_year, ?),
              theme_group = COALESCE(theme_group, ?),
@@ -220,7 +244,7 @@ async function tryBulkBackfill(
              brickset_set_id = COALESCE(brickset_set_id, ?),
              retail_price = COALESCE(retail_price, ?),
              brickset_enriched_at = datetime('now')
-           WHERE set_num = ? AND brickset_enriched_at IS NULL`,
+           WHERE set_num = ? AND (brickset_enriched_at IS NULL OR brickset_enriched_at < datetime('now', '-30 days'))`,
         ).bind(e.msrp, e.launchDate, e.exitDate, e.ageMin, e.ageMax, e.rating, e.reviewCount, e.subtheme, e.retiredYear, e.themeGroup, e.category, e.tags, e.dimensions, e.packagingType, e.instructionsCount, e.additionalImageCount, e.description, e.setId, e.msrp, setNum),
       );
       // No US price: keep the UK/DE/CA price (USD-equivalent) as the value
@@ -264,7 +288,7 @@ async function tryBulkBackfill(
   const diag = getLastBarcodeFetchDiag();
   if (!anyPageSucceeded) {
     // Nothing fetched this run — record why (e.g. an API error) for the panel.
-    await recordBarcodeHealth(env, false, `no data at page ${page}: ${diag.detail}`);
+    await recordBarcodeHealth(env, false, `no data at page ${page}: ${budgetSpent ? 'daily Brickset budget already used' : diag.detail}`);
     return null;
   }
   const next = complete ? undefined : page + 1;

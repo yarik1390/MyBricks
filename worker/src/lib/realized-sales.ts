@@ -5,6 +5,8 @@
 // and are cleared when the set is added again, so they can't serve a tax year
 // or an accuracy check. Every sale path writes here as well.
 
+import { isFuturePurchaseDate } from './purchase-validate';
+
 export interface SaleInput {
   userId: string;
   setNum: string;
@@ -55,9 +57,12 @@ export function parseSaleBody(body: { sold_price?: unknown; sold_at?: unknown; s
     return { ok: false, error: 'sold_price must be a number > 0' };
   }
   const soldAt = body.sold_at ?? new Date().toISOString().slice(0, 10);
-  if (typeof soldAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(soldAt) || Number.isNaN(Date.parse(soldAt))) {
+  // Round trip: Date.parse('2026-02-30') is March 2, not an error.
+  if (typeof soldAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(soldAt)
+    || Number.isNaN(Date.parse(soldAt)) || new Date(soldAt).toISOString().slice(0, 10) !== soldAt) {
     return { ok: false, error: 'sold_at must be a valid YYYY-MM-DD date string' };
   }
+  if (isFuturePurchaseDate(soldAt)) return { ok: false, error: 'Sale date cannot be in the future' };
   const soldFees = body.sold_fees ?? null;
   if (soldFees !== null && (typeof soldFees !== 'number' || !Number.isFinite(soldFees) || soldFees < 0 || soldFees >= soldPrice)) {
     return { ok: false, error: 'sold_fees must be a number >= 0 and below the sold price' };
@@ -93,15 +98,16 @@ export const SALES_CTE = `sales AS (
  * Copy a sold holding's sale into the ledger before the holding is reused (the
  * set added back), unless the ledger already has it. Sales recorded through the
  * app are already there; this catches ones written straight onto the row.
+ * Without a set number it covers every removed holding (before a bulk import).
  */
-export async function preserveLegacySale(db: D1Database, userId: string, setNum: string): Promise<void> {
+export async function preserveLegacySale(db: D1Database, userId: string, setNum: string | null = null): Promise<void> {
   await db.prepare(
     `INSERT INTO realized_sales (user_id, set_num, quantity, condition, cost_basis, purchased_at, sold_price, sold_fees, sold_at, source)
      SELECT uc.user_id, uc.set_num, COALESCE(uc.quantity, 1), uc.condition,
             CASE WHEN uc.purchase_price IS NOT NULL THEN uc.purchase_price * COALESCE(uc.quantity, 1) END,
             uc.purchased_at, uc.sold_price, uc.sold_fees, uc.sold_at, 'holding'
        FROM user_collection uc
-      WHERE uc.user_id = ? AND uc.set_num = ? AND uc.deleted_at IS NOT NULL
+      WHERE uc.user_id = ?1 AND (?2 IS NULL OR uc.set_num = ?2) AND uc.deleted_at IS NOT NULL
         AND uc.sold_at IS NOT NULL AND uc.sold_price IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM realized_sales r WHERE r.user_id = uc.user_id AND r.set_num = uc.set_num AND r.sold_at = uc.sold_at)`,
   ).bind(userId, setNum).run();

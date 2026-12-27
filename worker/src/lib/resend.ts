@@ -8,7 +8,7 @@ const FROM = 'BricksVault <alerts@alerts.bricksvault.app>';
 async function postToResend(env: Env, payload: Record<string, unknown>): Promise<boolean> {
   if (!env.RESEND_API_KEY) return false;
   try {
-    const resp = await fetch('https://api.resend.com/emails', {
+    const post = () => fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${env.RESEND_API_KEY}`,
@@ -16,9 +16,16 @@ async function postToResend(env: Env, payload: Record<string, unknown>): Promise
       },
       // Must be on a domain verified in Resend: alerts.bricksvault.app.
       body: JSON.stringify({ from: FROM, ...payload }),
-      // No retries: a duplicate alert email is worse than a dropped one.
+      // No retry after a timeout: a duplicate alert email is worse than a dropped one.
       signal: AbortSignal.timeout(8000),
     });
+    let resp = await post();
+    // 429 means Resend did not take the email, so asking again cannot duplicate it.
+    for (let i = 0; i < 2 && resp.status === 429; i++) {
+      const wait = Number(resp.headers.get('retry-after'));
+      await new Promise((r) => setTimeout(r, Math.min(Number.isFinite(wait) && wait > 0 ? wait * 1000 : 1000, 5000)));
+      resp = await post();
+    }
     return resp.ok;
   } catch {
     return false;

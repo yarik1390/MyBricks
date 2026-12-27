@@ -1,4 +1,5 @@
 import type { Env } from '../types';
+import { hasNoRealRetail } from './valuation-v3';
 
 // "No market price" for no-sales sets whose estimate swings (Iaroslav's choice,
 // 2026-10-27). Rare promo and exclusive items (LEGO Inside Tour sets, employee
@@ -54,6 +55,9 @@ export const MIN_SHOWN_ESTIMATE_USD = 1;
 
 const LIVE_SALE_FIELDS = ['bl_new_value', 'used_value', 'ebay_new_value', 'ebay_used_value', 'pc_new_value', 'pc_complete_value'];
 
+/** valuation_method values whose current_value is our own guess, not a source's price. */
+const ESTIMATE_METHODS = ['formula_bulk', 'local', 'ai'];
+
 const positive = (v: unknown): number | null => {
   const n = Number(v);
   return v != null && Number.isFinite(n) && n > 0 ? n : null;
@@ -64,6 +68,17 @@ export function isTrivialEstimate(input: object): boolean {
   if (LIVE_SALE_FIELDS.some((k) => positive(row[k]) != null)) return false;
   const value = positive(row.blended_value) ?? positive(row.current_value);
   return value != null && value < MIN_SHOWN_ESTIMATE_USD;
+}
+
+/**
+ * current_value is our own estimate and rests on nothing: no retail price, no
+ * piece count (see hasNoRealRetail). The engine skips such an estimate, so the
+ * number left in current_value must not stand in for a price either.
+ */
+export function isBaselessEstimate(input: object): boolean {
+  const row = input as Record<string, unknown>;
+  return ESTIMATE_METHODS.includes(String(row.valuation_method))
+    && !(Number(row.pieces) > 0) && hasNoRealRetail(row);
 }
 
 /** The piece-count RRP placeholder for those items is just as made up. */

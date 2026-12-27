@@ -918,7 +918,7 @@ export const ja = {
     proUnavailable: 'このビルドではまだProを利用できません。',
     proPatreonNote: '支援後24時間以内にProが有効になります。',
     proPatreon: 'Patreonで応援',
-    proBilledPlay: 'Google Playで請求されます。Playストアの定期購入から管理・解約できます。',
+    proBilledPlay: 'Google Playで請求されます。月額・年額プランは、Playストアの定期購入で解約するまで自動更新されます。',
     proRestore: '購入を復元',
     proContinue: '続ける',
     planCancel: 'いつでも解約可',

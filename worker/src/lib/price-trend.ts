@@ -69,66 +69,77 @@ function medianOf(sortedAsc: number[]): number | null {
   return sortedAsc.length % 2 ? sortedAsc[mid] : (sortedAsc[mid - 1] + sortedAsc[mid]) / 2;
 }
 
-// Trailing-window median of the displayed value from set_value_history, used by
-// the blend's anomaly guard to detect a value that has jumped off its own trend.
-// Reads `db` directly so blend persistence (which holds a D1Database) can call it.
-export async function recentValueMedian(
-  db: D1Database,
-  setNum: string,
-  days = 90,
-): Promise<{ recentMedian: number | null; points: number; days: number; firstValue: number | null; lastValue: number | null }> {
-  const { results } = await db.prepare(`
-    SELECT snapshot_date, current_value FROM set_value_history
-    WHERE set_num = ? AND snapshot_date >= DATE('now', ?) AND current_value IS NOT NULL
-    ORDER BY snapshot_date ASC
-  `).bind(setNum, `-${days} days`).all<{ snapshot_date: string; current_value: number }>();
-  const vals = (results || []).map(r => Number(r.current_value)).filter(v => v > 0).sort((a, b) => a - b);
-  const chronological = (results || []).filter(r => Number(r.current_value) > 0);
-  const span = chronological.length > 1
-    ? Math.max(0, (Date.parse(chronological.at(-1)!.snapshot_date) - Date.parse(chronological[0].snapshot_date)) / 86_400_000)
-    : 0;
+export interface ValueHistorySummary {
+  /** Median of the last 90 days: the blend's anomaly guard. */
+  recentMedian: number | null;
+  /** Values in those 90 days. */
+  points: number;
+  /** Length of the steady run the forecast reads, up to the latest value. */
+  days: number;
+  /** Typical value over the run's first and last two weeks. */
+  firstValue: number | null;
+  lastValue: number | null;
+}
+
+const RECENT_DAYS = 90;
+// The forecast needs 180 days, so the window must reach past that. It used to be
+// the 90 of the anomaly guard, which meant no set could ever unlock a forecast.
+const HISTORY_DAYS = 400;
+// A step this large between two snapshots is a re-pricing (a source switched off,
+// a new model), not the market. Read across it, 699 of the 1,269 sets with 180
+// days of history "grew" past the +25% a year cap (2026-12-26), so the run the
+// forecast reads starts after the latest such step.
+const REPRICE_STEP = 0.10;
+const RUN_EDGE_DAYS = 14;
+const DAY = 86_400_000;
+
+export function summarizeValueHistory(
+  rows: Array<{ snapshot_date: string; current_value: number }>,
+  now = Date.now(),
+): ValueHistorySummary {
+  const all = rows
+    .map((r) => ({ value: Number(r.current_value), t: Date.parse(r.snapshot_date) }))
+    .filter((r) => r.value > 0 && Number.isFinite(r.t))
+    .sort((a, b) => a.t - b.t);
+  // One spare day: snapshot_date is a calendar date, `now` a moment in it.
+  const recent = all.filter((r) => r.t >= now - (RECENT_DAYS + 1) * DAY).map((r) => r.value).sort((a, b) => a - b);
+  let start = 0;
+  for (let i = 1; i < all.length; i++) {
+    if (Math.abs(all[i].value / all[i - 1].value - 1) > REPRICE_STEP) start = i;
+  }
+  const run = all.slice(start);
+  const last = run.at(-1);
+  const edge = (keep: (t: number) => boolean) =>
+    medianOf(run.filter((r) => keep(r.t)).map((r) => r.value).sort((a, b) => a - b));
   return {
-    recentMedian: medianOf(vals),
-    points: vals.length,
-    days: span,
-    firstValue: chronological.length ? Number(chronological[0].current_value) : null,
-    lastValue: chronological.length ? Number(chronological.at(-1)!.current_value) : null,
+    recentMedian: medianOf(recent),
+    points: recent.length,
+    days: last ? (last.t - run[0].t) / DAY : 0,
+    firstValue: last ? edge((t) => t <= run[0].t + RUN_EDGE_DAYS * DAY) : null,
+    lastValue: last ? edge((t) => t >= last.t - RUN_EDGE_DAYS * DAY) : null,
   };
 }
 
-// Batch form for the valuation cron: one query for many sets, medians in JS.
-export async function recentValueMedians(
-  db: D1Database,
-  setNums: string[],
-  days = 90,
-): Promise<Map<string, { recentMedian: number | null; points: number; days: number; firstValue: number | null; lastValue: number | null }>> {
+// Reads `db` directly so blend persistence (which holds a D1Database) can call it.
+export async function recentValueMedian(db: D1Database, setNum: string): Promise<ValueHistorySummary> {
+  return (await recentValueMedians(db, [setNum])).get(setNum) ?? summarizeValueHistory([]);
+}
+
+// Batch form for the valuation cron: one query for many sets, summaries in JS.
+export async function recentValueMedians(db: D1Database, setNums: string[]): Promise<Map<string, ValueHistorySummary>> {
   const ids = [...new Set(setNums.filter(Boolean))];
-  const out = new Map<string, { recentMedian: number | null; points: number; days: number; firstValue: number | null; lastValue: number | null }>();
+  const out = new Map<string, ValueHistorySummary>();
   if (!ids.length) return out;
-  const placeholders = ids.map(() => '?').join(',');
   const { results } = await db.prepare(`
     SELECT set_num, snapshot_date, current_value FROM set_value_history
-    WHERE set_num IN (${placeholders}) AND snapshot_date >= DATE('now', ?) AND current_value IS NOT NULL
-  `).bind(...ids, `-${days} days`).all<{ set_num: string; snapshot_date: string; current_value: number }>();
-  const byset = new Map<string, Array<{ value: number; date: string }>>();
+    WHERE set_num IN (${ids.map(() => '?').join(',')}) AND snapshot_date >= DATE('now', ?) AND current_value > 0
+  `).bind(...ids, `-${HISTORY_DAYS} days`).all<{ set_num: string; snapshot_date: string; current_value: number }>();
+  const bySet = new Map<string, Array<{ snapshot_date: string; current_value: number }>>();
   for (const r of results || []) {
-    const v = Number(r.current_value);
-    if (!(v > 0)) continue;
-    const arr = byset.get(r.set_num) || [];
-    arr.push({ value: v, date: r.snapshot_date });
-    byset.set(r.set_num, arr);
+    const rows = bySet.get(r.set_num);
+    if (rows) rows.push(r); else bySet.set(r.set_num, [r]);
   }
-  for (const [sn, entries] of byset) {
-    entries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-    const vals = entries.map(entry => entry.value).sort((a, b) => a - b);
-    out.set(sn, {
-      recentMedian: medianOf(vals),
-      points: entries.length,
-      days: entries.length > 1 ? Math.max(0, (Date.parse(entries.at(-1)!.date) - Date.parse(entries[0].date)) / 86_400_000) : 0,
-      firstValue: entries[0]?.value ?? null,
-      lastValue: entries.at(-1)?.value ?? null,
-    });
-  }
+  for (const [setNum, rows] of bySet) out.set(setNum, summarizeValueHistory(rows));
   return out;
 }
 

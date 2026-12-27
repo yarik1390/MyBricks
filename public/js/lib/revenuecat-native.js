@@ -22,6 +22,7 @@ const UI_PLUGIN = 'RevenueCatUI';
 
 let _configured = false;
 let _identifiedUserId = null;
+let _signedOutChecked = false;
 
 export function isNativeBilling() {
   try {
@@ -66,6 +67,14 @@ async function configure() {
       await Purchases.logIn?.({ appUserID: userId });
       _identifiedUserId = userId;
     }
+    // Signed out: RevenueCat remembers the last account on this phone (also
+    // after a restart), so a purchase made now would unlock Pro for that person.
+    if (!userId && !_signedOutChecked) {
+      const { isAnonymous = true } = (await Purchases.isAnonymous?.()) || {};
+      if (!isAnonymous) await Purchases.logOut?.();
+      _identifiedUserId = null;
+    }
+    _signedOutChecked = !userId;
     return Purchases;
   } catch (e) { console.error('[rc-native] configure', e); return null; }
 }

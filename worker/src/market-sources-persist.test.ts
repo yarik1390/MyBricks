@@ -51,7 +51,7 @@ describe('market-sources persistence (recomputeBlendedValues / persistBlendedVal
   it('recomputes many sets in one pass and reports the written count', async () => {
     await db.batch([
       db.prepare(`INSERT INTO lego_sets (set_num, name, valuation_method, bl_new_value, bl_new_qty, bl_cached_at) VALUES ('A-1','A','market', 40, 6, datetime('now'))`),
-      db.prepare(`INSERT INTO lego_sets (set_num, name, valuation_method, current_value, cached_at) VALUES ('B-1','B','formula_bulk', 88, datetime('now'))`),
+      db.prepare(`INSERT INTO lego_sets (set_num, name, pieces, valuation_method, current_value, cached_at) VALUES ('B-1','B', 400,'formula_bulk', 88, datetime('now'))`),
     ]);
 
     const written = await recomputeBlendedValues(db, ['A-1', 'B-1', 'A-1']); // dupe id de-duped

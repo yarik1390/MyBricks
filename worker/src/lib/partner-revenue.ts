@@ -73,6 +73,28 @@ export async function recordPartnerRevenueEvent(
     .catch(() => {});
 }
 
+/** True when one of these ids bought a one-time (lifetime) product that was not refunded since. */
+export async function holdsLifetime(db: D1Database, userIds: string[]): Promise<boolean> {
+  const row = await db.prepare(
+    `SELECT 1 AS held FROM partner_revenue_events p
+      WHERE p.event_type = 'NON_RENEWING_PURCHASE' AND p.user_id IN (SELECT value FROM json_each(?1))
+        AND NOT EXISTS (
+          SELECT 1 FROM partner_revenue_events r
+           WHERE r.event_type = 'CANCELLATION' AND r.user_id IN (SELECT value FROM json_each(?1))
+             AND COALESCE(r.product_id, '') = COALESCE(p.product_id, '') AND r.recorded_at >= p.recorded_at)
+      LIMIT 1`,
+  ).bind(JSON.stringify(userIds)).first<{ held: number }>();
+  return !!row;
+}
+
+/** Purchases moved to another account: their ledger rows follow. */
+export async function moveLedger(db: D1Database, from: string[], to: string): Promise<void> {
+  if (!from.length) return;
+  await db.prepare(
+    `UPDATE partner_revenue_events SET user_id = ?2 WHERE user_id IN (SELECT value FROM json_each(?1))`,
+  ).bind(JSON.stringify(from), to).run().catch(() => {});
+}
+
 export async function partnerRevenueStatus(
   db: D1Database,
   month: string = currentMonth(),

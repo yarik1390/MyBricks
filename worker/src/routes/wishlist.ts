@@ -74,7 +74,7 @@ app.get('/', async (c) => {
       const row = r as Record<string, unknown>;
       const upcomingSet = upcomingBySet.get(String(row.set_num));
       const comingSoon = upcomingSet?.availability != null;
-      const announcedPrice = [upcomingSet?.price_usd, row.retail_price, row.be_retail]
+      const announcedPrice = [upcomingSet?.price_usd, row.retail_price]
         .map(Number)
         .find(value => Number.isFinite(value) && value > 0) ?? null;
       const sw = switchesById.get(Number(row.id));

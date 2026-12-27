@@ -17,7 +17,7 @@
     <li><strong>Vender ahora</strong>: una estimación de venta rápida tras comisiones y un descuento por liquidez.</li>
     <li><strong>Comprar ahora</strong>: la oferta real de tienda hoy, nunca mezclada con el valor de reventa.</li>
     <li><strong>Por piezas</strong>: el valor de piezas y minifiguras, mostrado solo cuando la cobertura de piezas es suficiente para ser honesta.</li>
-    <li><strong>Previsión</strong>: escenarios pesimista, base y optimista, disponibles solo tras al menos 180 días y 12 observaciones reales.</li>
+    <li><strong>Previsión</strong>: escenarios pesimista, base y optimista, disponibles solo tras al menos 180 días de historial de precios estable y 12 observaciones reales.</li>
   </ol>
 
   <h2>Primero la identidad, luego el precio</h2>
@@ -44,8 +44,8 @@
   anuncios solo amplían rangos; los datos de referencia nunca tocan los precios.</p>
   <table>
     <tr><th>Fuente</th><th>Función</th><th>Actualización</th></tr>
-    <tr><td>BrickLink</td><td>Valores de venta de su guía</td><td>Por set, con fecha en el set</td></tr>
-    <tr><td>eBay</td><td>Ventas comparables · anuncios como respaldo</td><td>Ventas: semanal · anuncios: casi a diario</td></tr>
+    <tr><td>BrickLink</td><td>Valores de venta de su guía, solo mientras nuestro acceso a la API esté activo</td><td>Por set, con fecha en el set</td></tr>
+    <tr><td>eBay</td><td>Promedios de ventas pasadas, que pesan menos con el tiempo · anuncios como respaldo</td><td>Ventas: sin actualizar por ahora · anuncios: casi a diario</td></tr>
     <tr><td>PriceCharting</td><td>Ventas (correspondencias verificadas) · liquidez</td><td>Historial masivo + verificación bajo demanda, con fecha</td></tr>
     <tr><td>Modelo de valor de BricksVault</td><td>Estimación para sets sin ventas, entrenado con ventas de BrickLink</td><td>Se reentrena a diario</td></tr>
     <tr><td>Brickset / Rebrickable</td><td>Referencia (valoraciones, PVP, catálogo)</td><td>Barridos de todo el catálogo</td></tr>
@@ -66,23 +66,24 @@
 
   <h2 id="estimate-accuracy">Qué tan precisa es la estimación</h2>
   <p>Cuando un set no tiene ventas recientes propias, el valor que ves es la estimación de nuestro modelo. Aprende de ventas en BrickLink de sets parecidos (tema, tamaño, antigüedad, años desde que se retiró, precio por pieza y valoración), no de ese set. Lo probamos ocultando los precios de venta reales de miles de sets y comparando. En la última prueba (noviembre de 2026) quedó dentro de un 20 % del precio real en unos 6 de cada 10 sets de hasta 3 años, en alrededor de la mitad de los sets de 4 a 10 años y solo en unos 4 de cada 10 sets más antiguos, donde además suele quedarse un 10 % corto. Por eso las estimaciones llevan un «~» y la etiqueta <em>Estimado</em>: úsalas como guía aproximada y confía en las ventas propias del set cuando existan.</p>
+  <p>Algunos sets no tienen precio de venta publicado, solo un número de piezas. Sus estimaciones son mucho más débiles: los precios reales fueron de cerca de la mitad a tres veces la estimación, así que ese es el rango que mostramos. Un set sin ventas, sin precio de venta y sin número de piezas no muestra ningún precio.</p>
+
+  <h2 id="used-copies">Copias usadas sin ventas de usados</h2>
+  <p>Cuando no hay ventas recientes de un set usado, calculamos una copia usada y completa a partir del precio precintado y la edad del set: el 75 % hasta 3 años después de su lanzamiento, el 64 % hasta 10, el 52 % hasta 20 y el 42 % después. Son las proporciones típicas que medimos en diciembre de 2026 en sets con ambos precios. Ese valor también lleva un «~».</p>
 
   <h2>Controles cada noche</h2>
   <ul>
     <li>Los saltos de valor de ±40 % de un día para otro se marcan y revisan, y solo se aceptan automáticamente si el mercado los confirma de verdad.</li>
-    <li>Un precio extraído que difiere más de 3× del valor confirmado del set se descarta, no se promedia.</li>
+    <li>Un precio que difiere más de 3× del valor confirmado del set se descarta, no se promedia.</li>
     <li>Los valores atípicos de una sola fuente (un mercado, sin confirmación) no pueden sobrescribir un valor que el historial contradice.</li>
   </ul>
 
   <h2>Transacciones reales de coleccionistas</h2>
   <p>Los coleccionistas de BricksVault pueden registrar lo que realmente pagaron
-  por un set y por cuánto lo vendieron. Agregamos esas transacciones en una señal
-  de precio de la comunidad, que solo se publica cuando han contribuido
+  por un set y por cuánto lo vendieron. Solo si activan «Compartir precios», desactivado por defecto, agregamos esas transacciones en una señal de precio de la comunidad, que solo se publica cuando han contribuido
   <strong>cinco o más coleccionistas independientes</strong>, siempre anonimizada
   (solo se guardan medianas y rangos) y filtrada de valores atípicos como
-  cualquier otra fuente. A medida que la comunidad crece, se convierte en una
-  fuente de precios de venta que ninguna caída de un mercado ni ningún bloqueo
-  puede quitar.</p>
+  cualquier otra fuente. A medida que la comunidad crece, se convierte en una fuente de precios de venta que no depende de ningún mercado.</p>
 
   <h2>Lo que no hacemos</h2>
   <ul>

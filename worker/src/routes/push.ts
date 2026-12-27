@@ -42,6 +42,9 @@ app.post('/native', async (c) => {
   if (token.length < 20 || token.length > 4096 || /\s/.test(token)) {
     return c.json({ error: 'invalid device token' }, 400);
   }
+  // One device, one account: after someone else signs in on this phone, the
+  // previous account's alerts must not keep arriving on it.
+  await c.env.DB.prepare('DELETE FROM native_push_tokens WHERE token=? AND user_id<>?').bind(token, userId).run();
   await c.env.DB.prepare(`
     INSERT INTO native_push_tokens (user_id, token, platform, supports_actions, updated_at)
     VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -88,6 +91,7 @@ app.post('/subscribe', async (c) => {
     return c.json({ error: 'invalid keys' }, 400);
   }
 
+  await c.env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND user_id<>?').bind(endpoint, userId).run();
   await c.env.DB.prepare(
     `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
      VALUES (?, ?, ?, ?)

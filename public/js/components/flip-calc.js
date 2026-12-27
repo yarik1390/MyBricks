@@ -13,11 +13,9 @@ export function flipCalcHTML(set, entry) {
   const market = parseFloat(marketValueForCondition(set, condition) || 0);
   if (market <= 0) return '';
 
-  let estPrice = market;
-  if (condition.startsWith('used') && !set.ebay_used_value) {
-    const ratio = (set.used_value && set.current_value) ? (set.used_value / set.current_value) : 0.75;
-    estPrice = market * ratio;
-  }
+  // Already the price for this condition: a second used discount here took
+  // another quarter off every used copy.
+  const estPrice = market;
 
   const feePct = parseFloat(localStorage.getItem("bv_flip_fee_pct") ?? "13.25");
   const paymentPct = parseFloat(localStorage.getItem("bv_flip_payment_pct") ?? "2.9");

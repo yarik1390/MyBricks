@@ -59,7 +59,9 @@ export function scrubUnreleased(d: BricksetScrape, year: number | null, now = ne
 // brickset.com answered direct fetches with 403, Firecrawl had no credits and
 // Bright Data got 520, so the job failed 79 of 80 sets, six runs in a row,
 // while the API answered normally.
-const API_LANE_PER_RUN = 35;
+// The daily bulk sweep (jobs/backfill-upc.ts) reads 250 sets per call, so this
+// one-set-per-call lane only covers what the sweep misses.
+const API_LANE_PER_RUN = 15;
 const API_LANE_RESERVE = 20;
 
 export function detailsToScrape(d: BricksetDetails): BricksetScrape {
@@ -95,7 +97,8 @@ const BRICKSET_NOT_FOUND = /^\s*Sorry, we don't have a set with that number/i;
  * NULL or stale (>90 days). Reads brickset.com/sets/{setNum} pages through
  * the cheapest lane that works (direct, Decodo, ZenRows, a capped share of
  * the Brickset API, Firecrawl, Bright Data; see the loop), populating the 19
- * brickset_* columns.
+ * brickset_* columns. When brickset.com refuses us (401/403/429) that is their
+ * answer: the rest of the run uses only their API, never a proxy.
  *
  * Prioritises: un-enriched sets first, then modern sets (year DESC), then
  * owned/wishlisted sets ahead of the general catalog.
@@ -115,6 +118,8 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
     : 0;
 
   let apiLaneWorked = false;
+  let apiLaneTried = false;
+  let pagesRefused = false;
   const requestedLimit = Number(options.limit);
   const effLimit = Number.isFinite(requestedLimit) && requestedLimit > 0
     ? Math.min(Math.floor(requestedLimit), 200)
@@ -174,16 +179,18 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
     let rateLimited = false;
     if (Date.now() > deadline) { deferred++; continue; }
 
-    const direct = await fetchBricksetDirect(url);
+    const direct = pagesRefused ? 'refused' : await fetchBricksetDirect(url);
+    if (direct === 'refused') pagesRefused = true;
     if (direct === 'missing') { no_data++; attempt(set_num, 'no_data'); continue; }
-    data = direct;
-    if (!data && hasBackup) {
+    data = direct === 'refused' ? null : direct;
+    if (!data && hasBackup && !pagesRefused) {
       const html = await backupScrape(url, env, { timeoutMs: 20_000 });
       if (html) data = parseBricksetHtml(html);
     }
     if (!data && apiLaneLeft > 0) {
       if (await spendQuotaFailClosed(env, 'brickset')) {
         apiLaneLeft--;
+        apiLaneTried = true;
         const details = await fetchBricksetDetails(set_num, env).catch(() => null);
         if (details) { data = detailsToScrape(details); apiLaneWorked = true; }
         // Brickset's API answered and has no such set (promo/HQ numbers): that
@@ -193,7 +200,7 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
         apiLaneLeft = 0;
       }
     }
-    if (!data && hasFirecrawl) {
+    if (!data && hasFirecrawl && !pagesRefused) {
       // Raw HTML through the shared parser, never an LLM "json" extraction:
       // on pages with nothing to extract (unreleased sets, gear) the model
       // invented ratings, review counts, launch dates and descriptions
@@ -208,7 +215,7 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
       const html = page?.data?.rawHtml;
       if (html) data = parseBricksetHtml(html);
     }
-    if (!data && hasBrightData) {
+    if (!data && hasBrightData && !pagesRefused) {
       const html = await brightDataUnlock(url, env, { timeoutMs: 20_000 });
       if (html) data = parseBricksetHtml(html);
     }
@@ -221,9 +228,9 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
       continue;
     }
 
-    if (!data && apiLaneWorked && apiLaneLeft <= 0) {
-      // The page lanes are down and the API lane, which was answering, has
-      // used its share for this run: the set simply waits for the next run.
+    if (!data && (apiLaneWorked || (pagesRefused && !apiLaneTried)) && apiLaneLeft <= 0) {
+      // The page lanes are down and the API lane has used its share (for this
+      // run or the day): the set simply waits for the next run or the sweep.
       deferred++;
       continue;
     }
@@ -306,14 +313,14 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
   // When every set failed, say which lanes were tried so the admin console
   // shows the cause instead of only "failed 80".
   const reason = failed && !updated
-    ? [`brickset.com page fetch failed`, hasBackup ? null : 'no backup scraper', hasFirecrawl ? null : 'Firecrawl off or out of credits',
+    ? [pagesRefused ? 'brickset.com refuses page reads' : 'brickset.com page fetch failed', hasBackup ? null : 'no backup scraper', hasFirecrawl ? null : 'Firecrawl off or out of credits',
        hasBrightData ? null : 'Bright Data off', lastBricksetApiError ? `Brickset API: ${lastBricksetApiError}` : null]
       .filter(Boolean).join('; ')
     : undefined;
   return { processed, updated, failed, no_data, deferred, limit: effLimit, ...(reason ? { reason } : {}) };
 }
 
-async function fetchBricksetDirect(url: string): Promise<BricksetScrape | 'missing' | null> {
+async function fetchBricksetDirect(url: string): Promise<BricksetScrape | 'missing' | 'refused' | null> {
   try {
     const resp = await fetchWithRetry(url, {
       headers: {
@@ -325,6 +332,7 @@ async function fetchBricksetDirect(url: string): Promise<BricksetScrape | 'missi
     // Brickset has no page for this set number: verified no-data, so the paid
     // lanes are not asked for it.
     if (resp.status === 404) return 'missing';
+    if ([401, 403, 429].includes(resp.status)) return 'refused';
     if (!resp.ok) return null;
     return parseBricksetHtml(await resp.text());
   } catch {

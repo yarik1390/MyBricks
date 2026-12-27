@@ -918,7 +918,7 @@ export const nl = {
     proUnavailable: 'Pro is in deze versie nog niet beschikbaar.',
     proPatreonNote: 'Na je bijdrage wordt Pro binnen 24 uur ingeschakeld.',
     proPatreon: 'Steunen op Patreon',
-    proBilledPlay: 'Gefactureerd via Google Play. Beheer of zeg op bij je Play Store-abonnementen.',
+    proBilledPlay: 'Gefactureerd via Google Play. Maand- en jaarabonnementen worden automatisch verlengd tot je ze opzegt bij je Play Store-abonnementen.',
     proRestore: 'Aankopen herstellen',
     proContinue: 'Doorgaan',
     planCancel: 'Altijd opzegbaar',

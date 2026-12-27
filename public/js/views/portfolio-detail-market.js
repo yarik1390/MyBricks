@@ -5,7 +5,7 @@
 import { I } from '../icons.js';
 import { pricechartingAttributionHTML } from '../lib/partner-attribution.js';
 import { amazonSlotHTML } from '../lib/amazon-affiliate.js';
-import { ebaySoldSummary, displayValueOf } from '../lib/pure.js';
+import { ebaySoldSummary, displayValueOf, valuationConfidencePresentation } from '../lib/pure.js';
 import { escapeHtml, fmtMoney, fmtPct, fmtDateUpdated, trendBadgeHTML } from '../utils.js';
 import { t, tPlural, intlLocale } from '../lib/i18n.js';
 import { deriveSoldEvidence, usesAggregateGuide, soldEvidenceHTML as soldEvidenceHTMLImpl } from '../lib/sold-evidence.js';
@@ -149,6 +149,7 @@ const FLAG_LABELS = {
   stale_source: 'Stale data',
   expired_source: 'Stale data',
   wide_range: 'Wide range',
+  used_estimate: 'Estimated from the sealed price',
 };
 const flagLabel = (flag) => FLAG_LABELS[flag] || String(flag).replaceAll('_', ' ');
 
@@ -184,7 +185,7 @@ function conditionStateHTML(state, label) {
 }
 
 function announcedRetailPrice(set) {
-  return Number(set.upcoming_price) || Number(set.be_retail) || Number(set.retail_price) || 0;
+  return Number(set.upcoming_price) || Number(set.retail_price) || 0;
 }
 
 // Sold-evidence card — pure derivation + HTML builder live in lib/sold-evidence.js
@@ -237,7 +238,7 @@ export function investmentPricingHTML(set) {
   const d = deriveV3States(set);
   const rows = [];
   if (d.usedValue > 0) {
-    rows.push(['Used &amp; complete', fmtMoney(d.usedValue), 'what a used, complete copy resells for']);
+    rows.push(['Used &amp; complete', fmtMoney(d.usedValue), d.usedState?.confidence === 'estimated' ? 'Estimated from the sealed price' : 'what a used, complete copy resells for']);
   }
   if (d.liquidation > 0) {
     const pct = d.fairValue > 0 ? ` · ${t('market.pctOfValue', { pct: Math.round((d.liquidation / d.fairValue) * 100) })}` : '';
@@ -330,8 +331,8 @@ export function investmentPricingDetailHTML(set) {
       </div>
 
       <section class="pricing-glance" aria-label="Pricing summary">
-        ${fairValue > 0 ? `<article class="pricing-glance-item"><span>New market</span><strong class="pricing-glance-value">${fmtMoney(fairValue)}</strong><small>Typical sealed resale value</small></article>` : ''}
-        ${usedValue > 0 ? `<article class="pricing-glance-item"><span>Used</span><strong class="pricing-glance-value">${fmtMoney(usedValue)}</strong><small>Complete used-set resale value</small></article>` : ''}
+        ${fairValue > 0 ? `<article class="pricing-glance-item"><span>New market</span><strong class="pricing-glance-value">${fmtMoney(fairValue)}</strong><small>${newState?.confidence === 'estimated' ? 'Our estimate, no recent sales' : 'Typical sealed resale value'}</small></article>` : ''}
+        ${usedValue > 0 ? `<article class="pricing-glance-item"><span>Used</span><strong class="pricing-glance-value">${fmtMoney(usedValue)}</strong><small>${usedState?.confidence === 'estimated' ? 'Our estimate, no recent sales' : 'Complete used-set resale value'}</small></article>` : ''}
         ${liquidation > 0 ? `<article class="pricing-glance-item"><span>Sell now</span><strong class="pricing-glance-value">${fmtMoney(liquidation)}</strong><small>Faster sale after fees</small></article>` : ''}
         ${partOutValue > 0 ? `<article class="pricing-glance-item"><span>Part out</span><strong class="pricing-glance-value">${fmtMoney(partOutValue)}</strong><small>Parts and minifigs sold separately</small></article>` : ''}
       </section>
@@ -404,9 +405,13 @@ export function marketConfidenceHTML(set, condition = 'new') {
   const color = confidence === 'high' ? 'var(--up)' : confidence === 'medium' ? 'var(--accent)' : confidence === 'low' ? 'var(--bv-yellow)' : 'var(--bv-red)';
   // Generic, provider-anonymous explanation derived from confidence (we never
   // surface the backend's named valuation_explanation to users).
-  const explanation = set.valuation_method === 'ai'
+  // valuation_method only describes a price the pricing engine did not set.
+  const priced = Number(v3State?.fair_value) > 0;
+  const explanation = priced && confidence === 'estimated'
+      ? valuationConfidencePresentation(set, condition).detail
+    : !priced && set.valuation_method === 'ai'
       ? 'Estimated by AI because fresh market data was unavailable.'
-    : set.valuation_method === 'formula_bulk'
+    : !priced && set.valuation_method === 'formula_bulk'
       ? 'Estimated from set attributes until a market refresh completes.'
     : confidence === 'high' ? 'Several recent sources agree on this price.'
     : confidence === 'medium' ? 'Based on recent market data, with a little disagreement.'

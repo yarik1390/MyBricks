@@ -60,6 +60,18 @@ export function openedCopyValue(set = {}, sealedValue = 0) {
   return sealed > 0 ? Math.min(sealed, bl) : bl;
 }
 
+/**
+ * Typical used-complete price as a share of sealed, by years since release.
+ * Mirrors usedToSealedRatio() in worker/src/lib/valuation-v3.ts (measured there).
+ * @param {unknown} year
+ */
+export function usedToSealedRatio(year, nowYear = new Date().getFullYear()) {
+  const y = Number(year);
+  if (!(y > 1900)) return 0.64;
+  const age = nowYear - y;
+  return age <= 3 ? 0.75 : age <= 10 ? 0.64 : age <= 20 ? 0.52 : 0.42;
+}
+
 /** Per-copy USD. A server valuation applies only to the saved condition.
  * @param {Record<string, any>} row
  * @param {string} [condition]
@@ -68,11 +80,13 @@ export function holdingValue(row = {}, condition = row.condition) {
   if (row.value_withheld) return 0;
   if (condition === row.condition && row.holding_market_value != null && Number(row.holding_market_value) >= 0)
     return Number(row.holding_market_value);
-  if (row.coming_soon) return Number(row.upcoming_price) || Number(row.be_retail) || Number(row.retail_price) || 0;
+  if (row.coming_soon) return Number(row.upcoming_price) || Number(row.retail_price) || 0;
   const v3 = row.valuation?.read_enabled ? row.valuation : null;
   const sealed = Number(v3?.new?.fair_value) || displayValueOf(row) || 0;
   if (String(condition || '').startsWith('used')) {
-    return Number(v3?.used?.fair_value) || Number(row.ebay_used_value) || Number(row.used_value) || sealed;
+    // With an engine value, a raw used figure it left out was too thin to use.
+    const raw = Number(v3?.new?.fair_value) > 0 ? 0 : Number(row.ebay_used_value) || Number(row.used_value);
+    return Number(v3?.used?.fair_value) || raw || Math.round(sealed * usedToSealedRatio(row.year) * 100) / 100;
   }
   return condition === 'new' ? openedCopyValue(row, sealed) : sealed;
 }

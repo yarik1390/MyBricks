@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { holdingValueForRollout, type HoldingValuationRow } from '../lib/market-sources';
+import { holdingBasisColumns } from '../lib/holding-basis';
 
 // Family vault (mounted at /api/family): a household whose members see one
 // combined vault, with who owns what. Joining takes the household's invite
@@ -14,7 +15,7 @@ import { holdingValueForRollout, type HoldingValuationRow } from '../lib/market-
 // POST   /leave            leave; an owner hands the household to the longest
 //                          standing member, or it closes when nobody is left
 // POST   /code             new invite code (owner); the old one stops working
-// DELETE /members/:id      remove a member (owner)
+// DELETE /members/:id      remove a member (owner); also changes the invite code
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.use('*', requireMember);
 
@@ -69,7 +70,7 @@ async function familyView(env: Env, userId: string) {
   const { results: holdings } = await env.DB.prepare(
     `SELECT uc.user_id, uc.set_num, COALESCE(uc.quantity, 1) AS quantity, uc.condition,
        s.name, s.theme, s.year, s.image_url, s.current_value, s.blended_value, s.used_value, s.ebay_used_value,
-       s.pc_new_value, s.pc_complete_value, svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, s.bl_new_value, s.bl_new_qty
+       s.pc_new_value, s.pc_complete_value, svn.fair_value AS v3_new_fair, svu.fair_value AS v3_used_fair, ${holdingBasisColumns('s')}, s.bl_new_value, s.bl_new_qty
      FROM user_collection uc
      JOIN lego_sets s ON s.set_num = uc.set_num
      LEFT JOIN set_valuation_state svn ON svn.set_num = s.set_num AND svn.condition = 'new_sealed'
@@ -181,6 +182,8 @@ app.delete('/members/:id', async (c) => {
   const res = await c.env.DB.prepare("DELETE FROM household_members WHERE rowid = ? AND household_id = ? AND role != 'owner'")
     .bind(Number(c.req.param('id')), mine.household_id).run();
   if (!res.meta.changes) return c.json({ error: 'Member not found' }, 404);
+  // They have seen the invite code, so it must stop working too.
+  await c.env.DB.prepare('UPDATE households SET invite_code = ? WHERE id = ?').bind(newInviteCode(), mine.household_id).run();
   return c.json(await familyView(c.env, userId));
 });
 

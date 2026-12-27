@@ -4,6 +4,7 @@ import type { Context } from 'hono';
 import { optionalMember, requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { hasProAccess } from '../lib/early-access';
+import { stripImageMetadata } from '../lib/strip-metadata';
 
 type Ctx = Context<{ Bindings: Env; Variables: Variables }>;
 
@@ -85,13 +86,15 @@ app.post('/photos/:setNum', requireMember, async (c) => {
   }
   const bytes = await file.arrayBuffer();
   if (bytes.byteLength > 4_000_000) return c.json({ error: 'Image too large (max 4 MB)' }, 413);
+  const clean = stripImageMetadata(bytes);
+  if (!clean) return c.json({ error: 'This file could not be read as a photo' }, 415);
 
   const over = await overLimit(c, userId);
   if (over) return over;
 
   const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
   const key = `set-photos/${setNum}/${userId}-${Date.now()}.${ext}`;
-  await c.env.PHOTO_BUCKET.put(key, bytes, {
+  await c.env.PHOTO_BUCKET.put(key, clean, {
     httpMetadata: { contentType: file.type },
     customMetadata: { userId, setNum, uploadedAt: new Date().toISOString() },
   });

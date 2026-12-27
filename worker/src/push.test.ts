@@ -89,6 +89,21 @@ describe('native push subscription routes', () => {
     expect(count?.n).toBe(5);
   });
 
+  it('moves a device to the account that signed in on it last', async () => {
+    const other = { ...auth, Authorization: `Bearer ${await createToken('second-user')}` };
+    const token = 'fcm-device-token-with-more-than-twenty-characters';
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/shared-browser';
+    for (const headers of [auth, other]) {
+      await pushRoute.request('/native', { method: 'POST', headers, body: JSON.stringify({ token }) }, env as any);
+      await pushRoute.request('/subscribe', {
+        method: 'POST', headers, body: JSON.stringify({ endpoint, p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }),
+      }, env as any);
+    }
+    const owners = async (table: string) => (await db.prepare(`SELECT user_id FROM ${table}`).all<{ user_id: string }>()).results.map((r) => r.user_id);
+    expect(await owners('native_push_tokens')).toEqual(['second-user']);
+    expect(await owners('push_subscriptions')).toEqual(['second-user']);
+  });
+
   it('remembers which Android devices draw their own notifications', async () => {
     const register = (body: Record<string, unknown>) => pushRoute.request('/native', {
       method: 'POST', headers: auth, body: JSON.stringify(body),

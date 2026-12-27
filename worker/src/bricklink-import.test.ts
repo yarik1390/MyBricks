@@ -64,6 +64,23 @@ describe('POST /api/bricklink/import-csv', () => {
     expect((await holding('10002-1')).purchase_price).toBe(100); // 80 GBP at 0.8 GBP per USD
   });
 
+  it('purchases mode merges repeat orders and reports what it really added', async () => {
+    await db.batch([
+      db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, purchase_price) VALUES (?, '10002-1', 1, 40)`).bind(USER),
+      db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, sold_price, sold_at, deleted_at) VALUES (?, '10003-1', 1, 95, '2026-07-01', datetime('now'))`).bind(USER),
+    ]);
+    const { json } = await importCsv({ csv: [HEADER,
+      row('10001', '90.00', { qty: 2, date: '2026-08-02' }),
+      row('10001', '60.00', { date: '2026-08-01' }),
+      row('10002', '50.00'),
+      row('10003', '50.00'),
+    ].join('\n') });
+    expect(json).toMatchObject({ added: 1, skipped: 2 });
+    expect(await holding('10001-1')).toMatchObject({ quantity: 3, purchase_price: 80 });
+    expect(await holding('10002-1')).toMatchObject({ purchase_price: 40 });
+    expect((await holding('10003-1')).deleted_at).not.toBeNull();
+  });
+
   it('sales mode marks an active holding sold, at the order price for every copy held', async () => {
     await db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, purchase_price) VALUES (?, '10001-1', 2, 60)`).bind(USER).run();
     const { json } = await importCsv({ mode: 'sales', csv: [HEADER, row('10001', '90.00', { qty: 2, date: '2026-09-10' })].join('\n') });

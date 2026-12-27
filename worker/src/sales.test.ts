@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import app from './index';
 import { applyTestTables } from './test-schema';
 import { summarizeSales, valueCheck } from './routes/sales';
+import { parseSaleBody } from './lib/realized-sales';
 
 const db = (env as { DB: D1Database }).DB;
 const secret = 'sales-test-secret-at-least-32-characters!!';
@@ -27,6 +28,14 @@ async function call(method: string, path: string, userId: string | null = OWNER)
   const res = await app.fetch(new Request(`https://example.test/api/sales${path}`, { method, headers }), env as any, ctx);
   return { status: res.status, body: await res.json() as any };
 }
+
+describe('parseSaleBody', () => {
+  it('refuses sale dates that do not exist or are still to come', () => {
+    expect(parseSaleBody({ sold_price: 10, sold_at: '2026-02-30' })).toMatchObject({ ok: false });
+    expect(parseSaleBody({ sold_price: 10, sold_at: '2099-01-01' })).toMatchObject({ ok: false, error: 'Sale date cannot be in the future' });
+    expect(parseSaleBody({ sold_price: 10, sold_at: '2024-02-29' })).toMatchObject({ ok: true, soldAt: '2024-02-29' });
+  });
+});
 
 describe('summarizeSales', () => {
   it('nets fees, splits short and long term and counts sales without a cost', () => {

@@ -18,7 +18,7 @@ describe('runSnapshotPortfolios', () => {
   it('sums blended-or-current value × quantity and paid, excluding soft-deleted rows', async () => {
     await db.batch([
       db.prepare(`INSERT INTO lego_sets (set_num, name, blended_value, current_value) VALUES ('A-1','A', 100, 90)`),
-      db.prepare(`INSERT INTO lego_sets (set_num, name, blended_value, current_value) VALUES ('B-1','B', NULL, 50)`),
+      db.prepare(`INSERT INTO lego_sets (set_num, name, pieces, blended_value, current_value) VALUES ('B-1','B', 300, NULL, 50)`),
       db.prepare(`INSERT INTO lego_sets (set_num, name, current_value) VALUES ('C-1','C', 999)`),
       db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, purchase_price, deleted_at) VALUES ('u1','A-1', 2, 40, NULL)`),
       db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, purchase_price, deleted_at) VALUES ('u1','B-1', 1, 30, NULL)`),
@@ -37,7 +37,7 @@ describe('runSnapshotPortfolios', () => {
 
   it('is idempotent for the same day (upsert, not duplicate rows)', async () => {
     await db.batch([
-      db.prepare(`INSERT INTO lego_sets (set_num, name, current_value) VALUES ('A-1','A', 60)`),
+      db.prepare(`INSERT INTO lego_sets (set_num, name, pieces, current_value) VALUES ('A-1','A', 300, 60)`),
       db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, purchase_price) VALUES ('u1','A-1', 1, 20)`),
     ]);
     await runSnapshotPortfolios(env as any);

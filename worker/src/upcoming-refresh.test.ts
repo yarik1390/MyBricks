@@ -17,7 +17,7 @@ const withKey = { ...env, FIRECRAWL_API_KEY: 'fc' } as any;
 describe('runUpcomingRefresh', () => {
   beforeEach(async () => {
     mockUpcoming.mockReset();
-    await applyTestTables(db, ['lego_sets', 'upcoming_sets']);
+    await applyTestTables(db, ['lego_sets', 'upcoming_sets', 'set_news']);
   });
 
   it('clears a retiring flag on coming-soon sets even when the scrape is off', async () => {
@@ -63,6 +63,41 @@ describe('runUpcomingRefresh', () => {
     const released = await db.prepare(`SELECT lego_retiring_soon AS r, retirement_risk_score AS risk FROM lego_sets
       WHERE set_num IN ('FRESH-1','RETIRED-1')`).all();
     expect(released.results).toEqual([{ r: 1, risk: 75 }, { r: 1, risk: 75 }]);
+  });
+
+  it('releases sets on their launch day even when LEGO.com could not be read', async () => {
+    const add = (num: string, launch: string | null, availability: string | null, checked: string, scraped: string, year = 2020) => db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num,name,year,launch_date,lego_availability,lego_in_stock,lego_checked_at)
+        VALUES (?1,'S',?2,${launch ?? 'NULL'},?3,0,${checked})`).bind(num, year, availability),
+      db.prepare(`INSERT INTO upcoming_sets (set_num,name,scraped_at) VALUES (?1,'S',${scraped})`).bind(num),
+    ]);
+    const day = (n: number) => `strftime('%Y-%m-%dT00:00:00Z','now','${n} days')`;
+    await add('TODAY-1', day(0), 'coming_soon', "datetime('now','-60 days')", day(-40));
+    await add('NOCHECK-1', day(-1), 'coming_soon', 'NULL', 'NULL');
+    await add('LATER-1', day(5), 'coming_soon', "datetime('now','-60 days')", day(-40));
+    // LEGO.com itself still said "coming soon" after the date we hold.
+    await add('DELAYED-1', day(-10), 'pre_order', "datetime('now','-2 days')", 'NULL');
+    await add('LISTED-1', day(-10), null, 'NULL', day(-1));
+    // Known from news only: out once the reported day and its year have come.
+    await add('NEWS-1', null, null, 'NULL', 'NULL');
+    await add('NEWS-2', null, null, 'NULL', 'NULL');
+    await add('NEWS-3', null, null, 'NULL', 'NULL', 2999);
+    await db.prepare(`INSERT INTO set_news (set_num,kind,url,domain,expected_date) VALUES
+      ('NEWS-1','upcoming','a','a.example',date('now','-2 days')), ('NEWS-1','upcoming','b','b.example',date('now')),
+      ('NEWS-2','upcoming','a','a.example',date('now','-2 days')), ('NEWS-2','upcoming','b','b.example',date('now','+9 days')),
+      ('NEWS-3','upcoming','a','a.example',date('now','-2 days'))`).run();
+    mockUpcoming.mockResolvedValue([]);
+    const r = await runUpcomingRefresh(withKey);
+    expect(r.removed).toBe(3);
+    const left = await db.prepare('SELECT set_num FROM upcoming_sets ORDER BY set_num').all<{ set_num: string }>();
+    expect(left.results.map((x) => x.set_num)).toEqual(['DELAYED-1', 'LATER-1', 'LISTED-1', 'NEWS-2', 'NEWS-3']);
+    // The stale "coming soon" reading goes too; a current one stays.
+    const flags = await db.prepare(`SELECT set_num, lego_availability AS a, lego_in_stock AS s FROM lego_sets
+      WHERE set_num IN ('TODAY-1','NOCHECK-1','DELAYED-1','LATER-1') ORDER BY set_num`).all();
+    expect(flags.results).toEqual([
+      { set_num: 'DELAYED-1', a: 'pre_order', s: 0 }, { set_num: 'LATER-1', a: 'coming_soon', s: 0 },
+      { set_num: 'NOCHECK-1', a: null, s: null }, { set_num: 'TODAY-1', a: null, s: null },
+    ]);
   });
 
   it('skips when Firecrawl is disabled', async () => {
