@@ -64,6 +64,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #265 (2026-12-27, worker only): value model trains on real retail only (not the piece-count placeholder; placeholder-only sets keep the mixed fit); Gear/Books get no model estimate; a bundle worth under half its retail (game/clog with a bonus figure) gets no contents value; a lone sold family on a set <=3 years old that the model puts 1.6x away is low + source_conflict. BrickLink source still OFF.
 - #260 (2026-12-21, worker only): sales value-check test no longer date-bound (it broke main's worker tests on 2026-12-20); value-model new-release floor also covers announced sets (future launch date or next year), so they are never valued below LEGO retail (37 of 266 were).
 - #253 (2026-12-07, worker only): Brickset Firecrawl lane reads raw HTML (no LLM extraction); unreleased sets never get reviews/old launch dates; db-hygiene scrubs invented Brickset fields (1,226 rows cleared and re-queued).
 - #251 (2026-12-07, no sw bump): catalog piece-count retail placeholder ($11 on unreleased sets) never shown or kept over real prices; Brickset MSRP > LEGO.com price; prod data healed.
