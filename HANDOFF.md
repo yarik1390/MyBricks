@@ -50,6 +50,7 @@ notes in this file.
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
 | Claude | claude/import-shared-conversation-jh6g9i | Launch-readiness pass: pricing, billing, privacy/legal pages, alerts, imports, releases (v670) | 2026-12-26 | PR open, waiting on CI and review |
+| Claude | claude/project-thread-wigmwj | Pricing engine fixes (worker only): value model training on real retail, no merchandise estimates, bundle bonus-item rule, lone sold family vs model check (`jobs/train-value-model.ts`, `jobs/bundle-values.ts`, `lib/valuation-v3.ts`) | 2026-12-27 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public

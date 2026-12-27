@@ -1,5 +1,6 @@
 import type { Env } from '../types';
 import { pricingWritesAllowed } from '../lib/pricing-budget';
+import { realRetailSql } from '../lib/valuation';
 
 /**
  * BricksVault value model: our own estimate for sets with no market sales,
@@ -59,6 +60,28 @@ const ESTIMATE_RATIO_MAX = 20;
 const RETAIL = `COALESCE(NULLIF(ls.brickset_msrp, 0), NULLIF(ext.bs_retail_alt, 0), CASE WHEN ls.retail_price > 0
   AND (ls.be_retail IS NULL OR ls.be_retail <= 0 OR ls.retail_price <> ls.be_retail) THEN ls.retail_price END)`;
 
+// The same anchor without the catalog import's piece-count placeholder
+// (pieces x $0.11 x theme, lib/valuation.ts#synthesizedRetail): a price LEGO
+// really asked. The model learns "sold / retail" ratios, and 1,310 of 5,270
+// training sets (2026-12-27) carried the placeholder, so the ratios mixed real
+// retail with piece-count arithmetic. Held-out backtest (train even rowid,
+// score odd, within -20%/+25% of BrickLink sold): training on real retail only
+// lowers the mean log error on MSRP-anchored sets from 0.190/0.225/0.277 to
+// 0.185/0.216/0.264 (0-3 / 4-10 / 11+ yrs; hit 67.0 -> 68.6, 60.2 -> 60.3,
+// 54.5 -> 53.8). Sets whose only anchor IS the placeholder score better with
+// the mixed fit (log error 0.80-0.88 vs 1.15-1.28), so they keep it.
+const REAL_RETAIL = `COALESCE(NULLIF(ls.brickset_msrp, 0), NULLIF(ext.bs_retail_alt, 0), CASE WHEN ls.retail_price > 0
+  AND (ls.be_retail IS NULL OR ls.be_retail <= 0 OR ls.retail_price <> ls.be_retail)
+  AND ${realRetailSql('ls')} THEN ls.retail_price END)`;
+
+// Merchandise gets no estimate: keyrings, apparel, stationery, video games and
+// books are not sets, and a resale ratio learned on sets means nothing for them
+// (a $149.99 Crocs clog at $1.50, a $69.99 video game at $9.80). The decision
+// from PR #110 (2026-10-21) was "Gear/Books stay no market value"; real sales,
+// where a source has any, still price them.
+export const NO_ESTIMATE_THEMES = ['Gear', 'Books'];
+const ESTIMATABLE = `COALESCE(ls.theme, '') NOT IN (${NO_ESTIMATE_THEMES.map(t => `'${t}'`).join(', ')})`;
+
 // Sets with no independent retail get no model estimate. Until 2026-11-08 the
 // model also estimated from a retail_price that only echoed the BrickEconomy
 // scrape (PR #108); that data is unlicensed, so it no longer feeds the model in
@@ -67,7 +90,6 @@ const RETAIL = `COALESCE(NULLIF(ls.brickset_msrp, 0), NULLIF(ext.bs_retail_alt, 
 // A count of 0-5 pieces is not a real count (bundles, old Duplo/Primo/Quatro,
 // education kits); those sets score in the unknown piece bucket.
 export const NO_PIECE_COUNT_MAX = 5;
-const TARGET_RETAIL = RETAIL;
 
 // A set released in the last 6 months and still sold (launch date, else this
 // year's sets) is estimated at no less than its retail price: discounts and
@@ -109,17 +131,18 @@ const features = (retail: string, minPieces = 0) => `
   CASE WHEN ls.brickset_rating > 0 THEN CAST(ls.brickset_rating * 2 AS INTEGER) ELSE -1 END AS rt,
   ${NEW_RELEASE} AS nr`;
 
-export const TRAIN_VALUE_MODEL_SQL = `
+function trainValueModelSql(trainRetail: string, targetWhere: string): string {
+  return `
 WITH
   train AS (
-    SELECT ${features(RETAIL)}, ls.bl_new_value AS bl
+    SELECT ${features(trainRetail)}, ls.bl_new_value AS bl
     FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
     WHERE ls.bl_new_value > 0 AND ls.bl_new_qty >= 5 AND ls.year > 0
-      AND ${RETAIL} > 0
+      AND ${trainRetail} > 0
       -- A sale more than 20x or under a tenth of retail almost always means a
       -- wrong retail price (SPIKE motors listed at $0.11 pushed whole themes to
       -- the 20x clamp in the first live run), so keep those out of the fit.
-      AND ls.bl_new_value BETWEEN ${RETAIL} * ${TRAIN_RATIO_MIN} AND ${RETAIL} * ${TRAIN_RATIO_MAX}),
+      AND ls.bl_new_value BETWEEN ${trainRetail} * ${TRAIN_RATIO_MIN} AND ${trainRetail} * ${TRAIN_RATIO_MAX}),
   base_ar AS (SELECT age, ret, AVG(ln(bl / rp)) AS m FROM train GROUP BY age, ret),
   base_a AS (SELECT age, AVG(ln(bl / rp)) AS m FROM train GROUP BY age),
   base_all AS (SELECT AVG(ln(bl / rp)) AS m FROM train),
@@ -137,9 +160,9 @@ WITH
   d_rt AS (SELECT rt, ac, SUM(res6) / (COUNT(*) + ${SHRINK_RATING}) AS d FROM r6 GROUP BY rt, ac),
   used_ratio AS (SELECT ac, AVG(ln(bl / u)) AS m FROM train WHERE u > 0 GROUP BY ac),
   target AS (
-    SELECT ${features(TARGET_RETAIL, NO_PIECE_COUNT_MAX)}
+    SELECT ${features(RETAIL, NO_PIECE_COUNT_MAX)}
     FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
-    WHERE ls.year > 0 AND ${TARGET_RETAIL} > 0),
+    WHERE ls.year > 0 AND ${RETAIL} > 0 AND ${ESTIMATABLE} AND (${targetWhere})),
   scored AS (
     SELECT t.set_num, t.rp, t.nr,
       ln(t.rp) + COALESCE(bar.m, ba.m, (SELECT m FROM base_all))
@@ -170,17 +193,25 @@ ON CONFLICT(set_num) DO UPDATE SET model_value = excluded.model_value, model_cac
 WHERE set_market_ext.bundle_value IS NULL AND (set_market_ext.model_value IS NOT excluded.model_value
    OR set_market_ext.model_cached_at IS NULL
    OR set_market_ext.model_cached_at < datetime('now', '-7 days'))`;
+}
+
+// Sets with a real retail: fitted on real retail only.
+export const TRAIN_VALUE_MODEL_SQL = trainValueModelSql(REAL_RETAIL, `${REAL_RETAIL} > 0`);
+// Sets whose only anchor is the piece-count placeholder: the mixed fit, as
+// before (see REAL_RETAIL). These are shown with a wide range (weak_anchor).
+export const TRAIN_VALUE_MODEL_PLACEHOLDER_SQL = trainValueModelSql(RETAIL, `${REAL_RETAIL} IS NULL`);
 
 // Estimates for sets that no longer have an independent retail anchor (in
-// practice the ones made from a BrickEconomy-echo retail before 2026-11-08)
-// are cleared, so no value derived from that data stays in the blend.
+// practice the ones made from a BrickEconomy-echo retail before 2026-11-08),
+// and for merchandise (NO_ESTIMATE_THEMES), are cleared, so no value derived
+// from that data stays in the blend.
 // Bundle values (jobs/bundle-values.ts) are left alone.
 export const CLEAR_UNANCHORED_MODEL_SQL = `
 UPDATE set_market_ext SET model_value = NULL, model_cached_at = NULL
 WHERE model_value IS NOT NULL AND bundle_value IS NULL
   AND set_num NOT IN (
     SELECT ls.set_num FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
-    WHERE ls.year > 0 AND ${TARGET_RETAIL} > 0)`;
+    WHERE ls.year > 0 AND ${RETAIL} > 0 AND ${ESTIMATABLE})`;
 
 export async function runTrainValueModel(env: Env): Promise<{ trained: number; written: number; cleared?: number; skipped?: string }> {
   if (!(await pricingWritesAllowed(env.DB))) {
@@ -189,13 +220,14 @@ export async function runTrainValueModel(env: Env): Promise<{ trained: number; w
   const count = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
      WHERE ls.bl_new_value > 0 AND ls.bl_new_qty >= 5 AND ls.year > 0
-       AND ${RETAIL} > 0
-       AND ls.bl_new_value BETWEEN ${RETAIL} * ${TRAIN_RATIO_MIN} AND ${RETAIL} * ${TRAIN_RATIO_MAX}`,
+       AND ${REAL_RETAIL} > 0
+       AND ls.bl_new_value BETWEEN ${REAL_RETAIL} * ${TRAIN_RATIO_MIN} AND ${REAL_RETAIL} * ${TRAIN_RATIO_MAX}`,
   ).first<{ n: number }>();
   const trained = Number(count?.n ?? 0);
   // Too little ground truth would make every group mean noise.
   if (trained < 200) return { trained, written: 0, skipped: 'fewer than 200 BrickLink-priced sets to train on' };
   const result = await env.DB.prepare(TRAIN_VALUE_MODEL_SQL).run();
+  const placeholder = await env.DB.prepare(TRAIN_VALUE_MODEL_PLACEHOLDER_SQL).run();
   const cleared = await env.DB.prepare(CLEAR_UNANCHORED_MODEL_SQL).run();
-  return { trained, written: Number(result.meta?.changes ?? 0), cleared: Number(cleared.meta?.changes ?? 0) };
+  return { trained, written: Number(result.meta?.changes ?? 0) + Number(placeholder.meta?.changes ?? 0), cleared: Number(cleared.meta?.changes ?? 0) };
 }

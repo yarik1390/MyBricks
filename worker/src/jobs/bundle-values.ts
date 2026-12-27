@@ -2,6 +2,8 @@ import type { Env } from '../types';
 import { fetchGzip } from './import-catalog';
 import { pricingWritesAllowed } from '../lib/pricing-budget';
 import { recomputeBlendedValues } from '../lib/market-sources';
+import { realRetailSql } from '../lib/valuation';
+import { NO_ESTIMATE_THEMES } from './train-value-model';
 
 // Bundles (multi-packs, complete minifigure series, sealed CMF boxes, starter
 // bundles) have no piece count and rarely any sales of their own, so neither
@@ -19,6 +21,22 @@ const CDN = 'https://cdn.rebrickable.com/media/downloads';
 export const FIGURE_CAP_X_MEDIAN = 3;
 // Recompute at most this many valuations per run so the new values show today.
 const RECOMPUTE_LIMIT = 400;
+
+// Contents worth less than half of what LEGO asked for the item mean the item
+// is not a bundle of sets but a product with a bonus set inside: a video game
+// with a promo minifigure ($69.99 game valued $9.80), a $149.99 Crocs clog
+// with a figure ($1.50), a notebook with a figure. Their value is not the
+// bonus. Real bundles (value packs, complete series) sum to about their retail
+// or more. 14 such items on 2026-12-27; they fall back to the value model.
+export const BUNDLE_MIN_RETAIL_SHARE = 0.5;
+
+/** Whether a computed contents value may stand as the item's value. */
+export function keepBundleValue(value: number, item: { theme?: string | null; retail?: number | null } | undefined): boolean {
+  if (!item) return true;
+  if (NO_ESTIMATE_THEMES.includes(String(item.theme || ''))) return false;
+  const retail = Number(item.retail);
+  return !(retail > 0) || value >= retail * BUNDLE_MIN_RETAIL_SHARE;
+}
 
 export type BundleItems = Map<string, Array<{ set_num: string; quantity: number }>>;
 
@@ -141,6 +159,19 @@ export async function runBundleValues(env: Env): Promise<{
   for (const r of priced) if (r.v != null && r.v > 0) values.set(r.set_num, Number(r.v));
 
   const computed = computeBundleValues(bundles, randomBoxes, values);
+
+  // What LEGO asked for each bundle (no piece-count placeholder), and its theme.
+  const { results: parents } = await db.prepare(
+    `SELECT ls.set_num, ls.theme,
+       COALESCE(NULLIF(ls.brickset_msrp, 0), NULLIF(ext.bs_retail_alt, 0),
+         CASE WHEN ${realRetailSql('ls')} THEN ls.retail_price END) AS retail
+       FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
+      WHERE ls.set_num IN (SELECT value FROM json_each(?1))`,
+  ).bind(JSON.stringify([...computed.keys()])).all<{ set_num: string; theme: string | null; retail: number | null }>();
+  const parentInfo = new Map(parents.map(r => [r.set_num, r]));
+  for (const [setNum, value] of computed) {
+    if (!keepBundleValue(value, parentInfo.get(setNum))) computed.delete(setNum);
+  }
 
   const { results: current } = await db.prepare(
     'SELECT set_num, bundle_value FROM set_market_ext WHERE bundle_value IS NOT NULL',
