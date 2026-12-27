@@ -49,7 +49,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-327ifv | Feature recheck: Price It set pool (`routes/game.ts`), GitHub Actions versions (`.github/workflows/*`), small fixes found in the sweep | 2026-12-27 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
@@ -63,6 +62,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #263 (v672, 2026-12-27): Price It picks retail sets from four price bands ($20-1,500, no classroom/BrickLink Designer/gear themes, pool ordered by set number); leaderboard returns `warming_up` until `LEADERBOARD_MIN_PUBLIC` (default 5) public collectors; CI actions moved to Node 24 majors, Play upload `tracks`; Android unit tests fetch Maven Central jars from Google's mirror (Maven Central 429s runners).
 - #265 (2026-12-27, worker only): value model trains on real retail only (not the piece-count placeholder; placeholder-only sets keep the mixed fit); Gear/Books get no model estimate; a bundle worth under half its retail (game/clog with a bonus figure) gets no contents value; a lone sold family on a set <=3 years old that the model puts 1.6x away is low + source_conflict. BrickLink source still OFF.
 - #264 (v671, 2026-12-27): legal recheck. Advisor prompt leaves out values resting on eBay alone (`ebayOnlyValue`), advisor shows an AI/not-financial-advice line, privacy (on-device AI) and terms (AI features) updated, compliance doc re-measured (open owner decisions listed in docs/pricing-partner-compliance.md §2a).
 - #260 (2026-12-21, worker only): sales value-check test no longer date-bound (it broke main's worker tests on 2026-12-20); value-model new-release floor also covers announced sets (future launch date or next year), so they are never valued below LEGO retail (37 of 266 were).
