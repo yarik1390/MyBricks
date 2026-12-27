@@ -12211,6 +12211,12 @@
     ]
   },
   {
+    "text": "bvCommunity.warmingTitle",
+    "files": [
+      "views/portfolio-social.js"
+    ]
+  },
+  {
     "text": "bvFirst.alertsBlocked",
     "files": [
       "views/welcome.js"

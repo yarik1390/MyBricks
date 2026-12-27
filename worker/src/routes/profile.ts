@@ -61,6 +61,8 @@ app.get('/supporters', async (c) => {
   return c.json({ supporters: (res.results || []).map((r) => ({ handle: r.handle, name: r.display_name || r.handle })) });
 });
 
+export const LEADERBOARD_MIN = 5;
+
 app.get('/leaderboard', async (c) => {
   // Bound the joined scan to at most 2000 public users via CTE to prevent unbounded row expansion.
   // JS aggregation via holdingValueForRollout remains the single source of truth so totals stay exact for included users.
@@ -141,6 +143,14 @@ app.get('/leaderboard', async (c) => {
   const wouldRank = sort !== 'rising' && Number.isFinite(probe) && probe > 0
     ? allRanked.filter(r => Number(sort === 'sets' ? r.set_count : r.total_value) > probe).length + 1
     : null;
+  // Until LEADERBOARD_MIN collectors have opted in, a ranking of two or three
+  // names makes a new app look empty (and the names look like test accounts),
+  // so the board shows a "fills up as collectors join" card instead. It opens
+  // by itself once enough people share their collection.
+  const minPublic = Number(c.env.LEADERBOARD_MIN_PUBLIC ?? LEADERBOARD_MIN);
+  if (everyone.length < minPublic) {
+    return c.json({ leaders: [], total: everyone.length, sort, would_rank: null, warming_up: true, needed: minPublic });
+  }
   return c.json({ leaders, total: allRanked.length, sort, would_rank: wouldRank });
 });
 

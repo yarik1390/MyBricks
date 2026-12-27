@@ -1346,6 +1346,8 @@ export const de = {
     risingEmptyTitle: 'Noch keine Aufsteiger',
     emptyBody: 'Mach dein Profil öffentlich und zeig deinen Wert, um als Erste:r auf der Liste zu stehen.',
     emptyTitle: 'Noch keine öffentlichen Sammlungen',
+    warmingBody: 'Sie geht live, sobald {needed} Sammler ihre Sammlung teilen. Mach dein Profil öffentlich und zeig deinen Wert, um dabei zu sein.',
+    warmingTitle: 'Die Bestenliste startet bald',
     you: 'Du',
     pro: 'Pro',
     setsOther: '{count} Sets',

@@ -1346,6 +1346,8 @@ export const ja = {
     risingEmptyTitle: '上昇中のコレクションはまだありません',
     emptyBody: 'プロフィールを公開して評価額を表示すると、最初にランキングに載れます。',
     emptyTitle: '公開コレクションはまだありません',
+    warmingBody: '{needed}人のコレクターがコレクションを公開すると始まります。プロフィールを公開して評価額を表示すれば、あなたも参加できます。',
+    warmingTitle: 'ランキングはまもなく公開',
     you: 'あなた',
     pro: 'Pro',
     setsOther: '{count}セット',

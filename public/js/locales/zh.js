@@ -1346,6 +1346,8 @@ export const zh = {
     risingEmptyTitle: '暂时没有上升的收藏',
     emptyBody: '公开你的资料并显示价值，就能第一个登上排行榜。',
     emptyTitle: '还没有公开收藏',
+    warmingBody: '当 {needed} 位收藏者公开他们的收藏后即会上线。公开你的资料并展示价值，成为其中一员。',
+    warmingTitle: '排行榜即将开放',
     you: '你',
     pro: 'Pro',
     setsOther: '{count} 套',
