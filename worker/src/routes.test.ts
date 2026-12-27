@@ -1307,6 +1307,26 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
       expect((await res.json<any>()).supporters).toEqual([{ handle: 'patron', name: 'Pat' }]);
     });
 
+    // The ranking tests below use two collectors; production waits for five.
+    const lbEnv = () => ({ ...env, LEADERBOARD_MIN_PUBLIC: '1' }) as any;
+
+    it('leaderboard stays closed until enough collectors opt in', async () => {
+      await db.batch([
+        db.prepare(`INSERT INTO user_prefs (user_id, handle, display_name, is_public, expose_public_value) VALUES (?, 'rich', 'Rich', 1, 1)`).bind(userId),
+        db.prepare(`INSERT INTO user_prefs (user_id, handle, display_name, is_public, expose_public_value) VALUES (?, 'modest', 'Modest', 1, 1)`).bind(otherUserId),
+        db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition) VALUES (?, '75192', 2, 'new')`).bind(userId),
+        db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition) VALUES (?, '75192', 1, 'new')`).bind(otherUserId),
+      ]);
+      const data = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?value=5000'), env)).json<any>();
+      expect(data.warming_up).toBe(true);
+      expect(data.needed).toBe(5);
+      expect(data.leaders).toEqual([]);
+      expect(data.would_rank).toBeNull();
+      const open = await (await app.fetch(new Request('http://localhost/api/users/leaderboard'), lbEnv())).json<any>();
+      expect(open.warming_up).toBeUndefined();
+      expect(open.leaders.map((l: any) => l.handle)).toEqual(['rich', 'modest']);
+    });
+
     it('leaderboard ranks opted-in public collections by value, excluding private ones', async () => {
       await db.batch([
         db.prepare(`INSERT INTO user_prefs (user_id, handle, display_name, is_public, expose_public_value) VALUES (?, 'rich', 'Rich', 1, 1)`).bind(userId),
@@ -1316,7 +1336,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition) VALUES (?, '75192', 1, 'new')`).bind(otherUserId),
         db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition) VALUES ('lb-private', '75192', 9, 'new')`),
       ]);
-      const res = await app.fetch(new Request('http://localhost/api/users/leaderboard'), env);
+      const res = await app.fetch(new Request('http://localhost/api/users/leaderboard'), lbEnv());
       expect(res.status).toBe(200);
       const data = await res.json<any>();
       // 'rich' (2×) outranks 'modest' (1×); the private profile is excluded
@@ -1342,7 +1362,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         // Too recent to compare against.
         db.prepare(`INSERT INTO portfolio_snapshots (user_id, snapshot_date, total_value) VALUES (?, date('now', '-3 days'), 150)`).bind(otherUserId),
       ]);
-      const data = await (await app.fetch(new Request('http://localhost/api/users/leaderboard'), env)).json<any>();
+      const data = await (await app.fetch(new Request('http://localhost/api/users/leaderboard'), lbEnv())).json<any>();
       const riser = data.leaders.find((l: any) => l.handle === 'riser');
       const fresh = data.leaders.find((l: any) => l.handle === 'fresh');
       expect(riser.change_30d_pct).not.toBeNull();
@@ -1350,7 +1370,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
       expect(fresh.change_30d_pct).toBeNull();
 
       // Rising only ranks collectors with a month of history.
-      const rising = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?sort=rising'), env)).json<any>();
+      const rising = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?sort=rising'), lbEnv())).json<any>();
       expect(rising.sort).toBe('rising');
       expect(rising.leaders.map((l: any) => l.handle)).toEqual(['riser']);
       expect(rising.total).toBe(1);
@@ -1364,12 +1384,12 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition) VALUES (?, '10300', 1, 'new')`).bind(otherUserId),
         db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition) VALUES (?, '75192', 1, 'used')`).bind(otherUserId),
       ]);
-      const bySets = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?sort=sets&sets=1'), env)).json<any>();
+      const bySets = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?sort=sets&sets=1'), lbEnv())).json<any>();
       expect(bySets.leaders.map((l: any) => l.handle)).toEqual(['twosmall', 'onebig']);
       expect(bySets.would_rank).toBe(2);
-      const byValue = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?value=5000'), env)).json<any>();
+      const byValue = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?value=5000'), lbEnv())).json<any>();
       expect(byValue.would_rank).toBe(1);
-      const noProbe = await (await app.fetch(new Request('http://localhost/api/users/leaderboard'), env)).json<any>();
+      const noProbe = await (await app.fetch(new Request('http://localhost/api/users/leaderboard'), lbEnv())).json<any>();
       expect(noProbe.would_rank).toBeNull();
     });
 
@@ -1383,11 +1403,11 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition) VALUES (?, '99001', 1, 'new')`).bind(otherUserId),
         db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition) VALUES (?, '99002', 1, 'new')`).bind(otherUserId),
       ]);
-      const bySets = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?sort=sets&sets=1'), env)).json<any>();
+      const bySets = await (await app.fetch(new Request('http://localhost/api/users/leaderboard?sort=sets&sets=1'), lbEnv())).json<any>();
       expect(bySets.leaders.map((l: any) => [l.handle, l.set_count])).toEqual([['unpriced', 2], ['priced', 1]]);
       expect(bySets.total).toBe(2);
       expect(bySets.would_rank).toBe(2);
-      const byValue = await (await app.fetch(new Request('http://localhost/api/users/leaderboard'), env)).json<any>();
+      const byValue = await (await app.fetch(new Request('http://localhost/api/users/leaderboard'), lbEnv())).json<any>();
       expect(byValue.leaders.map((l: any) => l.handle)).toEqual(['priced']);
     });
 

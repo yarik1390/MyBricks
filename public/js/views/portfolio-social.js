@@ -79,6 +79,13 @@ function leaderRow(l, sort, mine) {
 
 function boardHTML(data, sort, who) {
   const leaders = data?.leaders || [];
+  if (data?.warming_up) {
+    return emptyState({
+      icon: 'trophy',
+      title: t('bvCommunity.warmingTitle'),
+      body: t('bvCommunity.warmingBody', { needed: num(data.needed || 5) }),
+    });
+  }
   if (!leaders.length) {
     return emptyState({
       icon: sort === 'rising' ? 'trend' : 'trophy',

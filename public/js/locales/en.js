@@ -1356,6 +1356,8 @@ export const en = {
     risingEmptyTitle: 'Nobody is rising yet',
     emptyBody: 'Make your profile public and show your value to be the first on the board.',
     emptyTitle: 'No public collections yet',
+    warmingBody: 'It goes live once {needed} collectors share their collection. Make your profile public and show your value to be one of them.',
+    warmingTitle: 'The leaderboard opens soon',
     you: 'You',
     pro: 'Pro',
     setsOther: '{count} sets',
