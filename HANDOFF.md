@@ -50,6 +50,7 @@ notes in this file.
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
 | Claude | claude/import-shared-conversation-jh6g9i | Launch-readiness pass: pricing, billing, privacy/legal pages, alerts, imports, releases (v670) | 2026-12-26 | PR open, waiting on CI and review |
+| Claude | claude/project-thread-327ifv | Feature recheck: Price It set pool (`routes/game.ts`), GitHub Actions versions (`.github/workflows/*`), small fixes found in the sweep | 2026-12-27 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
