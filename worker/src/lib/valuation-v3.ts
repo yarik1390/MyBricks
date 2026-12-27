@@ -32,6 +32,11 @@ export interface PricingSignal {
   /** An estimate whose only price anchor is the catalog import's piece-count
    *  placeholder, not a retail price anyone asked. Widens the shown range. */
   weak_anchor?: boolean;
+  /** Our value model's estimate on a recent set (released in the last 3 years)
+   *  with a real retail price, where it backtests well (0-3 yrs: 68.6% within
+   *  -20%/+25% of BrickLink sold, mean log error 0.185). Used only to check a
+   *  lone sold family, never to move it. */
+  model_check?: boolean;
 }
 
 export interface ValuationBasis {
@@ -480,6 +485,21 @@ export function valueSignalsV3(
     flags.add('source_conflict');
   }
 
+  // A lone sold family that our own model puts 1.6x away on a recent set is
+  // not "medium": with BrickLink switched off, one PriceCharting figure alone
+  // headlined 845 recent sets, and on 106 of them the model disagreed this much
+  // (43258 Kakamora Barge $31.22 sold vs $66 model, $99.99 retail, LEGO.com
+  // $59.99). The headline stays the sold figure; the confidence and the range
+  // say that the evidence is contested.
+  const modelCheck = sold.length === 1
+    ? screened.find(signal => signal.signal_type === 'estimate' && signal.model_check && !signal.weak_anchor)
+    : undefined;
+  const modelConflict = modelCheck != null && spread(modelCheck.value, fairValue) >= SOLD_AGREE_RATIO;
+  if (modelConflict) {
+    if (confidence === 'medium' || confidence === 'high') confidence = 'low';
+    flags.add('source_conflict');
+  }
+
   const halfWidth = confidence === 'high' ? 0.06 : confidence === 'medium' ? 0.15 : confidence === 'low' ? 0.30 : 0.35;
   let low = fairValue * (1 - halfWidth);
   let high = fairValue * (1 + halfWidth);
@@ -491,6 +511,10 @@ export function valueSignalsV3(
   for (const family of headlineFamilies) {
     low = Math.min(low, family.value);
     high = Math.max(high, family.value);
+  }
+  if (modelConflict && modelCheck) {
+    low = Math.min(low, Math.max(modelCheck.value, fairValue / SOLD_AGREE_RATIO));
+    high = Math.max(high, Math.min(modelCheck.value, fairValue * SOLD_AGREE_RATIO));
   }
   // Soft signals can explain uncertainty, but never move the sold headline and
   // never widen the range by more than 15% on either side.
@@ -693,7 +717,9 @@ export function legacySignalsFor(row: Record<string, unknown>): PricingSignal[] 
   const weakAnchor = hasNoRealRetail(row);
   if (weakAnchor && !(Number(row.pieces) > 0)) return out;
   if (model) {
-    add({ source: 'value_model', provider_family: 'value_model', condition: 'new_sealed', signal_type: 'estimate', value: model, checked_at: iso(row.model_cached_at), weak_anchor: weakAnchor });
+    const year = Number(row.year);
+    const recent = year > 1900 && new Date().getUTCFullYear() - year <= 3;
+    add({ source: 'value_model', provider_family: 'value_model', condition: 'new_sealed', signal_type: 'estimate', value: model, checked_at: iso(row.model_cached_at), weak_anchor: weakAnchor, model_check: recent && !weakAnchor && !positive(row.bundle_value) });
   } else if (method === 'formula_bulk' || method === 'local' || method === 'ai') {
     add({ source: method === 'ai' ? 'ai_estimate' : 'formula', provider_family: method === 'ai' ? 'ai' : 'formula', condition: 'new_sealed', signal_type: 'estimate', value: positive(row.current_value), checked_at: cached, weak_anchor: weakAnchor });
   }
