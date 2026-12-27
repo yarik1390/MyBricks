@@ -1189,6 +1189,7 @@ export const nl = {
     advInputLabel: 'Vraag het de adviseur',
     advKeyLink: 'Sleutel toevoegen',
     advKeyTip: 'Voeg je eigen gratis Gemini-sleutel toe voor onbeperkt antwoorden.',
+    advDisclaimer: 'AI-antwoorden kunnen onjuist zijn. Geen financieel advies.',
     advPromptTheme: 'Hoe doen mijn thema’s het?',
     advPromptSell: 'Wat moet ik deze maand verkopen?',
     advPromptBuy: 'Beste koop met een klein budget',
