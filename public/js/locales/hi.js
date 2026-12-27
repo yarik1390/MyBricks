@@ -1189,6 +1189,7 @@ export const hi = {
     advInputLabel: 'सलाहकार से पूछें',
     advKeyLink: 'कुंजी जोड़ें',
     advKeyTip: 'असीमित जवाबों के लिए अपनी मुफ़्त Gemini कुंजी जोड़ें।',
+    advDisclaimer: 'AI के जवाब गलत हो सकते हैं। यह वित्तीय सलाह नहीं है।',
     advPromptTheme: 'मेरी थीम कैसी चल रही हैं?',
     advPromptSell: 'इस महीने क्या बेचूँ?',
     advPromptBuy: 'कम बजट में सबसे अच्छी ख़रीद',

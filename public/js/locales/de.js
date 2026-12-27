@@ -1189,6 +1189,7 @@ export const de = {
     advInputLabel: 'Den Berater fragen',
     advKeyLink: 'Schlüssel hinzufügen',
     advKeyTip: 'Füge deinen eigenen kostenlosen Gemini-Schlüssel hinzu, um unbegrenzt Antworten zu bekommen.',
+    advDisclaimer: 'KI-Antworten können falsch sein. Keine Finanzberatung.',
     advPromptTheme: 'Wie laufen meine Themen?',
     advPromptSell: 'Was sollte ich diesen Monat verkaufen?',
     advPromptBuy: 'Bester Kauf mit kleinem Budget',

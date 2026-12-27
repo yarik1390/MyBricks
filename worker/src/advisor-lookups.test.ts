@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applyTestTables } from './test-schema';
-import { buildAdvisorLookups, detectIntents, extractSetNumbers, sanitizeHistory } from './lib/advisor-lookups';
+import { buildAdvisorLookups, detectIntents, ebayOnlyValue, extractSetNumbers, sanitizeHistory, shownValue } from './lib/advisor-lookups';
 import { chatMessages, geminiContents } from './routes/advisor';
 
 const db = (env as any).DB as D1Database;
@@ -16,6 +16,19 @@ describe('extractSetNumbers', () => {
     expect(extractSetNumbers('Sets from 2024 under $500 or 300 euros')).toEqual([]);
     expect(extractSetNumbers('anything with 3000 pieces, up 15%?')).toEqual([]);
     expect(extractSetNumbers('under 200')).toEqual([]);
+  });
+});
+
+describe('ebayOnlyValue', () => {
+  it('flags eBay-only values and keeps mixed blends', () => {
+    expect(ebayOnlyValue({ valuation_method: 'ebay_sold', blended_value: 50 })).toBe(true);
+    expect(shownValue({ valuation_method: 'ebay_rss', blended_value: 50 })).toBeNull();
+    const ebayBasis = [{ provider_family: 'ebay_market', sources: ['ebay_asking'] }];
+    expect(ebayOnlyValue({ valuation_method: 'market', market_value_basis: ebayBasis })).toBe(true);
+    const mixed = [...ebayBasis, { provider_family: 'pricecharting', sources: ['pricecharting_new'] }];
+    expect(ebayOnlyValue({ valuation_method: 'market', market_value_basis: mixed })).toBe(false);
+    expect(shownValue({ valuation_method: 'market', market_value_basis: mixed, blended_value: 80 })).toBe(80);
+    expect(ebayOnlyValue({ valuation_method: 'market', valuation: { new: { basis: ebayBasis } } })).toBe(true);
   });
 });
 
