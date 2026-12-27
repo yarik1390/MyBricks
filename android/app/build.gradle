@@ -75,7 +75,12 @@ android {
         // Robolectric instantiates every manifest receiver; RevenueCat's Amazon
         // IAP receiver ships class files without stackmap frames, which the
         // JDK 21 verifier refuses. Test JVM only.
-        unitTests.all { jvmArgs '-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationRemote' }
+        // Robolectric downloads its android-all jars at test time; use Google's
+        // Maven Central mirror, since Maven Central rate-limits CI runners (429).
+        unitTests.all {
+            jvmArgs '-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationRemote'
+            systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+        }
     }
     buildTypes {
         release {
