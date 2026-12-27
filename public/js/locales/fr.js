@@ -1189,6 +1189,7 @@ export const fr = {
     advInputLabel: 'Interroger le conseiller',
     advKeyLink: 'Ajouter une clé',
     advKeyTip: 'Ajoutez votre propre clé Gemini gratuite pour des réponses illimitées.',
+    advDisclaimer: 'Les réponses de l’IA peuvent être fausses. Ce n’est pas un conseil financier.',
     advPromptTheme: 'Comment vont mes thèmes ?',
     advPromptSell: 'Que devrais-je vendre ce mois-ci ?',
     advPromptBuy: 'Meilleur achat à petit budget',

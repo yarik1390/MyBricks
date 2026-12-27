@@ -49,4 +49,20 @@ describe('buildAdvisorContext', () => {
     expect(ctx).toContain('- Hidden Set (HIDE-1) | Value: unknown | Target: $500');
     expect(ctx).not.toContain('777');
   });
+  it('keeps values that rest on eBay data alone out of the prompt', async () => {
+    await db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num, name, theme, year, current_value, blended_value, valuation_method) VALUES
+        ('EBAY-1', 'Ebay Set', 'City', 2012, 432, 432, 'ebay_sold'),
+        ('EBUS-1', 'Ebay Used Set', 'City', 2012, 250, 250, 'market')`),
+      db.prepare(`UPDATE lego_sets SET ebay_used_value = 111 WHERE set_num = 'EBUS-1'`),
+      db.prepare(`INSERT INTO user_wishlist (user_id, set_num, target_price) VALUES ('u1', 'EBAY-1', 300)`),
+      db.prepare(`INSERT INTO user_collection (user_id, set_num, quantity, condition, purchase_price) VALUES ('u1', 'EBUS-1', 1, 'used_good', 90)`),
+    ]);
+    const ctx = await buildAdvisorContext('u1', env as any);
+    expect(ctx).toContain('- Ebay Set (EBAY-1) | Value: unknown | Target: $300');
+    expect(ctx).not.toContain('432');
+    const line = ctx.split('\n').find((l) => l.startsWith('- Ebay Used Set'))!;
+    expect(line).toContain('Value: unknown');
+    expect(line).not.toContain('$111');
+  });
 });

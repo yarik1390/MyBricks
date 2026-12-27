@@ -1189,6 +1189,7 @@ export const zh = {
     advInputLabel: '向顾问提问',
     advKeyLink: '添加密钥',
     advKeyTip: '添加你自己的免费 Gemini 密钥，即可无限次获得回答。',
+    advDisclaimer: 'AI 回答可能有误，不构成投资建议。',
     advPromptTheme: '我的各个主题表现如何？',
     advPromptSell: '这个月该卖什么？',
     advPromptBuy: '小预算最值得买什么',

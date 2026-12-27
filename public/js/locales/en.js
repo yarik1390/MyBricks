@@ -1198,6 +1198,7 @@ export const en = {
     advInputLabel: 'Ask the advisor',
     advKeyLink: 'Add a key',
     advKeyTip: 'Add your own free Gemini key for unlimited answers.',
+    advDisclaimer: 'AI answers can be wrong. Not financial advice.',
     advPromptTheme: 'How are my themes doing?',
     advPromptSell: 'What should I sell this month?',
     advPromptBuy: 'Best buy on a small budget',
