@@ -34,6 +34,8 @@ export interface Env {
   REVENUECAT_WEBHOOK_AUTH?: string;
   /** "1" = early-access free launch: everyone gets Pro features (lib/early-access.ts). */
   EARLY_ACCESS_PRO?: string;
+  // Public collectors needed before the leaderboard ranks anyone (default 5).
+  LEADERBOARD_MIN_PUBLIC?: string;
   ADMIN_USER_ID: string;
   /** Canonical https origin for links the Worker generates (emails, push,
    *  exports). Defaults to the original Cloudflare Pages origin; set this to

@@ -1347,6 +1347,8 @@ export const nl = {
     risingEmptyTitle: 'Nog geen stijgers',
     emptyBody: 'Maak je profiel openbaar en toon je waarde om als eerste op de lijst te staan.',
     emptyTitle: 'Nog geen openbare collecties',
+    warmingBody: 'Het gaat live zodra {needed} verzamelaars hun collectie delen. Maak je profiel openbaar en toon je waarde om erbij te horen.',
+    warmingTitle: 'Het klassement opent binnenkort',
     you: 'Jij',
     pro: 'Pro',
     setsOther: '{count} sets',

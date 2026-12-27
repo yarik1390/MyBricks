@@ -12,7 +12,6 @@ const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.use('*', optionalMember);
 
 const ROUNDS = 5;
-const POOL_SIZE = 400;
 const CORRECT_BAND = 0.2; // within ±20% of market counts as a hit
 const GUESS_DAILY_LIMIT = 25;
 
@@ -40,31 +39,68 @@ type GameSet = {
   value: number;
 };
 
-// Today's pool: market-valued, recognizable sets (real image + enough pieces
-// that the value isn't trivia). Stable ordering makes the seeded pick stable.
+// Themes that aren't retail sets a collector would recognise (classroom kits,
+// fan-designed BrickLink runs, gear, packs of parts). They made the game feel
+// random: an EV3 Core Set worth $500 is trivia, not market sense.
+const EXCLUDED_THEMES = [
+  'Educational and Dacta', 'Education', 'Dacta', 'Mindstorms', 'BrickLink Designer Program',
+  'Other', 'Games', 'Gear', 'Service Packs', 'Bulk Bricks', 'Collectible Minifigures',
+  'Promotional', 'Books', 'Key Chains', 'Supplemental', 'Miscellaneous', 'Samsonite',
+];
+
+// Value bands (USD), one round from each plus one more from the middle, so a
+// day mixes a small set, everyday sets and one big one instead of five $300+
+// sets (the old pool was the 400 most valuable sets, so every answer was big).
+export const VALUE_BANDS: Array<[number, number]> = [[20, 50], [50, 150], [150, 400], [400, 1500]];
+const EXTRA_BAND: [number, number] = [50, 400];
+
+// Pick today's five from the pool. Pure and deterministic: same day + same
+// pool = same sets. The pool is ordered by set_num, so a re-valuation during
+// the day only changes the pick if a set crosses a band edge. Bands with no
+// sets fall back to any unused set, so a small catalog still gets five rounds.
+export function pickDailyRounds<T extends { set_num: string; value: number }>(pool: T[], day: string): T[] {
+  if (pool.length <= ROUNDS) return [...pool];
+  const rand = mulberry32(daySeed(day));
+  const used = new Set<string>();
+  const picked: T[] = [];
+  const pickFrom = (cands: T[]) => {
+    const open = cands.filter(s => !used.has(s.set_num));
+    if (!open.length) return;
+    const s = open[Math.floor(rand() * open.length)];
+    used.add(s.set_num);
+    picked.push(s);
+  };
+  const inBand = ([lo, hi]: [number, number]) => pool.filter(s => s.value >= lo && s.value < hi);
+  for (const band of VALUE_BANDS) pickFrom(inBand(band));
+  pickFrom(inBand(EXTRA_BAND));
+  while (picked.length < ROUNDS) pickFrom(pool);
+  // Shuffle so the cheap set isn't always first.
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+  return picked;
+}
+
+// Today's pool: market-valued, recognizable retail sets (real image, enough
+// pieces that the value isn't trivia, made since 1995, not a classroom or
+// fan-designed kit). Stable ordering makes the seeded pick stable.
 async function dailyRounds(env: Env, day: string): Promise<GameSet[]> {
+  const [minV] = VALUE_BANDS[0];
+  const maxV = VALUE_BANDS[VALUE_BANDS.length - 1][1];
   const { results } = await env.DB.prepare(`
     SELECT set_num, name, theme, year, pieces, image_url, retail_price,
            COALESCE(NULLIF(blended_value, 0), current_value) AS value
     FROM lego_sets
-    WHERE COALESCE(NULLIF(blended_value, 0), current_value) >= 20
+    WHERE COALESCE(NULLIF(blended_value, 0), current_value) >= ?
+      AND COALESCE(NULLIF(blended_value, 0), current_value) < ?
       AND pieces >= 100 AND image_url IS NOT NULL
+      AND COALESCE(year, 0) >= 1995
       AND COALESCE(valuation_method, '') NOT IN ('formula_bulk', 'local', 'ai')
-    ORDER BY value DESC, set_num
-    LIMIT ${POOL_SIZE}
-  `).all<GameSet>();
-  const pool = results || [];
-  if (pool.length <= ROUNDS) return pool;
-  const rand = mulberry32(daySeed(day));
-  const picked: GameSet[] = [];
-  const used = new Set<number>();
-  while (picked.length < ROUNDS && used.size < pool.length) {
-    const i = Math.floor(rand() * pool.length);
-    if (used.has(i)) continue;
-    used.add(i);
-    picked.push(pool[i]);
-  }
-  return picked;
+      AND COALESCE(theme, '') NOT IN (${EXCLUDED_THEMES.map(() => '?').join(',')})
+    ORDER BY set_num
+  `).bind(minV, maxV, ...EXCLUDED_THEMES).all<GameSet>();
+  return pickDailyRounds((results || []).map(r => ({ ...r, value: Number(r.value) })), day);
 }
 
 const utcDay = () => new Date().toISOString().slice(0, 10);

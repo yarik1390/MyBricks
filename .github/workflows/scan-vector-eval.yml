@@ -32,8 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
       - name: Mint an admin token
@@ -63,7 +63,7 @@ jobs:
           MODEL: ${{ inputs.model }}
           DISTRACTORS: ${{ inputs.distractors || '3000' }}
         run: node scripts/scan-eval/eval.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: scan-eval-report

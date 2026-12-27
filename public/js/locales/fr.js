@@ -1347,6 +1347,8 @@ export const fr = {
     risingEmptyTitle: 'Personne n’est encore en hausse',
     emptyBody: 'Rendez votre profil public et affichez votre valeur pour être le premier du classement.',
     emptyTitle: 'Aucune collection publique pour l’instant',
+    warmingBody: 'Il s’ouvre dès que {needed} collectionneurs partagent leur collection. Rendez votre profil public et affichez sa valeur pour en faire partie.',
+    warmingTitle: 'Le classement ouvre bientôt',
     you: 'Vous',
     pro: 'Pro',
     setsOther: '{count} sets',
