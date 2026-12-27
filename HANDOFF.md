@@ -31,8 +31,8 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v670** (`https://bricksvault.app/sw.js`), Android
-  versionName follows it (1.0.670). Last merge: #262.
+- Live web version: **v671** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.671). Last merge: #264.
 - Android: production access on Google Play was granted 2026-11-09; a production
   DRAFT of 1.0.668 (versionCode 100325) was staged 2026-12-09 via the manual
   "Play production release" workflow (#255); rollout waits on the owner.
@@ -49,7 +49,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-lkeatg | Legal recheck: advisor keeps eBay-only values out of the AI, AI disclaimer in the advisor, privacy/terms (on-device AI, AI features), compliance doc (v671) | 2026-12-27 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
@@ -63,6 +62,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #264 (v671, 2026-12-27): legal recheck. Advisor prompt leaves out values resting on eBay alone (`ebayOnlyValue`), advisor shows an AI/not-financial-advice line, privacy (on-device AI) and terms (AI features) updated, compliance doc re-measured (open owner decisions listed in docs/pricing-partner-compliance.md §2a).
 - #260 (2026-12-21, worker only): sales value-check test no longer date-bound (it broke main's worker tests on 2026-12-20); value-model new-release floor also covers announced sets (future launch date or next year), so they are never valued below LEGO retail (37 of 266 were).
 - #253 (2026-12-07, worker only): Brickset Firecrawl lane reads raw HTML (no LLM extraction); unreleased sets never get reviews/old launch dates; db-hygiene scrubs invented Brickset fields (1,226 rows cleared and re-queued).
 - #251 (2026-12-07, no sw bump): catalog piece-count retail placeholder ($11 on unreleased sets) never shown or kept over real prices; Brickset MSRP > LEGO.com price; prod data healed.
