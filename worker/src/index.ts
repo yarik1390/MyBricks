@@ -62,6 +62,7 @@ import { runPriceChartingEnrich } from './jobs/pricecharting-enrich';
 import { runCommunityComps } from './jobs/community-comps';
 import { runMinifigVerify } from './jobs/minifig-verify';
 import { priceChartingBulkNeedsRetry, runPriceChartingBulkFetch } from './jobs/pricecharting-bulk';
+import { runBrickOwlPrices } from './jobs/brickowl-prices';
 import { runPriceChartingTriage } from './jobs/pricecharting-triage';
 import { importSets, importFigs } from './jobs/import-catalog';
 import { runBrickInsightsBackfill } from './jobs/brickinsights';
@@ -614,6 +615,8 @@ export default {
       case '30 4 * * *':
         await run('pricecharting-bulk-fetch', () => runPriceChartingBulkFetch(env));
         break;
+      // Brick Owl whole-catalogue prices: 2 API calls, then D1 set-based writes.
+      case '30 20 * * *': await run('brickowl-prices', () => runBrickOwlPrices(env), { timeoutMs: 10 * 60_000 }); break;
     }
     // Every job in the slot had its turn; now surface the first failure.
     runner.throwIfFailed();

@@ -1110,6 +1110,14 @@
     ]
   },
   {
+    "text": "Brick Owl",
+    "files": [
+      "lib/partner-attribution.js",
+      "methodology.html",
+      "views/portfolio-detail-market.js"
+    ]
+  },
+  {
     "text": "Brick Wrapped",
     "files": [
       "route-meta.js"
@@ -2355,6 +2363,12 @@
     "text": "Daily provider quota controls how far this advances.",
     "files": [
       "views/me-admin-config.js"
+    ]
+  },
+  {
+    "text": "Daily, whole catalogue",
+    "files": [
+      "methodology.html"
     ]
   },
   {
@@ -7423,6 +7437,12 @@
     "text": "Receive price alerts on your device even when the app is closed.",
     "files": [
       "views/me-integrations.js"
+    ]
+  },
+  {
+    "text": "Recent new-condition sale averages, used only where sold data is missing",
+    "files": [
+      "methodology.html"
     ]
   },
   {

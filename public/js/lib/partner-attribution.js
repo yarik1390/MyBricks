@@ -57,6 +57,15 @@ export const PROVIDERS = {
     isPartner: false,
     role: 'estimate',
   },
+  // Licensed 2026-12-28 (credit + link required wherever its prices, or
+  // estimates based on them, show). A named source, not a partner.
+  brickowl: {
+    id: 'brickowl',
+    name: 'Brick Owl',
+    homepage: 'https://www.brickowl.com',
+    isPartner: false,
+    role: 'modeled',
+  },
   rebrickable: {
     id: 'rebrickable',
     name: 'Rebrickable',
@@ -145,4 +154,18 @@ export function pricechartingAttributionHTML(set, { conditionBasis = 'new' } = {
 export function pricechartingSourceLinkLabel(basis) {
   if (!pricechartingContributes(basis)) return '';
   return 'PriceCharting';
+}
+
+/**
+ * Brick Owl credit for the set-detail page: renders only when the worker says
+ * Brick Owl is in this set's valuation basis (`brickowl_contributes`). Links to
+ * Brick Owl's catalogue search for the set number (no guessed product URL).
+ */
+export function brickowlAttributionHTML(set) {
+  if (!set || set.brickowl_contributes !== true) return '';
+  const setNum = String(set.set_num || '');
+  const url = /^[0-9A-Za-z-]+$/.test(setNum)
+    ? `https://www.brickowl.com/search/catalog?query=${encodeURIComponent(setNum)}`
+    : PROVIDERS.brickowl.homepage;
+  return `<span class="pc-attribution bo-attribution"><a href="${escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer">${escapeHtmlAttr(t('market.boAttribution'))} →</a></span>`;
 }

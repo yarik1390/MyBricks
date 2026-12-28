@@ -1829,6 +1829,7 @@ Object.assign(de.market, {
   pcAttributionNew: 'Neuware-Zustand bewertet mit PriceCharting',
   pcAttributionUsed: 'Gebraucht-Zustand bewertet mit PriceCharting',
   pcAttributionHomepage: ' — Quell-Startseite: pricecharting.com',
+  boAttribution: 'Enthält Preise von Brick Owl',
   estimatedNotRealized: 'Geschätzter Wert — kein realisierter Erlös',
   historySnapshotNote: 'Tägliche Mischwert-Schnappschüsse, keine Rohdaten einzelner Quellen',
   sourcesGeneric: 'Datenquellen & Partner',

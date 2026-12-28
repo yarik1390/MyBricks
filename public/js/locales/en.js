@@ -2099,6 +2099,7 @@ Object.assign(en.market, {
   pcAttributionNew: 'New condition valued with PriceCharting',
   pcAttributionUsed: 'Used condition valued with PriceCharting',
   pcAttributionHomepage: ' — source homepage: pricecharting.com',
+  boAttribution: 'Includes Brick Owl prices',
   estimatedNotRealized: 'Estimated value — not realized proceeds',
   historySnapshotNote: 'Daily blend snapshots, not raw per-source feeds',
   sourcesGeneric: 'Data sources & partners',

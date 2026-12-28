@@ -16,6 +16,7 @@ import { runBrickInsightsBackfill } from '../jobs/brickinsights';
 import { runBlendRecomputeBackfill } from '../jobs/recompute-blends';
 import { runPriceChartingEnrich } from '../jobs/pricecharting-enrich';
 import { runPriceChartingBulk, runPriceChartingBulkFetch } from '../jobs/pricecharting-bulk';
+import { runBrickOwlPrices } from '../jobs/brickowl-prices';
 import { runPriceChartingTriage } from '../jobs/pricecharting-triage';
 import { indexMissingAlts } from '../lib/build-alts';
 import { runMinifigVerify } from '../jobs/minifig-verify';
@@ -1043,6 +1044,7 @@ const JOB_LIMITS: Record<string, number> = {
   'snapshot-set-values': 1,
   'community-comps': 1,
   'pricecharting-bulk-fetch': 1,
+  'brickowl-prices': 1,
   'pricecharting-verify-drain': 400,
   'pricecharting-triage': 1000,
   'build-alts-index': 40,
@@ -1130,6 +1132,9 @@ app.post('/jobs/:job', async (c) => {
       // no limit override applies; the job self-paces.
       const bulk = await runPriceChartingBulkFetch(c.env);
       result = { ...bulk };
+    } else if (job === 'brickowl-prices') {
+      // Daily Brick Owl bulk import (20:30 cron). 2 calls of a 6/day quota.
+      result = { ...(await runBrickOwlPrices(c.env)) };
     } else if (job === 'pricecharting-triage') {
       // Settles the "Quarantined source matches" queue (hourly cron). ?dry_run=1
       // returns every decision without writing; ?all=1 rescans past the cursor.

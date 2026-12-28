@@ -45,6 +45,8 @@ export interface Env {
   /** Optional override for this Worker's public origin (email unsubscribe links). */
   API_PUBLIC_URL?: string;
   BRICKSET_API_KEY: string;
+  /** Brick Owl API key (daily whole-catalogue price import, jobs/brickowl-prices.ts). */
+  BRICKOWL_API_KEY?: string;
   /** Set to "0" for an emergency rollback; enabled for ordinary shared scans by default. */
   BRICKOGNIZE_ENABLED?: string;
   EBAY_APP_ID?: string;

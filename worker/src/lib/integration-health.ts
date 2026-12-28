@@ -28,6 +28,7 @@ export type IntegrationName =
   | 'zenrows'
   | 'exa'
   | 'pricecharting'
+  | 'brickowl'
   | 'amazon';
 
 export type IntegrationStatus = 'ok' | 'degraded' | 'down' | 'unknown' | 'unconfigured';
@@ -319,6 +320,14 @@ export const INTEGRATION_DEFINITIONS: Record<IntegrationName, IntegrationDefinit
     used_by: ['set valuation (sealed/complete/loose sold comps)', 'liquidity (sales-volume)'],
     notes: 'Aggregated eBay closed-auction comps (sealed/complete/loose + yearly sales volume) — the sold-comp replacement for eBay\'s retired Marketplace Insights API. VERIFIED-ONLY: signals flow solely from pricing_source_map rows proven by unique UPC (weekly bulk CSV) or cross-source price agreement (daily pricecharting-verify); unverified mappings stay quarantined. Collapses into the ebay_market family. The bulk CSV needs the Legendary tier (PRICECHARTING_PRO).',
     recommended_action: 'Add PRICECHARTING_TOKEN as a Worker secret; set PRICECHARTING_PRO=1 on the Legendary tier so the weekly bulk CSV refreshes the whole catalog in one download.',
+  },
+  brickowl: {
+    label: 'Brick Owl',
+    configured: (env) => !!env.BRICKOWL_API_KEY?.trim(),
+    required_secrets: ['BRICKOWL_API_KEY'],
+    used_by: ['set valuation (new-condition market price for sets without sold comps)'],
+    notes: 'Daily whole-catalogue import (catalog/id_list + catalog/price_history_bulk, 2 calls/day; quotas 100 and 6). 6-month new average (2-year when no 6-month), GBP converted to USD, stored as a modeled signal in the brickowl family. Permission (email 2026-12-28) requires Swaps to stay removed and a Brick Owl link wherever its prices or estimates based on them show. Images not licensed.',
+    recommended_action: 'Add BRICKOWL_API_KEY (brickowl.com/user/api_keys) as a GitHub secret, then run Deploy Brickvault with push_secrets.',
   },
   amazon: {
     label: 'Amazon Creators API',
