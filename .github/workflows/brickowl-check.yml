@@ -30,7 +30,7 @@ jobs:
           SQL="SELECT set_num, category, retired, year, blended_value, blended_confidence,
                       COALESCE(NULLIF(bl_new_value,0), NULLIF(pc_new_value,0), NULLIF(ebay_new_value,0)) AS sold_anchor
                FROM lego_sets"
-          curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}/query" \
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}/query" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
             --data "$(jq -n --arg sql "$SQL" '{sql:$sql}')" \
             | jq '.result[0].results' > "$RUNNER_TEMP/our-sets.json"
