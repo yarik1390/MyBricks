@@ -31,8 +31,11 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v673** (`https://bricksvault.app/sw.js`), Android
-  versionName follows it (1.0.673). Last merges: #268, #269, #263.
+- Live web version: **v674** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.674). Last merges: #272, #271, #268.
+- Brick Owl prices are ON (licensed 2026-12-28 while Swaps stays off): daily
+  `brickowl-prices` job 20:30 UTC, `BRICKOWL_API_KEY` Worker secret, source
+  tuning switch `brickowl`. First run 2026-12-28 OK.
 - Swaps are OFF (2026-12-28, Brick Owl API condition): `SWAPS_ENABLED = "0"` in
   `worker/wrangler.toml` refuses every `/api/swaps` call (404 `swaps_off`), and
   `public/js/lib/swaps-feature.js` hides the screen. Swap data is kept. Do not
@@ -53,7 +56,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-b3qli4 | Brick Owl prices: jobs/brickowl-prices.ts (cron 30 20), market-sources retired/relicensed filter, partner-attribution.js, methodology + data-partners, sw v674 | 2026-12-28 | PR open |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
@@ -67,6 +69,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #272 (v674, 2026-12-28): Brick Owl prices. Daily job stores the 6-month new average (2-year when none) as a modeled `brickowl_history` signal (prices sets without sold data, never moves sold-backed headlines); set page "Includes Brick Owl prices" link, methodology + data page credit. #269/#271: manual "Brick Owl coverage check" workflow (counts only).
 - #268 (v673, 2026-12-28): swaps switched off on the server and in the app, data kept; Terms/Privacy say so. e2e serves the switch on to keep the dormant screen covered.
 - #263 (v672, 2026-12-27): Price It picks retail sets from four price bands ($20-1,500, no classroom/BrickLink Designer/gear themes, pool ordered by set number); leaderboard returns `warming_up` until `LEADERBOARD_MIN_PUBLIC` (default 5) public collectors; CI actions moved to Node 24 majors, Play upload `tracks`; Android unit tests fetch Maven Central jars from Google's mirror (Maven Central 429s runners).
 - #265 (2026-12-27, worker only): value model trains on real retail only (not the piece-count placeholder; placeholder-only sets keep the mixed fit); Gear/Books get no model estimate; a bundle worth under half its retail (game/clog with a bonus figure) gets no contents value; a lone sold family on a set <=3 years old that the model puts 1.6x away is low + source_conflict. BrickLink source still OFF.
