@@ -65,6 +65,13 @@ jobs:
           curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}/query" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
             --data "$(jq -n --arg sql "$SQL" '{sql:$sql}')" | jq '.result[0].results[0]'
+          # Set numbers only (no prices), so a live read can confirm what users see.
+          SAMPLE="SELECT ls.set_num, (COALESCE(ls.blended_value,0)<=0) AS unpriced FROM pricing_signals ps JOIN lego_sets ls ON ls.set_num=ps.set_num
+                  WHERE ps.source='brickowl_history' AND ps.match_status='verified'
+                    AND (COALESCE(ls.blended_value,0)<=0 OR ls.blended_confidence='estimated') ORDER BY random() LIMIT 120"
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}/query" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
+            --data "$(jq -n --arg sql "$SAMPLE" '{sql:$sql}')" | jq -r '.result[0].results[] | "SAMPLE \(.set_num) \(.unpriced)"'
 
       - name: GBP to USD rate (ECB via Frankfurter)
         if: inputs.mode != 'impact'
