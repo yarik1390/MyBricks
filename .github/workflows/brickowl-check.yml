@@ -30,7 +30,7 @@ jobs:
           SQL="SELECT set_num, category, retired, year, blended_value, blended_confidence,
                       COALESCE(NULLIF(bl_new_value,0), NULLIF(pc_new_value,0), NULLIF(ebay_new_value,0)) AS sold_anchor
                FROM lego_sets"
-          curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}/query" \
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}/query" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
             --data "$(jq -n --arg sql "$SQL" '{sql:$sql}')" \
             | jq '.result[0].results' > "$RUNNER_TEMP/our-sets.json"
@@ -38,7 +38,7 @@ jobs:
 
       - name: GBP to USD rate (ECB via Frankfurter)
         run: |
-          RATE=$(curl -fsS "https://api.frankfurter.app/latest?from=GBP&to=USD" | jq -r '.rates.USD' || echo 1.27)
+          RATE=$(curl -fsSL "https://api.frankfurter.dev/v1/latest?base=GBP&symbols=USD" | jq -r '.rates.USD' || echo 1.27)
           echo "GBP_USD=${RATE:-1.27}" >> "$GITHUB_ENV"
 
       - name: Compare with Brick Owl (counts only)

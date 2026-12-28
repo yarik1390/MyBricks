@@ -64,9 +64,24 @@ const addIds = (boid, ids) => {
     }
   }
 };
-const entries = Array.isArray(idList) ? idList : idList && typeof idList === 'object' ? Object.entries(idList).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? { boid: k, ...v } : { boid: k, ids: v })) : [];
-for (const e of entries) addIds(e.boid, e.ids ?? e.id ?? e.set_number);
-console.log(`id_list: response shape ${describe(idList)}, first entry ${describe(entries[0])}; mapped ${setsByBoid.size} BOIDs to set numbers`);
+// Live shape (2026-12-28): { boids: { "<boid>": <ids> } }. <ids> may be a string, a list of
+// strings, a list of { id, type } objects, or an object keyed by id type; accept them all.
+const looksLikeSetNo = (x) => /^[0-9A-Za-z]+(-\d+)?$/.test(x);
+function collectIds(v, typeHint, outIds) {
+  if (v == null) return;
+  if (typeof v === 'string' || typeof v === 'number') { if (!typeHint || /set/i.test(typeHint)) outIds.push(String(v)); return; }
+  if (Array.isArray(v)) { for (const x of v) collectIds(x, typeHint, outIds); return; }
+  if (typeof v === 'object') {
+    if ('id' in v) { collectIds(v.id, v.type || v.id_type || typeHint, outIds); return; }
+    for (const [k, x] of Object.entries(v)) collectIds(x, /^\d+$/.test(k) ? typeHint : k, outIds);
+  }
+}
+const root = idList && typeof idList === 'object' && !Array.isArray(idList) && idList.boids ? idList.boids : idList;
+const entries = Array.isArray(root) ? root.map((e) => [e.boid, e.ids ?? e.id ?? e.set_number]) : root && typeof root === 'object' ? Object.entries(root) : [];
+const pairs = entries.map(([k, v]) => { const ids = []; collectIds(v, null, ids); return [String(k), ids]; });
+for (const [boid, ids] of pairs) addIds(boid, ids.filter(looksLikeSetNo));
+const sample = entries[0]?.[1];
+console.log(`id_list: response shape ${describe(idList)}, first value ${describe(sample)}${Array.isArray(sample) ? ' of ' + describe(sample[0]) : ''}; mapped ${setsByBoid.size} BOIDs to set numbers`);
 
 // 2) Whole-catalogue price history
 const csv = parseCsv(await call('catalog/price_history_bulk', { type: 'set' }));
@@ -74,6 +89,17 @@ const header = csv.shift() || [];
 console.log(`price_history_bulk: ${csv.length} rows; columns: ${header.join(', ')}`);
 const col = (name) => header.indexOf(name);
 const iBoid = col('boid');
+// The id_list map could be keyed by BOID or by set number. Pick the direction whose
+// BOIDs actually appear in the price CSV.
+const csvBoids = new Set(csv.map((r) => String(r[iBoid])));
+const keyHits = pairs.filter(([k]) => csvBoids.has(k)).length;
+const valueHits = pairs.filter(([, ids]) => ids.some((x) => csvBoids.has(x))).length;
+console.log(`id_list keys found as CSV BOIDs: ${keyHits}; values found as CSV BOIDs: ${valueHits}`);
+if (valueHits > keyHits) {
+  setsByBoid.clear();
+  for (const [setNo, boids] of pairs) for (const b of boids) addIds(b, [setNo]);
+  console.log(`using set-number -> BOID direction; mapped ${setsByBoid.size} BOIDs`);
+}
 const pick = ['6months_average_new', '2year_average_new', 'current_average_new', '6months_average_used', 'current_total_lots_new', '6months_qty_average_new'];
 const bo = new Map(); // set_num -> { field: number }
 for (const r of csv) {
