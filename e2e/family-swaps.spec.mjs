@@ -34,6 +34,22 @@ test('family vault: join with a code, then see the combined vault and filter sha
   await expect(page.locator('.bv-family__set')).toContainText('You, Alex ×2');
 });
 
+// Swaps are switched off for now (lib/swaps-feature.js, SWAPS_ENABLED=0 on the
+// Worker). The dormant screen keeps its coverage: these tests serve the switch
+// module turned on. The first test checks the switched-off app.
+const swapsOn = (page) => page.route('**/js/lib/swaps-feature.js', route => route.fulfill({
+  contentType: 'application/javascript', body: 'export const SWAPS_ENABLED = true;',
+}));
+
+test('swaps switched off: Me has no Swaps row and old swap links open Me', async ({ page }) => {
+  await page.goto('/#/me', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('Family vault')).toBeVisible();
+  await expect(page.getByText('Trade sets with collectors who match your wishlist')).toHaveCount(0);
+  await page.goto('/#/swaps?chat=7');
+  await expect(page).toHaveURL(/#\/me$/);
+  await expect(page.locator('#swapsPage')).toHaveCount(0);
+});
+
 test('swaps: a match leads to a swap request with both sides and a note', async ({ page }) => {
   await page.route('**/api/swaps', route => route.fulfill({ json: {
     open: true, has_handle: true,
@@ -41,6 +57,7 @@ test('swaps: a match leads to a swap request with both sides and a note', async 
     matches: [{ handle: 'ann', name: 'Ann', they_have: [{ set_num: '6086-1', name: 'Black Knight Castle' }], they_want: [{ set_num: '10497-1', name: 'Galaxy Explorer' }] }],
     requests: [],
   } }));
+  await swapsOn(page);
   let sent = null;
   await page.route('**/api/swaps/requests', route => { sent = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { ok: true, id: 1 } }); });
   await page.goto('/#/swaps');
@@ -64,6 +81,7 @@ const acceptedRequest = {
 };
 
 test('swaps: chat on an accepted swap, warn before sharing contact details, then delete it', async ({ page }) => {
+  await swapsOn(page);
   let deleted = false;
   const posts = [];
   await page.route('**/api/swaps', route => route.fulfill({ json: {

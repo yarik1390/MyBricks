@@ -141,6 +141,8 @@ export interface Env {
   // On by default once the key is set. Set FIRECRAWL_ENABLED=0 to pause without removing the key.
   FIRECRAWL_API_KEY?: string;
   FIRECRAWL_ENABLED?: string;
+  // Member-to-member swaps (routes/swaps.ts). Only "1" turns them on; off since 2026-12-28.
+  SWAPS_ENABLED?: string;
   // Per-day Firecrawl CREDIT ceiling override (credits, not scrapes). Raise for
   // the one-time bootstrap; defaults to the api-quota cap otherwise.
   FIRECRAWL_DAILY_CREDITS?: string;

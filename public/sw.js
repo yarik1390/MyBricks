@@ -1,5 +1,5 @@
 // Bump VERSION on every deploy that changes cached assets.
-const VERSION = "v672";
+const VERSION = "v673";
 const STATIC_CACHE = `brickvault-static-${VERSION}`;
 const API_CACHE = `brickvault-api-${VERSION}`;
 // Cross-origin product images live in their own UNVERSIONED, bounded cache:
@@ -92,6 +92,7 @@ const STATIC_ASSETS = [
   '/js/lib/push-delivery.js',
   '/js/lib/deep-links.js',
   '/js/lib/scan-features.js',
+  '/js/lib/swaps-feature.js',
   '/js/lib/pdf-writer.js',
   '/js/lib/insurance-report.js',
   '/js/lib/minifig-holding.js',

@@ -90,6 +90,23 @@ describe('family vault', () => {
   });
 });
 
+describe('swaps off switch', () => {
+  it('refuses every swaps call while SWAPS_ENABLED is not "1" and keeps stored swaps', async () => {
+    await db.prepare(`INSERT INTO swap_requests (from_user, to_user, give_sets, get_sets, status) VALUES ('ann', 'bob', '["6086-1"]', '[]', 'pending')`).run();
+    const off = { ...(env as any), SWAPS_ENABLED: '0' };
+    const token = await jwt('ann');
+    for (const [method, path] of [['GET', '/'], ['POST', '/prefs'], ['POST', '/requests'], ['GET', '/requests/1/messages'], ['DELETE', '/requests/1']]) {
+      const res = await swapsRoute.fetch(new Request(`http://local${path}`, {
+        method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined,
+      }), off, ctx);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as any).code).toBe('swaps_off');
+    }
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM swap_requests').first()).toEqual({ n: 1 });
+    expect((await swaps('ann', 'GET', '/')).status).toBe(200);
+  });
+});
+
 describe('swap matching', () => {
   beforeEach(async () => {
     await db.batch([

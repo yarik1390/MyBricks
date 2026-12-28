@@ -163,6 +163,11 @@ AI_GATEWAY_ID = "brickvault"
 # switches every Firecrawl lane off (firecrawlEnabled) so no credits are booked
 # and Admin stops reporting it. The lane code stays dormant behind the switch.
 FIRECRAWL_ENABLED = "0"
+# Swaps are OFF (Iaroslav, 2026-12-28): Brick Owl allows its price API only if
+# BricksVault has no member-to-member trading. Every /api/swaps call answers
+# 404 swaps_off; swap data is kept. "1" brings them back (also flip
+# SWAPS_ENABLED in public/js/lib/swaps-feature.js).
+SWAPS_ENABLED = "0"
 # Pricing v3 reads at 100% (flipped pre-launch with zero users — no live
 # portfolios to protect). Set back to "0" for instant rollback to legacy reads.
 PRICING_V3_READ_PERCENT = "100"

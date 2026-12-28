@@ -31,6 +31,18 @@ import { appBaseUrl } from '../lib/app-url';
 // DELETE /people/:handle           undo hide/block
 // POST   /people/:handle/report    { reason, details?, request_id? }  report and block
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+/** Swaps run only while SWAPS_ENABLED is "1" (wrangler.toml). Off since 2026-12-28. */
+export const swapsEnabled = (env: Pick<Env, 'SWAPS_ENABLED'>): boolean => env.SWAPS_ENABLED === '1';
+
+// While swaps are off every call is refused before auth, so no request, chat
+// message, match or push goes out, including from older app builds that still
+// show the Swaps screen. Stored swaps, chats and blocks are kept untouched;
+// account deletion (routes/me.ts) still erases a user's swap rows.
+app.use('*', async (c, next) => {
+  if (!swapsEnabled(c.env)) return c.json({ error: 'Swaps are switched off for now.', code: 'swaps_off' }, 404);
+  return next();
+});
 app.use('*', requireMember);
 
 export const MAX_PENDING_OUT = 10;
