@@ -1823,6 +1823,7 @@ Object.assign(fr.market, {
   pcAttributionNew: 'État neuf évalué avec PriceCharting',
   pcAttributionUsed: "État d'occasion évalué avec PriceCharting",
   pcAttributionHomepage: " — page d'accueil de la source : pricecharting.com",
+  boAttribution: 'Inclut les prix de Brick Owl',
   estimatedNotRealized: 'Valeur estimée — pas un produit encaissé',
   historySnapshotNote: 'Instantanés quotidiens du mélange, pas des flux bruts par source',
   sourcesGeneric: 'Sources de données & partenaires',

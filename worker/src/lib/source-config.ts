@@ -25,7 +25,7 @@ export interface SourceTuning {
 
 export type SourceName =
   | 'bricklink' | 'ebay' | 'brickeconomy'
-  | 'pricecharting' | 'firecrawl' | 'brightdata' | 'decodo' | 'zenrows' | 'amazon';
+  | 'pricecharting' | 'brickowl' | 'firecrawl' | 'brightdata' | 'decodo' | 'zenrows' | 'amazon';
 
 export const DEFAULT_SOURCE_CONFIG: Record<SourceName, SourceTuning> = {
   bricklink:     { enabled: true,  weight: 1.0,  dailyCap: 4000, refreshDays: 14 },
@@ -40,6 +40,9 @@ export const DEFAULT_SOURCE_CONFIG: Record<SourceName, SourceTuning> = {
   // collapses into the ebay_market family, so it corroborates BrickLink without
   // double-counting as an extra independent family alongside real eBay comps.
   pricecharting: { enabled: true,  weight: 1.0,  dailyCap: 500,  refreshDays: 14 },
+  // Daily whole-catalogue import (2 calls). Licensed 2026-12-28 on condition
+  // that Swaps stays removed; credit + link required where it contributes.
+  brickowl:      { enabled: true,  weight: 1.0,  dailyCap: 6,    refreshDays: 1 },
   // RETIRED: BrickPicker was removed (public-display terms never granted). Its
   // absence from DEFAULT_SOURCE_CONFIG is deliberate — merge() only iterates
   // these keys, so a stale `brickpicker` entry left in app_settings is ignored

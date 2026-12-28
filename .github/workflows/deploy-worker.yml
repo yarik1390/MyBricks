@@ -492,6 +492,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ADMIN_USER_ID: ${{ secrets.ADMIN_USER_ID }}
           BRICKSET_API_KEY: ${{ secrets.BRICKSET_API_KEY }}
+          BRICKOWL_API_KEY: ${{ secrets.BRICKOWL_API_KEY }}
           BRICKLINK_CONSUMER_KEY: ${{ secrets.BRICKLINK_CONSUMER_KEY }}
           BRICKLINK_CONSUMER_SECRET: ${{ secrets.BRICKLINK_CONSUMER_SECRET }}
           BRICKLINK_TOKEN: ${{ secrets.BRICKLINK_TOKEN }}
@@ -533,6 +534,7 @@ jobs:
           put_optional SUPABASE_SERVICE_ROLE_KEY "${SUPABASE_SERVICE_ROLE_KEY}"
           put ADMIN_USER_ID             "${ADMIN_USER_ID}"
           put_optional BRICKSET_API_KEY "${BRICKSET_API_KEY}"
+          put_optional BRICKOWL_API_KEY "${BRICKOWL_API_KEY}"
           put_optional BRICKLINK_CONSUMER_KEY "${BRICKLINK_CONSUMER_KEY}"
           put_optional BRICKLINK_CONSUMER_SECRET "${BRICKLINK_CONSUMER_SECRET}"
           put_optional BRICKLINK_TOKEN "${BRICKLINK_TOKEN}"

@@ -111,6 +111,9 @@ crons = [
   # sat behind a Sunday gate inside the 04:00 slot; its own slot keeps that
   # heavy invocation from having to carry it.
   "30 4 * * *",
+  # Brick Owl whole-catalogue price import (2 calls/day; their data refreshes
+  # once every 24h). Licensed 2026-12-28 on condition that Swaps stays removed.
+  "30 20 * * *",
   # Minifig identity verification: price-agreement settling of ambiguous
   # Rebrickable->BrickLink name matches (minifig_bl_candidates queue).
   "0 16 * * *",

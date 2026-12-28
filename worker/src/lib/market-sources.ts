@@ -469,12 +469,24 @@ export function resetSourceWeightMultipliers(): void {
 /** Providers retired from the pricing engine. Their signals are filtered out at
  *  read time so residual rows can never influence a valuation. */
 export const RETIRED_PRICING_SOURCES: readonly string[] = ['brickpicker', 'brickowl', 'stockx'];
+/** Exact source names exempt from RETIRED_PRICING_SOURCES. Brick Owl returned
+ *  under licence on 2026-12-28 (jobs/brickowl-prices.ts) as `brickowl_history`;
+ *  rows from the 2026 integration retired on 2026-09-25 stay filtered out. */
+export const RELICENSED_PRICING_SOURCES: readonly string[] = ['brickowl_history'];
+
+function isRetiredSignal(signal: { source: string; provider_family?: string }): boolean {
+  const source = signal.source.toLowerCase();
+  if (RELICENSED_PRICING_SOURCES.includes(source)) return false;
+  return RETIRED_PRICING_SOURCES.some((retired) =>
+    signal.provider_family?.toLowerCase() === retired || source.startsWith(retired));
+}
 
 function sourceOwner(signal: PricingSignal): string {
   if (signal.source.startsWith('bricklink')) return 'bricklink';
   if (signal.source.startsWith('ebay')) return 'ebay';
   if (signal.source.startsWith('brickeconomy')) return 'brickeconomy';
   if (signal.source.startsWith('pricecharting')) return 'pricecharting';
+  if (signal.source.startsWith('brickowl')) return 'brickowl';
   if (signal.source.startsWith('stockx')) return 'stockx';
   return signal.source;
 }
@@ -513,8 +525,7 @@ export function valueMarketSignals(
   history?: BlendHistory,
 ): ValuationStateV3 {
   // Preserve sample_count; family independence has its own explicit field.
-  const active = signals.filter((signal) => !RETIRED_PRICING_SOURCES.some((source) =>
-    signal.provider_family?.toLowerCase() === source || signal.source.toLowerCase().startsWith(source)));
+  const active = signals.filter((signal) => !isRetiredSignal(signal));
   return valueSignalsV3(condition, deduplicatePricingSignals(active), history);
 }
 
@@ -977,6 +988,10 @@ function enrichSetRecordInner<T extends Record<string, unknown>>(row: T, history
       (usedState.basis.some(family =>
         family.sources.some(source => /^pricecharting(?:_|$)/.test(String(source))))),
     pricecharting_item_id: typeof row.__pricecharting_item_id === 'string' && /^\d+$/.test(row.__pricecharting_item_id) ? row.__pricecharting_item_id : null,
+    // Brick Owl licence (2026-12-28): credit with a link wherever its prices, or
+    // estimates based on them, show. True when its family is in either basis.
+    brickowl_contributes: [...newState.basis, ...usedState.basis].some(family =>
+      family.provider_family === 'brickowl' || family.sources.some(source => /^brickowl(?:_|$)/.test(String(source)))),
   } as unknown as T;
 }
 
@@ -1106,7 +1121,8 @@ async function loadNormalizedSignals(db: D1Database, setNums: string[], strict =
     // may survive in pricing_signals from an earlier release, and a retired
     // source must never influence a valuation even then.
     const retiredPatterns = RETIRED_PRICING_SOURCES.map((s) => `${s}%`);
-    const retiredClause = retiredPatterns.map(() => 'source NOT LIKE ?').join(' AND ');
+    const relicensed = RELICENSED_PRICING_SOURCES.map(() => '?').join(',');
+    const retiredClause = `(source IN (${relicensed}) OR (${retiredPatterns.map(() => 'source NOT LIKE ?').join(' AND ')}))`;
     const { results } = await db.prepare(`
       SELECT set_num, source, source_item_id, provider_family, condition, signal_type, currency,
              value, low, high, sample_count, sales_volume, source_observed_at,
@@ -1115,7 +1131,7 @@ async function loadNormalizedSignals(db: D1Database, setNums: string[], strict =
       WHERE set_num IN (${placeholders})
         AND match_status IN ('verified','manual')
         AND ${retiredClause}
-    `).bind(...setNums, ...retiredPatterns).all<Record<string, unknown>>();
+    `).bind(...setNums, ...RELICENSED_PRICING_SOURCES, ...retiredPatterns).all<Record<string, unknown>>();
     for (const row of results) {
       const setNum = String(row.set_num);
       const signal: MarketPricingSignal = {

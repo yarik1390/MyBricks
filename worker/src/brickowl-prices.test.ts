@@ -1,0 +1,133 @@
+/// <reference types="@cloudflare/vitest-pool-workers/types" />
+import { env } from 'cloudflare:test';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { extractNewPrices, mapBoidsToSets, parseCsv, runBrickOwlPrices, BRICKOWL_SOURCE } from './jobs/brickowl-prices';
+import { valueMarketSignals } from './lib/market-sources';
+import { applyTestTables } from './test-schema';
+
+const db = (env as any).DB as D1Database;
+
+const CSV_HEADER = 'boid,current_total_lots_new,2year_average_new,6months_average_new,6months_average_used';
+
+function fakeFetch(idList: unknown, csv: string, calls: string[] = []): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    calls.push(url.pathname);
+    if (url.pathname.endsWith('/catalog/id_list')) return new Response(JSON.stringify(idList));
+    if (url.pathname.endsWith('/catalog/price_history_bulk')) return new Response(csv);
+    return new Response('not found', { status: 404 });
+  }) as typeof fetch;
+}
+
+describe('Brick Owl parsing', () => {
+  it('parses quoted CSV fields', () => {
+    expect(parseCsv('a,b\n"1,5","x ""y"""\r\n')).toEqual([['a', 'b'], ['1,5', 'x "y"']]);
+  });
+
+  it('maps BOIDs to set numbers one-to-one and drops ambiguous pairs', () => {
+    const { map, ambiguous } = mapBoidsToSets(JSON.stringify({ boids: {
+      '100': ['75192-1'],
+      '101': ['10179'], // bare number -> -1
+      '102': ['6000-1', '6000-2'], // one BOID, two sets
+      '103': ['7000-1'],
+      '104': ['7000-1'], // one set, two BOIDs
+    } }));
+    expect(map.get('100')).toBe('75192-1');
+    expect(map.get('101')).toBe('10179-1');
+    expect(map.has('102')).toBe(false);
+    expect(map.has('103') || map.has('104')).toBe(false);
+    expect(ambiguous).toBe(3);
+  });
+
+  it('takes the 6-month new average, else the 2-year one, by header name', () => {
+    const map = new Map([['100', '75192-1'], ['101', '10179-1'], ['102', '1-1']]);
+    const csv = `${CSV_HEADER}\n100,12,610,600,400\n101,3,2500,,\n102,0,,,50\n999,1,5,5,5\n`;
+    const { prices, rows } = extractNewPrices(csv, map);
+    expect(rows).toBe(4);
+    expect(prices).toEqual([
+      { setNum: '75192-1', boid: '100', gbp: 600, window: 'six_month', lotsNew: 12 },
+      { setNum: '10179-1', boid: '101', gbp: 2500, window: 'two_year', lotsNew: 3 },
+    ]);
+  });
+});
+
+describe('runBrickOwlPrices', () => {
+  beforeEach(async () => {
+    await applyTestTables(db, ['lego_sets', 'pricing_signals', 'app_settings', 'integration_health', 'user_collection', 'user_wishlist']);
+    await db.batch([
+      db.prepare(`INSERT INTO lego_sets (set_num, name, brickset_msrp) VALUES ('75192-1', 'Falcon', 849.99)`),
+      db.prepare(`INSERT INTO lego_sets (set_num, name) VALUES ('10179-1', 'Old Falcon')`),
+      db.prepare(`INSERT INTO lego_sets (set_num, name, brickset_msrp) VALUES ('30001-1', 'Polybag', 3.99)`),
+    ]);
+  });
+
+  it('skips without a key and makes no calls', async () => {
+    const calls: string[] = [];
+    const r = await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: '' }, fakeFetch({}, '', calls));
+    expect(r.skipped).toMatch(/not set/);
+    expect(calls).toEqual([]);
+  });
+
+  it('writes one modeled brickowl signal per matched set, in USD, and quarantines absurd values', async () => {
+    const calls: string[] = [];
+    const idList = { boids: { '100': ['75192-1'], '101': ['10179-1'], '102': ['30001-1'], '103': ['99999-1'] } };
+    // 30001-1: £400 on a $3.99 polybag is held back; 99999-1 is not in our catalogue.
+    const csv = `${CSV_HEADER}\n100,12,610,600,400\n101,3,2500,,\n102,1,400,400,\n103,1,10,10,\n`;
+    const r = await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'k' }, fakeFetch(idList, csv, calls));
+    expect(calls).toEqual(['/v1/catalog/id_list', '/v1/catalog/price_history_bulk']);
+    expect(r.ok).toBe(true);
+    expect(r.staged).toBe(4);
+    const rows = (await db.prepare(`SELECT * FROM pricing_signals ORDER BY set_num`).all<any>()).results;
+    expect(rows.map((x) => x.set_num)).toEqual(['10179-1', '30001-1', '75192-1']);
+    for (const row of rows) {
+      expect(row.source).toBe(BRICKOWL_SOURCE);
+      expect(row.provider_family).toBe('brickowl');
+      expect(row.signal_type).toBe('modeled');
+      expect(row.condition).toBe('new_sealed');
+      expect(row.currency).toBe('USD');
+    }
+    const falcon = rows.find((x) => x.set_num === '75192-1');
+    expect(falcon.value).toBeCloseTo(600 * (r.gbpUsd as number), 0);
+    expect(falcon.match_status).toBe('verified');
+    expect(JSON.parse(falcon.flags_json)).toEqual(['six_month']);
+    expect(rows.find((x) => x.set_num === '10179-1').match_status).toBe('verified');
+    expect(rows.find((x) => x.set_num === '30001-1').match_status).toBe('quarantined');
+  });
+
+  it('drops a set Brick Owl stops pricing on the next run', async () => {
+    const idList = { boids: { '100': ['75192-1'], '101': ['10179-1'] } };
+    await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'k' }, fakeFetch(idList, `${CSV_HEADER}\n100,1,600,600,\n101,1,2500,2500,\n`));
+    await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'k' }, fakeFetch(idList, `${CSV_HEADER}\n100,1,600,600,\n`));
+    const rows = (await db.prepare(`SELECT set_num FROM pricing_signals`).all<any>()).results;
+    expect(rows.map((x) => x.set_num)).toEqual(['75192-1']);
+  });
+
+  it('never prints the key in an error', async () => {
+    const failing = (async () => new Response('bad key secret-key-123', { status: 401 })) as typeof fetch;
+    await expect(runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'secret-key-123' }, failing))
+      .rejects.toThrow(/HTTP 401: bad key \*\*\*/);
+  });
+});
+
+describe('Brick Owl in the blend', () => {
+  const now = new Date().toISOString();
+  const bo = { source: BRICKOWL_SOURCE, provider_family: 'brickowl', condition: 'new_sealed' as const, signal_type: 'modeled' as const, currency: 'USD', value: 120, match_status: 'verified' as const, checked_at: now };
+
+  it('prices a set that has nothing else, at low confidence', () => {
+    const state = valueMarketSignals('new_sealed', [bo]);
+    expect(state.fair_value).toBe(120);
+    expect(state.confidence).toBe('low');
+  });
+
+  it('does not move a headline backed by sold comps', () => {
+    const sold = { source: 'bricklink_new', provider_family: 'bricklink', condition: 'new_sealed' as const, signal_type: 'sold' as const, currency: 'USD', value: 100, sample_count: 12, match_status: 'verified' as const, checked_at: now, source_observed_at: now };
+    const state = valueMarketSignals('new_sealed', [sold, bo]);
+    expect(state.fair_value).toBe(100);
+    expect(state.basis.some((b) => b.provider_family === 'brickowl')).toBe(true);
+  });
+
+  it('still filters rows from the retired 2026 Brick Owl integration', () => {
+    const old = { ...bo, source: 'brickowl_new', value: 999 };
+    expect(valueMarketSignals('new_sealed', [old]).fair_value).toBeNull();
+  });
+});
