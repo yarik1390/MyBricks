@@ -1,0 +1,122 @@
+// Brick Owl coverage check (manual, read-only). Run by .github/workflows/brickowl-check.yml.
+//
+// Inputs (env):
+//   BRICKOWL_API_KEY  Brick Owl API key (never printed)
+//   OUR_SETS_JSON     path to a JSON file: [{ set_num, category, retired, year,
+//                     blended_value, blended_confidence, sold_anchor }]
+//   GBP_USD           GBP->USD rate
+//
+// It uses two whole-catalogue calls (catalog/id_list and catalog/price_history_bulk)
+// so the check costs 2 of Brick Owl's daily calls, not one per set.
+//
+// The repository and its Actions logs are PUBLIC, so this prints only counts and
+// ratio percentiles. It never prints or saves a Brick Owl price for any set.
+import { readFileSync } from 'node:fs';
+
+const KEY = process.env.BRICKOWL_API_KEY;
+if (!KEY) { console.error('BRICKOWL_API_KEY is not set'); process.exit(1); }
+const UA = 'BricksVault-coverage-check/1.0 (+https://bricksvault.app)';
+const BASE = 'https://api.brickowl.com/v1';
+const GBP_USD = Number(process.env.GBP_USD) || 1.27;
+
+async function call(path, params) {
+  const qs = new URLSearchParams({ key: KEY, ...params });
+  const res = await fetch(`${BASE}/${path}?${qs}`, { headers: { 'User-Agent': UA } });
+  const text = await res.text();
+  if (!res.ok) {
+    // Error bodies are short messages; strip anything that looks like the key just in case.
+    throw new Error(`${path}: HTTP ${res.status} ${text.slice(0, 200).split(KEY).join('***')}`);
+  }
+  return text;
+}
+
+// Minimal RFC 4180 CSV parser.
+function parseCsv(text) {
+  const rows = []; let row = []; let f = ''; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); rows.push(row); row = []; f = '';
+    } else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+
+const describe = (v) => Array.isArray(v) ? `array(${v.length})` : v && typeof v === 'object' ? `object{${Object.keys(v).slice(0, 8).join(',')}}` : typeof v;
+
+// 1) BOID -> set numbers
+const idListRaw = await call('catalog/id_list', { type: 'Set', id_type: 'set_number' });
+let idList; try { idList = JSON.parse(idListRaw); } catch { idList = null; }
+const setsByBoid = new Map();
+const addIds = (boid, ids) => {
+  for (const x of [].concat(ids || [])) {
+    const id = typeof x === 'string' ? x : x?.id;
+    const type = typeof x === 'string' ? 'set_number' : (x?.type || 'set_number');
+    if (id && /set/i.test(type)) {
+      if (!setsByBoid.has(String(boid))) setsByBoid.set(String(boid), new Set());
+      setsByBoid.get(String(boid)).add(String(id).includes('-') ? String(id) : `${id}-1`);
+    }
+  }
+};
+const entries = Array.isArray(idList) ? idList : idList && typeof idList === 'object' ? Object.entries(idList).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? { boid: k, ...v } : { boid: k, ids: v })) : [];
+for (const e of entries) addIds(e.boid, e.ids ?? e.id ?? e.set_number);
+console.log(`id_list: response shape ${describe(idList)}, first entry ${describe(entries[0])}; mapped ${setsByBoid.size} BOIDs to set numbers`);
+
+// 2) Whole-catalogue price history
+const csv = parseCsv(await call('catalog/price_history_bulk', { type: 'set' }));
+const header = csv.shift() || [];
+console.log(`price_history_bulk: ${csv.length} rows; columns: ${header.join(', ')}`);
+const col = (name) => header.indexOf(name);
+const iBoid = col('boid');
+const pick = ['6months_average_new', '2year_average_new', 'current_average_new', '6months_average_used', 'current_total_lots_new', '6months_qty_average_new'];
+const bo = new Map(); // set_num -> { field: number }
+for (const r of csv) {
+  const sets = setsByBoid.get(String(r[iBoid]));
+  if (!sets) continue;
+  const v = {};
+  for (const p of pick) { const i = col(p); const n = i >= 0 && r[i] !== '' ? Number(String(r[i]).replace(/,/g, '')) : NaN; v[p] = Number.isFinite(n) ? n : null; }
+  for (const s of sets) bo.set(s, v);
+}
+
+// 3) Compare with our catalogue
+const ours = JSON.parse(readFileSync(process.env.OUR_SETS_JSON, 'utf8'));
+const pct = (arr, p) => { if (!arr.length) return null; const a = [...arr].sort((x, y) => x - y); return +a[Math.min(a.length - 1, Math.floor(p * a.length))].toFixed(2); };
+const groups = new Map();
+const g = (name) => { if (!groups.has(name)) groups.set(name, { sets: 0, matched: 0, sold6mNew: 0, sold2yNew: 0, askNow: 0, usedSold6m: 0, ratioVsOurValue: [], ratioVsSold: [] }); return groups.get(name); };
+for (const s of ours) {
+  const conf = s.blended_value > 0 ? (s.blended_confidence || 'unknown') : 'no value';
+  const names = ['ALL', `confidence: ${conf}`, `${s.retired ? 'retired' : 'current'}`, `era: ${!s.year ? '?' : s.year < 2000 ? '<2000' : s.year < 2015 ? '2000-14' : '2015+'}`];
+  if (s.category) names.push(`category: ${s.category}`);
+  const v = bo.get(s.set_num);
+  for (const n of names) {
+    const x = g(n); x.sets++;
+    if (!v) continue;
+    x.matched++;
+    if (v['6months_average_new'] > 0) x.sold6mNew++;
+    if (v['2year_average_new'] > 0) x.sold2yNew++;
+    if (v['current_average_new'] > 0 || v['current_total_lots_new'] > 0) x.askNow++;
+    if (v['6months_average_used'] > 0) x.usedSold6m++;
+    const boUsd = (v['6months_average_new'] || v['2year_average_new'] || 0) * GBP_USD;
+    if (boUsd > 0 && s.blended_value > 0) x.ratioVsOurValue.push(boUsd / s.blended_value);
+    if (boUsd > 0 && s.sold_anchor > 0) x.ratioVsSold.push(boUsd / s.sold_anchor);
+  }
+}
+const table = {};
+for (const [name, x] of [...groups].sort((a, b) => b[1].sets - a[1].sets)) {
+  if (x.sets < 20 && name !== 'ALL') continue;
+  table[name] = {
+    sets: x.sets, matched: x.matched, 'new sold 6m': x.sold6mNew, 'new sold 2y': x.sold2yNew, 'listed now': x.askNow, 'used sold 6m': x.usedSold6m,
+    'BO/our p25': pct(x.ratioVsOurValue, 0.25), 'BO/our median': pct(x.ratioVsOurValue, 0.5), 'BO/our p75': pct(x.ratioVsOurValue, 0.75),
+    'BO/sold median': pct(x.ratioVsSold, 0.5), 'sold pairs': x.ratioVsSold.length,
+  };
+}
+console.log(`GBP->USD ${GBP_USD}. Ratios use Brick Owl new 6-month average (2-year if no 6-month) vs our value / our sold anchor (BrickLink, PriceCharting or eBay new sold).`);
+console.table(table);
+const quota = await call('user/quota', {}).catch((e) => String(e.message));
+console.log('quota response shape:', (() => { try { return describe(JSON.parse(quota)); } catch { return 'text'; } })());
