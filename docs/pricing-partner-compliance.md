@@ -91,6 +91,30 @@ the evidence does not exist. `marketConfidence()` therefore reads the raw
 otherwise a single display change would have silently demoted a large share of
 the catalog from `high` to `medium` confidence.
 
+## 2a. Re-check 2026-12-27 (live D1)
+
+| Item | 2026-12-27 |
+|---|---|
+| PriceCharting sets with a verified signal | 9,909 |
+| ...of which no numeric product id (homepage link only) | 546 (was 4,942) |
+| BrickLink rows with a guide value | 6,031 |
+| ...fetched in the last 24h (displayable) | 0 (Store API blocked since 2026-11-26) |
+| Old eBay sold values (`ebay_new_value` / `ebay_used_value`, nothing writes them since 2026-08-18) | 3,990 / 2,283 rows on 5,304 sets; 3 sets have no other sold evidence |
+| eBay Browse asks (`ebay_ask_value`, refreshed daily) | 11,518 sets |
+| `ebay_sold_observations` | empty |
+
+Open points (owner decisions, nothing changed in the engine):
+- `jobs/train-value-model.ts` trains on every stored BrickLink NEW guide row.
+  The written OK covers display of data no more than 24h old; training on
+  older stored rows is not covered. Ask BrickLink in writing.
+- eBay's API licence (2025 revision) restricts using eBay content to model or
+  suggest prices and feeding it into generative AI without written consent.
+  Since 2026-12-27 the advisor prompt leaves out any value that rests on eBay
+  data alone (`ebayOnlyValue` in `lib/advisor-lookups.ts`). Browse asks still
+  feed the blend; ask eBay or drop them from the blend.
+- The old eBay sold values above were collected before the scraper stopped
+  and still feed the blend as stale signals.
+
 ## 3. Measured state (2026-09-20)
 
 ### BrickLink

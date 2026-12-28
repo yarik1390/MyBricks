@@ -20,6 +20,9 @@ apply from: "variables.gradle"
 allprojects {
     repositories {
         google()
+        // Google's mirror of Maven Central first: Maven Central answers CI
+        // runners with 429 Too Many Requests (Robolectric jars, 2026-12-27).
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 }

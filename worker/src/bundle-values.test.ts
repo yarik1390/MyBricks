@@ -32,7 +32,7 @@ vi.mock('./lib/http', () => ({
 vi.mock('./lib/pricing-budget', () => ({ pricingWritesAllowed: vi.fn(async () => true) }));
 vi.mock('./lib/market-sources', () => ({ recomputeBlendedValues: vi.fn(async (_db: unknown, ids: string[]) => ids.length) }));
 
-import { computeBundleValues, parseBundleItems, runBundleValues } from './jobs/bundle-values';
+import { computeBundleValues, keepBundleValue, parseBundleItems, runBundleValues } from './jobs/bundle-values';
 import { recomputeBlendedValues } from './lib/market-sources';
 
 const db = (env as any).DB as D1Database;
@@ -63,6 +63,19 @@ describe('computeBundleValues', () => {
     const out = computeBundleValues(bundles, ['S1-0'], new Map([['S1-1', 4], ['S1-2', 6]]));
     expect(out.has('S1-0')).toBe(false);
     expect(out.has('S1-14')).toBe(false);
+  });
+});
+
+describe('keepBundleValue', () => {
+  it('keeps real bundles and drops products that only carry a bonus set', () => {
+    expect(keepBundleValue(20, undefined)).toBe(true);
+    expect(keepBundleValue(20, { theme: 'City', retail: null })).toBe(true);
+    expect(keepBundleValue(60, { theme: 'City', retail: 59.99 })).toBe(true);
+    expect(keepBundleValue(30, { theme: 'City', retail: 59.99 })).toBe(true);
+    // A $69.99 video game with a promo minifigure is not worth the minifigure.
+    expect(keepBundleValue(9.8, { theme: 'Video Games', retail: 69.99 })).toBe(false);
+    // Merchandise never takes a contents value.
+    expect(keepBundleValue(40, { theme: 'Gear', retail: 25 })).toBe(false);
   });
 });
 
@@ -104,5 +117,14 @@ describe('runBundleValues', () => {
     const again = await runBundleValues(env as any);
     expect(again.written).toBe(0);
     expect(again.cleared).toBe(0);
+  });
+
+  it('does not value a product by the bonus set inside it', async () => {
+    // PACK-1 holds $20 of sets but LEGO sold it for $69.99: a game with a promo set.
+    await db.prepare("UPDATE lego_sets SET brickset_msrp = 69.99, theme = 'Video Games' WHERE set_num = 'PACK-1'").run();
+    await db.prepare("INSERT INTO set_market_ext (set_num, bundle_value, model_value) VALUES ('PACK-1', 20, 20)").run();
+    const result = await runBundleValues(env as any);
+    expect(result.valued).toBe(3);
+    expect(await ext('PACK-1')).toEqual({ bundle_value: null, model_value: null });
   });
 });

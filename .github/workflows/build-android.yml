@@ -65,7 +65,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         # Full history: versionCode = git rev-list --count HEAD (see
         # android/app/build.gradle). A shallow clone (depth=1) would count 1 and
         # silently fall back to the build.gradle floor.
@@ -85,18 +85,18 @@ jobs:
           echo "ANDROID_VERSION_NAME=1.0.${WEB}" >> "$GITHUB_ENV"
           echo "versionName 1.0.${WEB}"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Install workspace deps (Capacitor CLI + platform)
         run: npm ci
@@ -266,7 +266,7 @@ jobs:
         # The bundle is already on the delivery branch; a full Actions artifact
         # quota must not skip the Play upload below.
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: bricksvault-${{ (inputs.build_type || 'bundle') == 'apk-debug' && 'debug-apk' || (steps.keystore.outputs.signed == 'true' && 'release-aab' || 'UNSIGNED-aab') }}
           path: |
@@ -315,5 +315,5 @@ jobs:
           packageName: app.bricksvault
           releaseFiles: android/app/build/outputs/bundle/release/*.aab
           mappingFile: android/app/build/outputs/mapping/release/mapping.txt
-          track: internal
+          tracks: internal
           status: completed

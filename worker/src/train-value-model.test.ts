@@ -195,6 +195,39 @@ describe('runTrainValueModel', () => {
     expect((await modelValue('PACK-2'))!.model_value).toBe(140);
   });
 
+  it('gives merchandise no estimate and clears old ones', async () => {
+    await insertSets([
+      ...trainingSets(240),
+      { set_num: 'CLOG-1', name: 'Brick Clog', year: YEAR - 1, retired: 1, pieces: 3, theme: 'Gear', retail_price: 149.99, brickset_msrp: 149.99 },
+      { set_num: 'BOOK-1', name: 'Ideas Book', year: YEAR - 5, retired: 1, pieces: 7, theme: 'Books', retail_price: 24.99, brickset_msrp: 24.99 },
+    ]);
+    await db.prepare("INSERT INTO set_market_ext (set_num, model_value, model_cached_at) VALUES ('BOOK-1', 18, datetime('now'))").run();
+    const result = await runTrainValueModel(env as any);
+    expect(await modelValue('CLOG-1')).toBeNull();
+    expect((await modelValue('BOOK-1'))!.model_value).toBeNull();
+    expect(result.cleared).toBe(1);
+  });
+
+  it('learns only from real retail prices, and still estimates sets whose only price is the piece-count placeholder', async () => {
+    await insertSets([
+      ...trainingSets(240),
+      // City sets carrying only the import placeholder (500 x $0.11 x 1.2 = $66)
+      // that sell at $264, 4x it: with real retail they would teach City = 4x.
+      ...Array.from({ length: 60 }, (_, i) => ({
+        set_num: `PH${i}-1`, name: `Placeholder ${i}`, year: YEAR - 10, retired: 1, pieces: 500,
+        theme: 'City', retail_price: 66, bl_new_value: 264, bl_new_qty: 8,
+      })),
+      { set_num: 'CITY-NEW-1', name: 'Unpriced City', year: YEAR - 10, retired: 1, pieces: 500, theme: 'City', retail_price: 80 },
+      { set_num: 'PH-TARGET-1', name: 'Placeholder only', year: YEAR - 10, retired: 1, pieces: 1000, theme: 'City', retail_price: 132 },
+    ]);
+    const result = await runTrainValueModel(env as any);
+    expect(result.trained).toBe(240);
+    const city = (await modelValue('CITY-NEW-1'))!.model_value!;
+    expect(city).toBeGreaterThanOrEqual(78);
+    expect(city).toBeLessThan(90);
+    expect((await modelValue('PH-TARGET-1'))!.model_value!).toBeGreaterThan(0);
+  });
+
   it('anchors on the Brickset UK/DE/CA price when there is no US one', async () => {
     await insertSets([
       ...trainingSets(240),
@@ -228,6 +261,25 @@ describe('value model in the v3 blend', () => {
       model_value: 300, model_cached_at: fresh,
     }), {}, now);
     expect(state.fair_value).toBe(120);
+  });
+
+  it('marks a lone sold figure contested when the model on a recent set disagrees 1.6x', () => {
+    const row = {
+      year: YEAR - 1, pieces: 600, retail_price: 99.99, brickset_msrp: 99.99,
+      ebay_new_value: 31.22, ebay_new_qty: 6, ebay_new_cached_at: fresh, model_value: 66, model_cached_at: fresh,
+    };
+    const state = valueSignalsV3('new_sealed', legacySignalsFor(row), {}, now);
+    expect(state.fair_value).toBe(31.22);
+    expect(state.confidence).toBe('low');
+    expect(state.flags).toContain('source_conflict');
+    expect(state.high!).toBeGreaterThanOrEqual(49.95);
+    // The model agreeing keeps it medium.
+    const agree = valueSignalsV3('new_sealed', legacySignalsFor({ ...row, model_value: 36 }), {}, now);
+    expect(agree.confidence).toBe('medium');
+    expect(agree.flags).not.toContain('source_conflict');
+    // Old sets: the model is no check (it backtests far worse on vintage sets).
+    const old = valueSignalsV3('new_sealed', legacySignalsFor({ ...row, year: YEAR - 15 }), {}, now);
+    expect(old.confidence).toBe('medium');
   });
 
   it('beats a lone listing price, which is never a fair value on its own', () => {

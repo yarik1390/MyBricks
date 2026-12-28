@@ -27,8 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
       - name: Install transformers.js
@@ -44,7 +44,7 @@ jobs:
           # ESM ignores NODE_PATH, so run the script from where the package is installed.
           cp scripts/scan-eval/fusion.mjs /tmp/fusion/fusion.mjs
           node /tmp/fusion/fusion.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: scan-fusion-report
