@@ -38,7 +38,7 @@ jobs:
 
       - name: GBP to USD rate (ECB via Frankfurter)
         run: |
-          RATE=$(curl -fsS "https://api.frankfurter.app/latest?from=GBP&to=USD" | jq -r '.rates.USD' || echo 1.27)
+          RATE=$(curl -fsSL "https://api.frankfurter.dev/v1/latest?base=GBP&symbols=USD" | jq -r '.rates.USD' || echo 1.27)
           echo "GBP_USD=${RATE:-1.27}" >> "$GITHUB_ENV"
 
       - name: Compare with Brick Owl (counts only)
