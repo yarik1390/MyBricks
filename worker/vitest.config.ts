@@ -21,11 +21,13 @@ export default defineConfig({
       // their own env with EARLY_ACCESS_PRO: '1'.
       // Firecrawl is retired in production (FIRECRAWL_ENABLED=0 in wrangler.toml);
       // the dormant lane keeps its test coverage, so tests leave it on.
+      // Swaps are switched off in production (SWAPS_ENABLED=0); the dormant
+      // route keeps its coverage, and family-swaps.test.ts checks the off switch.
       // The SIGLIP service (bricksvault-siglip, a Container) doesn't exist in
       // tests: answer 503 so scans take the no-second-opinion path. Suites that
       // test SigLIP pass their own fake.
       miniflare: {
-        bindings: { EARLY_ACCESS_PRO: '0', FIRECRAWL_ENABLED: '1' },
+        bindings: { EARLY_ACCESS_PRO: '0', FIRECRAWL_ENABLED: '1', SWAPS_ENABLED: '1' },
         serviceBindings: { SIGLIP: async () => new Response('siglip unavailable in tests', { status: 503 }) },
       },
     }),

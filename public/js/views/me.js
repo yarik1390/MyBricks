@@ -20,6 +20,7 @@ import { openLegalSheet } from '../components/legal-sheet.js';
 import { openFeedbackSheet } from '../components/feedback.js';
 import { canRateApp, rateApp, shareApp } from '../lib/rate-share.js';
 import { openByokSheet, aiTrialLabel, aiTrialChip } from '../components/byok-sheet.js';
+import { SWAPS_ENABLED } from '../lib/swaps-feature.js';
 import { topbar, iconBtn, icon, row, group, sheetBody, btn, toggle, seg, banner, pill } from '../ui/kit.js';
 
 // The picker shows each language in its OWN language — "German" is no help to
@@ -115,7 +116,7 @@ function pageHTML(me) {
     row({ icon: 'db', title: t('bvAccount.importExport'), sub: t('bvAccount.importExportSub'), href: '#/me/data' }),
     guest ? '' : row({ icon: 'shield', title: t('bvAccount.insurance'), sub: t('bvAccount.insuranceSub'), href: '#/me/insurance' }),
     guest ? '' : row({ icon: 'users', title: 'Family vault', sub: 'One vault for the people you collect with', href: '#/family' }),
-    guest ? '' : row({ icon: 'swap', title: 'Swaps', sub: 'Trade sets with collectors who match your wishlist', href: '#/swaps' }),
+    guest || !SWAPS_ENABLED ? '' : row({ icon: 'swap', title: 'Swaps', sub: 'Trade sets with collectors who match your wishlist', href: '#/swaps' }),
     guest ? '' : row({ icon: 'box', title: 'Lot checker', sub: 'Is that bundle worth the price?', href: '#/lot' }),
     guest ? '' : row({ icon: 'tag', title: 'Sales & taxes', sub: 'Realized gains by year, with a tax report', href: '#/me/sales' }),
   ].join('');

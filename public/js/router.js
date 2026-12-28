@@ -6,6 +6,7 @@ import { t } from './lib/i18n.js';
 import { icon as kitIcon, btn as kitBtn } from './ui/kit.js';
 import { routeMetaFor, allowedInKidsMode } from './route-meta.js';
 import { getModePref } from './theme.js';
+import { SWAPS_ENABLED } from './lib/swaps-feature.js';
 // View modules load on demand via dynamic import() in the route dispatch below,
 // so the initial bundle no longer eagerly pulls every page's code up front.
 // Each view is still pre-cached by the service worker (STATIC_ASSETS) so offline
@@ -59,6 +60,9 @@ async function _routeImpl(gen) {
   // Views that need the query string read location.hash directly.
   let hash = (location.hash.replace("#", "") || "/").split("?")[0];
   if (hash === "/blind") { redirect("#/minifigs"); return; }
+  // Swaps are switched off (lib/swaps-feature.js): old links and swap push
+  // notifications land on Me instead of a screen whose API refuses every call.
+  if (!SWAPS_ENABLED && hash === "/swaps") { redirect("#/me"); return; }
   const meta = routeMetaFor(hash);
   if (meta.key === 'minifigs' && new URLSearchParams(location.hash.split('?')[1] || '').get('owned') === '0') { meta.nav = '/add'; meta.scanFab = false; }
   document.body.dataset.route = meta.key;
