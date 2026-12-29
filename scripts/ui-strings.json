@@ -1013,6 +1013,12 @@
     ]
   },
   {
+    "text": "Biggest misses",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Biometric authentication is not available on this device",
     "files": [
       "lib/native-biometric.js"
@@ -1648,6 +1654,12 @@
     ]
   },
   {
+    "text": "Close to the sale",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Cloud AI (recommended)",
     "files": [
       "views/me-integrations.js"
@@ -1706,6 +1718,12 @@
     "files": [
       "views/me-sales.js",
       "views/me-shared.js"
+    ]
+  },
+  {
+    "text": "Collector sales",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -1801,6 +1819,7 @@
       "components/copies.js",
       "lib/sales-report.js",
       "views/lot.js",
+      "views/me-admin-accuracy.js",
       "views/portfolio-detail.js"
     ]
   },
@@ -2542,6 +2561,18 @@
     "text": "Dimensions",
     "files": [
       "views/portfolio-detail.js"
+    ]
+  },
+  {
+    "text": "Direction",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
+    "text": "Direction · typical miss · share close to the sale",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -4568,6 +4599,12 @@
     ]
   },
   {
+    "text": "Kinds of sets we keep getting wrong, or that got worse in a week.",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "LEGO Ideas and CUUSOO",
     "files": [
       "views/catalog.js"
@@ -5609,6 +5646,12 @@
     ]
   },
   {
+    "text": "No accuracy report yet.",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "No action needed until this provider is used.",
     "files": [
       "lib/pure.js"
@@ -5824,6 +5867,12 @@
     "text": "No recent used sales, so this is worked out from the sealed price",
     "files": [
       "lib/pure.js"
+    ]
+  },
+  {
+    "text": "No sales recorded in the app yet",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -6057,6 +6106,12 @@
     "text": "Notes from Profile > Send feedback, newest first.",
     "files": [
       "views/me-admin-feedback.js"
+    ]
+  },
+  {
+    "text": "Nothing flagged this week.",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -6453,9 +6508,33 @@
     ]
   },
   {
+    "text": "Our confidence then",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Our estimate, no recent sales",
     "files": [
       "views/portfolio-detail-market.js"
+    ]
+  },
+  {
+    "text": "Our value",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
+    "text": "Our value a month ago vs what sets sold for since, by kind of set.",
+    "files": [
+      "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Our values from",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -6782,6 +6861,12 @@
     ]
   },
   {
+    "text": "Plus = we price too high, minus = too low",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Pointer capture unavailable",
     "files": [
       "components/collection-room-scene.js"
@@ -6913,6 +6998,18 @@
     "text": "Price It!",
     "files": [
       "route-meta.js"
+    ]
+  },
+  {
+    "text": "Price accuracy (weekly)",
+    "files": [
+      "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Price accuracy check",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -7724,6 +7821,12 @@
     ]
   },
   {
+    "text": "Report date",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Report ready",
     "files": [
       "views/me-sales.js"
@@ -8212,9 +8315,21 @@
     ]
   },
   {
+    "text": "Sale inside our range",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Sale removed",
     "files": [
       "views/me-sales.js"
+    ]
+  },
+  {
+    "text": "Sale source",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -8642,6 +8757,12 @@
     ]
   },
   {
+    "text": "Set age",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Set detail",
     "files": [
       "route-meta.js"
@@ -8724,6 +8845,12 @@
     "text": "Sets",
     "files": [
       "views/family.js"
+    ]
+  },
+  {
+    "text": "Sets whose value a month ago was furthest from 3+ later sales",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -9278,6 +9405,12 @@
     ]
   },
   {
+    "text": "Status",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Steady demand",
     "files": [
       "lib/pure.js"
@@ -9789,6 +9922,12 @@
     ]
   },
   {
+    "text": "Theme (busiest 25)",
+    "files": [
+      "views/me-admin-accuracy.js"
+    ]
+  },
+  {
     "text": "Theme Concentration Warning",
     "files": [
       "components/advisor.js",
@@ -10144,6 +10283,12 @@
     "text": "Type at least 2 characters.",
     "files": [
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Typical miss",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {
@@ -10795,6 +10940,12 @@
     "text": "Withdrawn",
     "files": [
       "views/swaps.js"
+    ]
+  },
+  {
+    "text": "Within -20% / +25% of the later sold price",
+    "files": [
+      "views/me-admin-accuracy.js"
     ]
   },
   {

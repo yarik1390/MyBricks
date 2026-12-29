@@ -669,6 +669,16 @@ export const TABLE_DDL: Record<string, string> = {
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   deleted_at DATETIME
 )`,
+  price_accuracy_reports: `CREATE TABLE IF NOT EXISTS price_accuracy_reports (
+  report_date TEXT PRIMARY KEY,
+  overall_n INTEGER NOT NULL DEFAULT 0,
+  typical_miss_pct REAL,
+  bias_pct REAL,
+  within_band_pct REAL,
+  flag_count INTEGER NOT NULL DEFAULT 0,
+  report_json TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)`,
   realized_sales: `CREATE TABLE IF NOT EXISTS realized_sales (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,

@@ -213,3 +213,9 @@
 .adm-advice .adm-btn { min-height: 40px; }
 /* Give the advice box the full row width on phones (it sits under the side label). */
 @media (max-width: 600px) { .adm-item-body .adm-advice { margin-right: -64px; } .adm-job-body .adm-advice { margin-right: 0; } }
+/* Pricing > Price accuracy (me-admin-accuracy.js): notes and toned rows. */
+.admin-pricing-note { margin: 8px 0; font-size: 12px; color: var(--adm-mute, inherit); }
+.admin-pricing-state-list > div.tone-warn { box-shadow: inset 3px 0 0 var(--adm-warn); }
+.admin-pricing-state-list > div.tone-danger { box-shadow: inset 3px 0 0 var(--adm-bad, #d64545); }
+.admin-pricing-state-list > div.tone-ok { box-shadow: inset 3px 0 0 var(--adm-ok, #2f9e5b); }
+.admin-pricing-state-list > div > strong { text-align: right; font-weight: 600; }

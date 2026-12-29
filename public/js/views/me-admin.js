@@ -19,6 +19,7 @@ import { t, tPlural, getLocale } from '../lib/i18n.js';
 import { wireHorizontalRail } from '../lib/horizontal-rail.js';
 import { buildAdminIssues } from '../lib/admin-issues.js';
 import { loadAdminFeedback } from './me-admin-feedback.js';
+import { priceAccuracyHTML } from './me-admin-accuracy.js';
 import { todayHTML, jobFiltersHTML, jobsListHTML, pricingKeysHTML, usersStatsHTML } from './me-admin-home.js';
 import { summarizeJobHealth } from '../lib/admin-home.js';
 
@@ -1821,14 +1822,15 @@ async function loadPricingCenter() {
   if (!container) return;
   container.setAttribute('aria-busy', 'true');
   try {
-    const [quality, budget, anomalies, matches, backtest] = await Promise.all([
+    const [quality, budget, anomalies, matches, backtest, accuracy] = await Promise.all([
       api('/api/admin/pricing/quality'),
       api('/api/admin/pricing/budget'),
       api('/api/admin/pricing/anomalies?status=open&limit=25'),
       api('/api/admin/pricing/source-matches?status=quarantined&limit=25'),
       api('/api/admin/pricing/backtest').catch(() => null),
+      api('/api/admin/pricing/accuracy').catch(() => null),
     ]);
-    pricingCenterData = { quality, budget, anomalies, matches, backtest };
+    pricingCenterData = { quality, budget, anomalies, matches, backtest, accuracy };
     renderPricingCenter();
     renderPricingKeys();
   } catch (error) {
@@ -1916,7 +1918,12 @@ function renderPricingCenter() {
       <summary><span><strong>${escapeHtml(title)}</strong>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>${side}</summary>
       ${inner}
     </details>`;
+  const accuracyReport = pricingCenterData.accuracy?.report || null;
+  const accuracyFlags = accuracyReport?.flags?.length || 0;
   container.innerHTML = `
+    ${foldHTML('Price accuracy (weekly)', 'Our value a month ago vs what sets sold for since, by kind of set.',
+      priceAccuracyHTML(pricingCenterData.accuracy),
+      accuracyReport ? `<span class="badge badge--${accuracyFlags ? 'warn' : 'ok'}">${accuracyFlags ? `${formatCount(accuracyFlags)} flagged` : `${escapeHtml(String(accuracyReport.overall?.typical_miss_pct ?? '–'))}% miss`}</span>` : '')}
     ${foldHTML('Price warnings', 'Big day-to-day jumps and sources that disagree. The value stays hidden until resolved or a real sale confirms it.',
       anomalyRows.length ? `<div class="admin-pricing-anomaly-list">${anomalyRows.map(pricingAnomalyHTML).join('')}</div>` : '<div class="admin-empty-state"><strong>No open price warnings.</strong></div>',
       `<span class="adm-count">${escapeHtml(subsetLabel(anomalyRows.length, totalAnomalies))}</span>`)}

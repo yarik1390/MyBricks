@@ -59,6 +59,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
+| Claude | claude/project-thread-fdevme | Weekly price-accuracy report: worker/src/lib/price-accuracy.ts, admin Pricing fold (me-admin-accuracy.js), Sun 05:00 slot | 2026-12-29 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
@@ -72,6 +73,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #274 (v675, 2026-12-29): price age. v3 states store `evidence_at` (sale date for sold comps, last re-check for guides/asks/estimates); low/high widen 2.5 pts per side per month past the first (cap 20); set page shows "Price data from …" under the range.
 - #272 (v674, 2026-12-28): Brick Owl prices. Daily job stores the 6-month new average (2-year when none) as a modeled `brickowl_history` signal (prices sets without sold data, never moves sold-backed headlines); set page "Includes Brick Owl prices" link, methodology + data page credit. #269/#271: manual "Brick Owl coverage check" workflow (counts only).
 - #268 (v673, 2026-12-28): swaps switched off on the server and in the app, data kept; Terms/Privacy say so. e2e serves the switch on to keep the dormant screen covered.
 - #263 (v672, 2026-12-27): Price It picks retail sets from four price bands ($20-1,500, no classroom/BrickLink Designer/gear themes, pool ordered by set number); leaderboard returns `warming_up` until `LEADERBOARD_MIN_PUBLIC` (default 5) public collectors; CI actions moved to Node 24 majors, Play upload `tracks`; Android unit tests fetch Maven Central jars from Google's mirror (Maven Central 429s runners).
