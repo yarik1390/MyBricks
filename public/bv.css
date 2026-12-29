@@ -1107,6 +1107,7 @@ span.bv-conf::after { display: none; }
 .bv-range__legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 18px; color: var(--bv-mute); margin-top: -4px; }
 .bv-range__legend .bv-num { font-weight: 500; }
 .bv-range__legend .detail-summary-src { flex: 1 1 auto; min-width: 0; }
+.bv-range__age { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--bv-mute); }
 .bv-valuecard__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--bv-line); padding-top: 10px; }
 .bv-valuecard__fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bv-valuecard__fact .bv-num { font-size: 17px; line-height: 22px; }

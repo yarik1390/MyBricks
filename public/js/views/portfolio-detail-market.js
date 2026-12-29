@@ -179,7 +179,7 @@ function conditionStateHTML(state, label) {
         <div><dt>Basis</dt><dd>${escapeHtml(guide ? t('market.guideBasis') : sourceTypeLabel(primaryType))}</dd></div>
         <div><dt>Sales</dt><dd>${guide ? '—' : Number(state.sample_count || 0).toLocaleString()}</dd></div>
         <div><dt>Independent families</dt><dd>${Number(state.independent_family_count || 0)}</dd></div>
-        <div><dt>As of</dt><dd>${state.as_of ? escapeHtml(fmtDateUpdated(state.as_of)) : 'Pending'}</dd></div>
+        <div><dt>As of</dt><dd>${(state.evidence_at || state.as_of) ? escapeHtml(fmtDateUpdated(state.evidence_at || state.as_of)) : 'Pending'}</dd></div>
       </dl>
       ${flags.length ? `<div class="pricing-warning-row"><span class="u-sr-only">Data note:</span>${[...new Set(flags.map(flagLabel))].map((label) => `<span>${escapeHtml(label)}</span>`).join('')}</div>` : ''}
     </article>`;

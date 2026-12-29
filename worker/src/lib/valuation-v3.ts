@@ -68,6 +68,11 @@ export interface ValuationStateV3 {
   basis: ValuationBasis[];
   flags: string[];
   as_of: string;
+  /** When the newest evidence behind the headline was observed: the sale date
+   *  for an individual sold comp, the last re-check for a guide, listing or
+   *  estimate. Null when there is no headline. Drives the age-based widening
+   *  of low/high and the "price data from" line on the set page. */
+  evidence_at?: string | null;
   model_version: 'v3';
 }
 
@@ -139,6 +144,34 @@ const ageDays = (value: unknown, now: number): number => {
   const elapsed = stamp ? now - Date.parse(stamp) : Number.NaN;
   return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed / DAY_MS : Number.POSITIVE_INFINITY;
 };
+
+/**
+ * When a signal's price was actually observed. An individual sold comp is as
+ * old as its sale (source_observed_at); a re-published guide (PriceCharting),
+ * a listing or an estimate is as old as its last re-check.
+ */
+function evidenceTime(signal: PricingSignal): number {
+  const stamp = signal.signal_type === 'sold' && !REPUBLISHED_GUIDE_SOURCES.has(signal.source)
+    ? iso(signal.source_observed_at) || iso(signal.checked_at)
+    : iso(signal.checked_at);
+  return stamp ? Date.parse(stamp) : Number.NaN;
+}
+
+// Older evidence gets a wider range, so a months-old figure never reads as
+// exact. Nothing for the first month, then 2.5 percentage points more on each
+// side per month of age, up to 20 points (about 9 months; sold comps leave the
+// headline at 180 days unless nothing else is left). Whole months only, so a
+// stored range moves at most once a month instead of every day.
+const AGE_WIDEN_GRACE_DAYS = 30;
+const AGE_WIDEN_PER_MONTH = 0.025;
+const AGE_WIDEN_MAX = 0.20;
+export function ageWidening(evidenceAgeDays: number | null | undefined): number {
+  const age = Number(evidenceAgeDays);
+  if (!Number.isFinite(age) || age <= AGE_WIDEN_GRACE_DAYS) return 0;
+  const months = Math.ceil((age - AGE_WIDEN_GRACE_DAYS) / 30);
+  return Math.min(AGE_WIDEN_MAX, roundWidth(months * AGE_WIDEN_PER_MONTH));
+}
+const roundWidth = (value: number): number => Math.round(value * 1000) / 1000;
 
 const roundMoney = (value: number): number => Math.round(value * 100) / 100;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
@@ -445,7 +478,7 @@ export function valueSignalsV3(
       condition, completeness: acceptedCompleteness, evidence_quality: 'insufficient', fair_value: null, low: null, high: null, liquidation_value: null,
       confidence: 'estimated', confidence_score: 0, sample_count: 0,
       independent_family_count: 0, basis: families, flags: [...flags],
-      as_of: new Date(now).toISOString(), model_version: 'v3',
+      as_of: new Date(now).toISOString(), evidence_at: null, model_version: 'v3',
     };
   }
 
@@ -500,7 +533,17 @@ export function valueSignalsV3(
     flags.add('source_conflict');
   }
 
-  const halfWidth = confidence === 'high' ? 0.06 : confidence === 'medium' ? 0.15 : confidence === 'low' ? 0.30 : 0.35;
+  // Age of the newest evidence the headline stands on. A fresh family next to
+  // an old one keeps the range tight: the price was confirmed recently.
+  const headlineTimes = screened
+    .filter(signal => headlineFamilies.some(family => family.provider_family === signal.provider_family
+      && family.signal_type === signal.signal_type))
+    .map(evidenceTime)
+    .filter(Number.isFinite);
+  const evidenceAt = headlineTimes.length ? Math.min(now, Math.max(...headlineTimes)) : null;
+  const ageWiden = evidenceAt == null ? 0 : ageWidening((now - evidenceAt) / DAY_MS);
+  const halfWidth = (confidence === 'high' ? 0.06 : confidence === 'medium' ? 0.15 : confidence === 'low' ? 0.30 : 0.35)
+    + ageWiden;
   let low = fairValue * (1 - halfWidth);
   let high = fairValue * (1 + halfWidth);
   if (headlineFamilies === estimates && screened.some(signal => signal.signal_type === 'estimate' && signal.weak_anchor)) {
@@ -592,6 +635,7 @@ export function valueSignalsV3(
     basis: [...families, ...looseFamilies],
     flags: [...flags],
     as_of: asOf,
+    evidence_at: evidenceAt == null ? null : new Date(evidenceAt).toISOString(),
     model_version: 'v3',
   };
 }
@@ -659,6 +703,7 @@ export function reconcileConditions(
       confidence_score: 20,
       flags: [...new Set([...used.flags, 'used_estimate'])],
       as_of: sealed.as_of,
+      evidence_at: sealed.evidence_at ?? null,
     },
   };
 }
