@@ -31,8 +31,10 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v675** (`https://bricksvault.app/sw.js`), Android
-  versionName follows it (1.0.675). Last merges: #274, #272, #271.
+- Live web version: **v676** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.676). Last merges: #275, #274, #272.
+- Price accuracy (#275): weekly `price-accuracy` report Sun 05:00 UTC in
+  Admin > Pricing, table `price_accuracy_reports`, flags to ops Discord.
 - Price age (#274): v3 states carry `evidence_at` (set_valuation_state column);
   ranges widen 2.5 pts/side per month past the first, cap 20; set page shows
   "Price data from …" under the range.
@@ -59,7 +61,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-fdevme | Weekly price-accuracy report: worker/src/lib/price-accuracy.ts, admin Pricing fold (me-admin-accuracy.js), Sun 05:00 slot | 2026-12-29 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
@@ -73,6 +74,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #275 (v676, 2026-12-29): weekly price-accuracy report (`price-accuracy`, Sun 05:00 UTC, Run now in Jobs): stored value ~30 days ago vs verified sold prices since, split by condition/price/age/status/confidence/source/theme, flags 20%+ bias, week-over-week slips; ops Discord; Admin > Pricing fold; table `price_accuracy_reports`.
 - #274 (v675, 2026-12-29): price age. v3 states store `evidence_at` (sale date for sold comps, last re-check for guides/asks/estimates); low/high widen 2.5 pts per side per month past the first (cap 20); set page shows "Price data from …" under the range.
 - #272 (v674, 2026-12-28): Brick Owl prices. Daily job stores the 6-month new average (2-year when none) as a modeled `brickowl_history` signal (prices sets without sold data, never moves sold-backed headlines); set page "Includes Brick Owl prices" link, methodology + data page credit. #269/#271: manual "Brick Owl coverage check" workflow (counts only).
 - #268 (v673, 2026-12-28): swaps switched off on the server and in the app, data kept; Terms/Privacy say so. e2e serves the switch on to keep the dormant screen covered.
