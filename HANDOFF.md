@@ -31,8 +31,11 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v674** (`https://bricksvault.app/sw.js`), Android
-  versionName follows it (1.0.674). Last merges: #272, #271, #268.
+- Live web version: **v675** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.675). Last merges: #274, #272, #271.
+- Price age (#274): v3 states carry `evidence_at` (set_valuation_state column);
+  ranges widen 2.5 pts/side per month past the first, cap 20; set page shows
+  "Price data from …" under the range.
 - Brick Owl prices are ON (licensed 2026-12-28 while Swaps stays off): daily
   `brickowl-prices` job 20:30 UTC, `BRICKOWL_API_KEY` Worker secret, source
   tuning switch `brickowl`. First run 2026-12-28 OK.
@@ -56,7 +59,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-hbleze | Price age: valuation-v3 range widening + set page age line, set_valuation_state.evidence_at | 2026-12-29 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
