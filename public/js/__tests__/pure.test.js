@@ -2589,3 +2589,20 @@ describe('estimateAccuracyClass', () => {
     assert.equal(estimateAccuracyClass({ year: 0 }, 2026), null);
   });
 });
+
+import { priceDataAge } from '../lib/pure.js';
+describe('priceDataAge', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z');
+  it('is null without a usable date', () => {
+    assert.equal(priceDataAge(null, now), null);
+    assert.equal(priceDataAge('nope', now), null);
+  });
+  it('counts two weeks as recent and flags a widened range past a month', () => {
+    assert.deepEqual(priceDataAge('2026-12-20T12:00:00Z', now), { days: 9, recent: true, wider: false });
+    assert.deepEqual(priceDataAge('2026-12-09T12:00:00Z', now), { days: 20, recent: false, wider: false });
+    assert.deepEqual(priceDataAge('2026-07-17T12:00:00Z', now), { days: 165, recent: false, wider: true });
+  });
+  it('never reports a negative age for a clock ahead of the device', () => {
+    assert.equal(priceDataAge('2027-01-02T00:00:00Z', now).days, 0);
+  });
+});

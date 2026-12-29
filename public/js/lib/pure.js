@@ -1577,3 +1577,17 @@ export function affiliateStoreUrl(url, market, cfg, platform = 'web') {
   }
   return plain;
 }
+
+/**
+ * How old the evidence behind a v3 price is (state.evidence_at from the
+ * worker). Within two weeks it counts as current; past a month the worker has
+ * widened the range for age (ageWidening() in worker/src/lib/valuation-v3.ts).
+ * The stored date can trail a daily re-check by up to a week, hence the
+ * two-week "recent" window. Null when there is no usable date.
+ */
+export function priceDataAge(evidenceAt, now = Date.now()) {
+  const at = Date.parse(String(evidenceAt || ''));
+  if (!Number.isFinite(at)) return null;
+  const days = Math.max(0, Math.floor((now - at) / 86_400_000));
+  return { days, recent: days <= 14, wider: days > 30 };
+}

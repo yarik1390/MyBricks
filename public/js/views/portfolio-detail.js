@@ -6,7 +6,7 @@ import { icon as kitIcon, iconBtn as kitIconBtn, row as kitRow, seg as kitSeg, f
 import { localMoneyToUsd, usdMoneyInputValue } from '../lib/money-input.js';
 import { derivePartOutDecision } from '../lib/part-out-decision.js';
 import { priceStripHTML, marketConfidenceHTML, marketSpreadHTML, marketDepthHTML, dealSignalHTML, partOutHTML, investmentPricingHTML, investmentPricingDetailHTML, soldEvidenceHTML } from './portfolio-detail-market.js';
-import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, isEstimatedValue, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl } from '../lib/pure.js';
+import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, isEstimatedValue, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl, priceDataAge } from '../lib/pure.js';
 import { t, tPlural, getLocale, kidsXpMessage, kidsBadgeLabel } from '../lib/i18n.js';
 import { evidenceLabel } from '../lib/sold-evidence.js';
 import { pricechartingAttributionHTML } from '../lib/partner-attribution.js';
@@ -336,6 +336,18 @@ function shopRetail(set) {
   return Number(local?.price) > 0 && local.currency && String(local.market || "").toUpperCase() === shop ? local : null;
 }
 
+// "Price data from Jul 14, 2026 · older data, so the range is wider": how old
+// the evidence behind the shown range is, so an old price never reads as exact.
+function priceAgeHTML(set, entry) {
+  if (!set.valuation?.read_enabled) return "";
+  const v3 = isUsedCopy(entry) ? set.valuation?.used : set.valuation?.new;
+  const age = priceDataAge(v3?.evidence_at);
+  if (!age) return "";
+  const text = age.recent ? t("bvSet.priceAgeRecent")
+    : t("bvSet.priceAgeFrom", { date: fmtDateUpdated(v3.evidence_at) }) + (age.wider ? ` · ${t("bvSet.priceAgeWider")}` : "");
+  return `<p class="bv-range__age${age.wider ? " is-old" : ""}">${escapeHtml(text)}</p>`;
+}
+
 function valueCardHTML(set, entry) {
   const v = copyValue(set, entry);
   const est = !!estMark(set, entry?.condition || "sealed");
@@ -356,7 +368,7 @@ function valueCardHTML(set, entry) {
     rangeHTML = `<div class="bv-range" role="img" aria-label="${escapeHtml(t("bvSet.rangeLabel", { low: money0(range.low), high: money0(range.high) }))}">
         <span class="bv-range__band" style="left:${pos(range.low).toFixed(1)}%;width:${(pos(range.high) - pos(range.low)).toFixed(1)}%"></span>
         <span class="bv-range__mark" style="left:${pos(v).toFixed(1)}%"></span></div>
-      <div class="bv-range__legend"><span class="bv-num">${escapeHtml(money0(range.low))} – ${escapeHtml(money0(range.high))}</span>${why}</div>`;
+      <div class="bv-range__legend"><span class="bv-num">${escapeHtml(money0(range.low))} – ${escapeHtml(money0(range.high))}</span>${why}</div>${priceAgeHTML(set, entry)}`;
   } else if (why) {
     // No range to draw: say where the number comes from instead.
     const note = set.coming_soon

@@ -696,7 +696,7 @@ async function buildSharedSetDetail(
       c.env.DB.prepare(`
         SELECT condition, completeness, evidence_quality, fair_value, low, high, liquidation_value, confidence,
                confidence_score, sample_count, independent_family_count,
-               basis_json, flags_json, forecast_json, as_of
+               basis_json, flags_json, forecast_json, as_of, evidence_at
         FROM set_valuation_state WHERE set_num=?
       `).bind(setNum).all<Record<string, unknown>>().catch(() => ({ results: [] as Record<string, unknown>[] })),
       c.env.DB.prepare('SELECT price_usd FROM upcoming_sets WHERE set_num=?')
@@ -814,6 +814,7 @@ async function buildSharedSetDetail(
         basis: parse(valuationRow.basis_json, []),
         flags: parse(valuationRow.flags_json, []),
         as_of: valuationRow.as_of,
+        evidence_at: valuationRow.evidence_at ?? null,
         model_version: 'v3',
       };
       if (valuationRow.condition === 'new_sealed') {
