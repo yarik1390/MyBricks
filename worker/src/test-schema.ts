@@ -226,7 +226,7 @@ export const TABLE_DDL: Record<string, string> = {
   liquidation_value REAL, confidence TEXT NOT NULL DEFAULT 'estimated',
   confidence_score INTEGER NOT NULL DEFAULT 0, sample_count INTEGER NOT NULL DEFAULT 0,
   independent_family_count INTEGER NOT NULL DEFAULT 0, basis_json TEXT NOT NULL DEFAULT '[]',
-  flags_json TEXT NOT NULL DEFAULT '[]', forecast_json TEXT, as_of TEXT,
+  flags_json TEXT NOT NULL DEFAULT '[]', forecast_json TEXT, as_of TEXT, evidence_at TEXT,
   model_version TEXT NOT NULL DEFAULT 'v3-shadow', updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (set_num, condition)
 )`,

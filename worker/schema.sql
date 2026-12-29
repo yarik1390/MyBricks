@@ -232,6 +232,7 @@ CREATE TABLE IF NOT EXISTS set_valuation_state (
   flags_json TEXT NOT NULL DEFAULT '[]',
   forecast_json TEXT,
   as_of TEXT,
+  evidence_at TEXT,
   model_version TEXT NOT NULL DEFAULT 'v3-shadow',
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (set_num, condition)

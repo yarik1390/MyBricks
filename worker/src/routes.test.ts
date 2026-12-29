@@ -189,7 +189,7 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         set_num TEXT NOT NULL, condition TEXT NOT NULL, fair_value REAL, low REAL, high REAL,
         liquidation_value REAL, confidence TEXT, confidence_score REAL, sample_count INTEGER,
         independent_family_count INTEGER, basis_json TEXT, flags_json TEXT, forecast_json TEXT,
-        as_of TEXT, model_version TEXT, updated_at TEXT, PRIMARY KEY (set_num, condition)
+        as_of TEXT, evidence_at TEXT, model_version TEXT, updated_at TEXT, PRIMARY KEY (set_num, condition)
       )`,
       `CREATE TABLE pricing_source_map (
         source TEXT NOT NULL, source_item_id TEXT NOT NULL, set_num TEXT,

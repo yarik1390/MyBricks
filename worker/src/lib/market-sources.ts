@@ -1164,8 +1164,8 @@ const VALUATION_STATE_UPSERT_SQL = `
   INSERT INTO set_valuation_state (
     set_num, condition, fair_value, low, high, liquidation_value, confidence,
     confidence_score, sample_count, independent_family_count, basis_json,
-    flags_json, forecast_json, as_of, model_version, completeness, evidence_quality, updated_at
-  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'v3-shadow', ?15, ?16, datetime('now'))
+    flags_json, forecast_json, as_of, model_version, completeness, evidence_quality, evidence_at, updated_at
+  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'v3-shadow', ?15, ?16, ?17, datetime('now'))
   ON CONFLICT(set_num, condition) DO UPDATE SET
     fair_value=excluded.fair_value, low=excluded.low, high=excluded.high,
     liquidation_value=excluded.liquidation_value, confidence=excluded.confidence,
@@ -1174,7 +1174,8 @@ const VALUATION_STATE_UPSERT_SQL = `
     basis_json=excluded.basis_json, flags_json=excluded.flags_json,
     forecast_json=excluded.forecast_json, as_of=excluded.as_of,
     model_version=excluded.model_version, completeness=excluded.completeness,
-    evidence_quality=excluded.evidence_quality, updated_at=datetime('now')
+    evidence_quality=excluded.evidence_quality, evidence_at=excluded.evidence_at,
+    updated_at=datetime('now')
   WHERE set_valuation_state.fair_value IS NOT excluded.fair_value
      OR set_valuation_state.low IS NOT excluded.low
      OR set_valuation_state.high IS NOT excluded.high
@@ -1187,7 +1188,12 @@ const VALUATION_STATE_UPSERT_SQL = `
      OR set_valuation_state.flags_json IS NOT excluded.flags_json
      OR set_valuation_state.forecast_json IS NOT excluded.forecast_json
      OR set_valuation_state.completeness IS NOT excluded.completeness
-     OR set_valuation_state.evidence_quality IS NOT excluded.evidence_quality`;
+     OR set_valuation_state.evidence_quality IS NOT excluded.evidence_quality
+     -- The evidence date moves every day for a guide re-checked daily. Store it
+     -- when it appears, disappears or drifts more than a week, so the set page
+     -- age line stays right without rewriting every row every day.
+     OR (set_valuation_state.evidence_at IS NULL) IS NOT (excluded.evidence_at IS NULL)
+     OR abs(julianday(excluded.evidence_at) - julianday(set_valuation_state.evidence_at)) > 7`;
 
 function valuationStateStatement(
   db: D1Database,
@@ -1213,7 +1219,7 @@ function valuationStateStatement(
     JSON.stringify(state.basis),
     JSON.stringify(state.flags),
     forecast ? JSON.stringify(forecast) : null,
-    state.as_of, state.completeness, state.evidence_quality,
+    state.as_of, state.completeness, state.evidence_quality, state.evidence_at ?? null,
   );
 }
 
