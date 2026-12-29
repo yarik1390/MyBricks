@@ -28,6 +28,7 @@ import { getBrightDataKeyPoolStatus, resetBrightDataKeyPool } from '../lib/brigh
 import { partnerRevenueStatus } from '../lib/partner-revenue';
 import { runPriceChartingBacktest } from '../lib/pricing-backtest';
 import { runPricingBenchmark } from '../lib/pricing-benchmark';
+import { accuracyHistory, latestAccuracyReport, runPriceAccuracy } from '../lib/price-accuracy';
 import { getSourceConfig, saveSourceConfig, DEFAULT_SOURCE_CONFIG, applySourceConfig } from '../lib/source-config';
 import { getLlmRoutes, saveLlmRoutes, resolveRoute, providerConfigured, DEFAULT_LLM_ROUTES, GROQ_SCAN_MODEL, LLM_PROVIDERS, LLM_WORKLOADS } from '../lib/llm-routing';
 import { openCodexModels } from '../lib/opencodex';
@@ -796,6 +797,14 @@ app.get('/pricing/benchmark', async (c) => {
   return c.json({ ok: true, benchmark: result });
 });
 
+// Weekly price-accuracy report (lib/price-accuracy.ts): latest stored report
+// plus the week-by-week headline trend. Built by the Sunday cron or Run now.
+app.get('/pricing/accuracy', async (c) => {
+  const weeks = Number(c.req.query('weeks')) || 12;
+  const [report, history] = await Promise.all([latestAccuracyReport(c.env.DB), accuracyHistory(c.env.DB, weeks)]);
+  return c.json({ ok: true, report, history });
+});
+
 // Pricing Center: compact operational views over the normalized v3 side tables.
 app.get('/pricing/quality', async (c) => {
   const [states, mappings, signals, anomalies, retail, legacyPc, figQueue, scanMetrics] = await Promise.all([
@@ -1045,6 +1054,8 @@ const JOB_LIMITS: Record<string, number> = {
   'community-comps': 1,
   'pricecharting-bulk-fetch': 1,
   'brickowl-prices': 1,
+  // Weekly price-accuracy report (Sun 05:00 cron); Run now rebuilds today's row.
+  'price-accuracy': 1,
   'pricecharting-verify-drain': 400,
   'pricecharting-triage': 1000,
   'build-alts-index': 40,
@@ -1135,6 +1146,10 @@ app.post('/jobs/:job', async (c) => {
     } else if (job === 'brickowl-prices') {
       // Daily Brick Owl bulk import (20:30 cron). 2 calls of a 6/day quota.
       result = { ...(await runBrickOwlPrices(c.env)) };
+    } else if (job === 'price-accuracy') {
+      // Weekly accuracy report. A manual run stores today's row but does not
+      // ping the ops channel (the Sunday run does).
+      result = { ...(await runPriceAccuracy(c.env, { notify: false })) };
     } else if (job === 'pricecharting-triage') {
       // Settles the "Quarantined source matches" queue (hourly cron). ?dry_run=1
       // returns every decision without writing; ?all=1 rescans past the cursor.
