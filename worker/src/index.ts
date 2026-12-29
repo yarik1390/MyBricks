@@ -50,6 +50,7 @@ import { runTrainValueModel } from './jobs/train-value-model';
 import { runBundleValues } from './jobs/bundle-values';
 import { runWishlistAlerts } from './jobs/wishlist-alerts';
 import { runWeeklyDigest } from './jobs/weekly-digest';
+import { runPriceAccuracy } from './lib/price-accuracy';
 import { runSetAnniversaries } from './jobs/set-anniversaries';
 import { runAiTrialReminders } from './jobs/ai-trial-reminders';
 import { runCollectionBackups } from './jobs/collection-backups';
@@ -404,7 +405,11 @@ export default {
         await run('ai-trial-reminders', () => runAiTrialReminders(env));
         break;
       case '0 8 * * SUN': await run('weekly-digest', () => runWeeklyDigest(env)); break;
-      case '0 5 * * SUN': await run('collection-backups', () => runCollectionBackups(env)); break;
+      case '0 5 * * SUN':
+        await run('collection-backups', () => runCollectionBackups(env));
+        // Weekly price-accuracy report: our value ~30 days ago vs later sales.
+        await run('price-accuracy', () => runPriceAccuracy(env));
+        break;
       // Formula-head value converter, hourly at :15 — converts the high-value
       // formula ESTIMATE head (>= $50, value-first, not tried in 3d) to real
       // BrickLink market values using idle BrickLink budget (keep the formula

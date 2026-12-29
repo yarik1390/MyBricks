@@ -427,6 +427,19 @@ CREATE TABLE IF NOT EXISTS realized_sales (
 CREATE INDEX IF NOT EXISTS idx_realized_sales_user ON realized_sales(user_id, sold_at);
 CREATE INDEX IF NOT EXISTS idx_realized_sales_date ON realized_sales(sold_at);
 
+-- Weekly price-accuracy report (lib/price-accuracy.ts): our value ~30 days ago
+-- vs sold prices recorded since, by kind of set. One row per run, a year kept.
+CREATE TABLE IF NOT EXISTS price_accuracy_reports (
+  report_date TEXT PRIMARY KEY,
+  overall_n INTEGER NOT NULL DEFAULT 0,
+  typical_miss_pct REAL,
+  bias_pct REAL,
+  within_band_pct REAL,
+  flag_count INTEGER NOT NULL DEFAULT 0,
+  report_json TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Live prices at big US stores (jobs/store-offers.ts). price NULL = checked,
 -- not listed. The cheapest fresh in-stock row is mirrored into set_market_ext.pa_*.
 CREATE TABLE IF NOT EXISTS store_offers (
