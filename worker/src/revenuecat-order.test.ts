@@ -177,4 +177,30 @@ describe('RevenueCat delivery order', () => {
     }
     expect(await paid()).toBeNull();
   });
+
+  it('does not restore an expired product on transfer', async () => {
+    await send('RENEWAL', 'a', t);
+    await send('EXPIRATION', 'e', t + 10);
+    await send('TRANSFER', 'move', t + 20, { transferred_from: [uid], transferred_to: ['target'] });
+    expect(await paid()).toBe(0);
+    expect(await paid('target')).toBeNull();
+  });
+
+  it('honors unrelated recipient grants delivered after a transfer', async () => {
+    await send('RENEWAL', 'a', t);
+    await send('TRANSFER', 'move', t + 10, { transferred_from: [uid], transferred_to: ['target'] });
+    await send('RENEWAL', 'b', t + 5, { app_user_id: 'target', product_id: 'other' });
+    await send('EXPIRATION', 'end', t + 20, { app_user_id: 'target' });
+    expect(await paid('target')).toBe(1);
+  });
+
+  it('separates transferred products from newer sender purchases', async () => {
+    await send('RENEWAL', 'a', t);
+    await send('RENEWAL', 'b', t + 20, { product_id: 'other' });
+    await send('TRANSFER', 'move', t + 10, { transferred_from: [uid], transferred_to: ['target'] });
+    expect(await paid()).toBe(1);
+    expect(await paid('target')).toBe(1);
+    expect(await db.prepare("SELECT user_id FROM partner_revenue_events WHERE event_id='a'").first('user_id')).toBe('target');
+    expect(await db.prepare("SELECT user_id FROM partner_revenue_events WHERE event_id='b'").first('user_id')).toBe(uid);
+  });
 });

@@ -54,9 +54,7 @@ export function orderedChanges(db: D1Database, event: Delivery, users: string[],
     batch.push(db.prepare(`INSERT INTO rc_entitlement_state (user_id,stream,event_ms,event_id,active,applied,expires_ms)
       SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE NOT EXISTS (SELECT 1 FROM rc_entitlement_state
         WHERE user_id=?1 AND stream='*' AND event_ms>=?3
-          AND (active=0 OR ?5=1 OR NOT EXISTS (
-            SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream=?2
-          )))
+          AND active=0)
       ON CONFLICT(user_id,stream) DO UPDATE SET event_ms=excluded.event_ms,
         event_id=excluded.event_id,active=excluded.active,applied=excluded.applied,expires_ms=excluded.expires_ms
       WHERE (excluded.event_id IS NULL OR excluded.event_id IS NOT event_id)
@@ -74,7 +72,7 @@ export function orderedTransfer(db: D1Database, event: Delivery, from: string[],
   const receipt = crypto.randomUUID();
   const senders = JSON.stringify(from);
   const group = JSON.stringify([...from, ...to]);
-  // A newer sender grant blocks a stale move. A later onward transfer on
+  // Newer sender products stay with the sender. A later onward transfer on
   // the recipient still closes the original sender without restoring access
   // to the intermediate recipient. Keep unrelated recipient products.
   const targets = JSON.stringify(to);
@@ -82,7 +80,7 @@ export function orderedTransfer(db: D1Database, event: Delivery, from: string[],
     SELECT DISTINCT value,'*',?2,?3,value IN (SELECT value FROM json_each(?5)),?4
     FROM json_each(?1) WHERE NOT EXISTS (
       SELECT 1 FROM rc_entitlement_state WHERE user_id IN (SELECT value FROM json_each(?6))
-        AND ((stream='*' AND event_ms>=?2) OR (stream!='*' AND active=1 AND event_ms>?2)))
+        AND stream='*' AND event_ms>=?2)
     ON CONFLICT(user_id,stream) DO UPDATE SET event_ms=excluded.event_ms,active=excluded.active,
       event_id=excluded.event_id,applied=excluded.applied WHERE event_ms<excluded.event_ms`)
     .bind(group, at, event.id || null, receipt, targets, senders));
@@ -94,16 +92,18 @@ export function orderedTransfer(db: D1Database, event: Delivery, from: string[],
       ON CONFLICT(user_id,stream) DO UPDATE SET event_ms=excluded.event_ms,
         event_id=excluded.event_id,active=1,applied=excluded.applied,expires_ms=excluded.expires_ms WHERE event_ms<excluded.event_ms`)
       .bind(user, at, event.id || null, receipt, senders));
-    // Legacy and anonymous transfers may have no source product on file.
-    // Preserve the original grant unless a later event has already superseded it.
+    // A transfer with only expired or newer products conveys no current
+    // access. Retain the legacy grant only for an unknown source history.
     batch.push(db.prepare(`INSERT INTO user_prefs(user_id,is_supporter,supporter_since,updated_at)
       SELECT ?1,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP WHERE EXISTS (
         SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream='*' AND applied=?2
       ) AND (EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream!='*' AND active=1 AND (expires_ms IS NULL OR expires_ms>?3))
-        OR NOT EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND event_ms>?3))
+        OR (NOT EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND event_ms>?3)
+          AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state WHERE stream!='*'
+            AND user_id IN (SELECT value FROM json_each(?4)))))
       ON CONFLICT(user_id) DO UPDATE SET is_supporter=1,
         supporter_since=COALESCE(supporter_since,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP`)
-      .bind(user, receipt, at));
+      .bind(user, receipt, at, senders));
   }
   for (const user of from) {
     batch.push(db.prepare(`UPDATE rc_entitlement_state SET active=0, event_ms=?2
@@ -114,7 +114,10 @@ export function orderedTransfer(db: D1Database, event: Delivery, from: string[],
   }
   if (from.length && to.length) batch.push(db.prepare(`UPDATE partner_revenue_events SET user_id=?1
     WHERE user_id IN (SELECT value FROM json_each(?2))
+      AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state s
+        WHERE s.user_id=partner_revenue_events.user_id AND s.stream='sku:'||partner_revenue_events.product_id
+          AND s.event_ms>?4)
       AND EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream='*' AND applied=?3)`)
-    .bind(to[0], senders, receipt));
+    .bind(to[0], senders, receipt, at));
   return batch;
 }
