@@ -158,4 +158,23 @@ describe('RevenueCat delivery order', () => {
     expect(await paid('middle')).toBeNull();
     expect(await paid('last')).toBe(1);
   });
+
+  it('does not duplicate a newer sender grant on a stale transfer', async () => {
+    await send('RENEWAL', 'a', t + 20);
+    await send('TRANSFER', 'move', t + 10, { transferred_from: [uid], transferred_to: ['target'] });
+    expect(await paid()).toBe(1);
+    expect(await paid('target')).toBeNull();
+    expect(await db.prepare("SELECT user_id FROM partner_revenue_events WHERE event_id='a'").first('user_id')).toBe(uid);
+  });
+
+  it('rejects ambiguous timestamped access events before changing any state', async () => {
+    for (const fields of [{ event_timestamp_ms: t }, { event_timestamp_ms: -1, product_id: 'p' }]) {
+      const res = await revenuecatRoute.request('/webhook', {
+        method: 'POST', headers: { Authorization: bindings.REVENUECAT_WEBHOOK_AUTH!, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: { type: 'RENEWAL', app_user_id: uid, ...fields } }),
+      }, bindings);
+      expect(res.status).toBe(400);
+    }
+    expect(await paid()).toBeNull();
+  });
 });

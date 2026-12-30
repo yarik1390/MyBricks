@@ -83,6 +83,18 @@ app.post('/webhook', async (c) => {
   const ev = body?.event;
   if (!ev?.type) return c.json({ error: 'bad payload' }, 400);
 
+  // Legacy fixtures omit the clock entirely. Never treat a malformed clock
+  // as an unordered event, or invent an empty product stream for access.
+  if (ev.event_timestamp_ms !== undefined) {
+    if (!Number.isSafeInteger(ev.event_timestamp_ms) || ev.event_timestamp_ms <= 0) {
+      return c.json({ error: 'bad event timestamp' }, 400);
+    }
+    if ((GRANT.has(ev.type) || ev.type === 'EXPIRATION' || ev.type === 'CANCELLATION')
+      && (typeof ev.product_id !== 'string' || !ev.product_id.trim())) {
+      return c.json({ error: 'missing product' }, 400);
+    }
+  }
+
   const grant = (ids: string[]) => ids.map((uid) =>
     c.env.DB.prepare(
       `INSERT INTO user_prefs (user_id, is_supporter, supporter_since, updated_at)

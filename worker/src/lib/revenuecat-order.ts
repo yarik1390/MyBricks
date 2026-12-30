@@ -74,14 +74,15 @@ export function orderedTransfer(db: D1Database, event: Delivery, from: string[],
   const receipt = crypto.randomUUID();
   const senders = JSON.stringify(from);
   const group = JSON.stringify([...from, ...to]);
-  // One decision for the entire transfer. Both sides reject deliveries from
-  // before the move. Retain the recipient's other paid products.
+  // A newer sender grant blocks a stale move. A later onward transfer on
+  // the recipient still closes the original sender without restoring access
+  // to the intermediate recipient. Keep unrelated recipient products.
   const targets = JSON.stringify(to);
   batch.push(db.prepare(`INSERT INTO rc_entitlement_state(user_id,stream,event_ms,event_id,active,applied)
     SELECT DISTINCT value,'*',?2,?3,value IN (SELECT value FROM json_each(?5)),?4
     FROM json_each(?1) WHERE NOT EXISTS (
       SELECT 1 FROM rc_entitlement_state WHERE user_id IN (SELECT value FROM json_each(?6))
-        AND stream='*' AND event_ms>=?2)
+        AND ((stream='*' AND event_ms>=?2) OR (stream!='*' AND active=1 AND event_ms>?2)))
     ON CONFLICT(user_id,stream) DO UPDATE SET event_ms=excluded.event_ms,active=excluded.active,
       event_id=excluded.event_id,applied=excluded.applied WHERE event_ms<excluded.event_ms`)
     .bind(group, at, event.id || null, receipt, targets, senders));
