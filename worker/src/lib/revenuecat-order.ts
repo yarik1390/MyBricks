@@ -1,123 +1,229 @@
-// The financial ledger is best effort, omits sandbox events and records purchase
-// time. Use the RevenueCat event clock for access, never HTTP arrival time.
-type Delivery = {
-  event_timestamp_ms?: number;
-  product_id?: string;
-  expiration_at_ms?: number | null;
-  id?: string;
+// Recompute the small set of connected RevenueCat accounts in event order.
+// The financial meter is not the source of subscription truth.
+type Input = {
+  id: string;
+  at: number;
+  product: string;
+  expires: number | null;
+  kind: 'grant' | 'revoke' | 'transfer';
+  users: string[];
+  targets?: string[];
 };
+type Row = {
+  seq: number; event_id: string; at_ms: number; product: string; expires: number | null;
+  subject: string; user_id: string | null; managed: number; role: 'legacy' | 'grant' | 'revoke' | 'from' | 'to';
+};
+type Receipt = { id: string; historical?: boolean; expires: number | null };
+type Account = { user: string | null; canRevoke: boolean; products: Map<string, Receipt>; receipts: Map<string, string> };
 
-function clock(event: Delivery) {
-  const ms = event.event_timestamp_ms;
-  return typeof ms === 'number' && Number.isSafeInteger(ms) && ms > 0 ? ms : null;
-}
+// Created once on an empty database. Repeated deliveries perform no DDL.
+// Keep personal identifiers out of the replay log. Removing an account severs
+// its link, without destroying evidence for a product already transferred.
+const schema = [
+  `CREATE TABLE IF NOT EXISTS rc_members (
+    user_id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, touched INTEGER NOT NULL, managed INTEGER NOT NULL DEFAULT 0)`,
+  'CREATE INDEX IF NOT EXISTS rc_members_touched ON rc_members(touched)',
+  `CREATE TABLE IF NOT EXISTS rc_entitlement_state (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL, at_ms INTEGER NOT NULL,
+    subject TEXT NOT NULL, role TEXT NOT NULL, product TEXT NOT NULL, expires INTEGER,
+    UNIQUE(event_id,subject,role))`,
+  'CREATE INDEX IF NOT EXISTS rc_by_subject ON rc_entitlement_state(subject,event_id)',
+  'CREATE TABLE IF NOT EXISTS rc_pending (event_id TEXT PRIMARY KEY, subject TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS rc_revision (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)',
+  'INSERT OR IGNORE INTO rc_revision VALUES(1,0)',
+  `CREATE TRIGGER IF NOT EXISTS rc_unlink_member AFTER DELETE ON user_prefs BEGIN
+    DELETE FROM rc_members WHERE user_id=OLD.user_id;
+    UPDATE rc_revision SET version=version+1 WHERE id=1;
+  END`,
+];
 
-// A revocation may precede the very first grant. Keep its watermark without
-// creating preferences. Remove markers with the existing account deletion.
-function init(db: D1Database) {
+const revision = 'SELECT version FROM rc_revision WHERE id=1';
+const readGraph = `WITH RECURSIVE linked(subject) AS (
+  SELECT subject FROM rc_members WHERE user_id IN (SELECT value FROM json_each(?1))
+  UNION
+  SELECT other.subject FROM linked l JOIN rc_entitlement_state mine ON mine.subject=l.subject
+    JOIN rc_entitlement_state other ON other.event_id=mine.event_id
+)
+SELECT s.*,m.user_id,m.managed FROM linked JOIN rc_entitlement_state s USING(subject)
+  LEFT JOIN rc_members m USING(subject) ORDER BY s.seq LIMIT 2001`;
+
+function ingest(db: D1Database, input: Input, backfill: boolean) {
+  const members = [
+    ...input.users.map(user => ({ user, role: input.kind === 'transfer' ? 'from' : input.kind })),
+    ...(input.targets || []).map(user => ({ user, role: 'to' })),
+  ];
+  const payload = JSON.stringify(members);
   return [
-    db.prepare(`CREATE TABLE IF NOT EXISTS rc_entitlement_state (
-      user_id TEXT NOT NULL, stream TEXT NOT NULL, event_ms INTEGER NOT NULL,
-      event_id TEXT, active INTEGER NOT NULL, expires_ms INTEGER, applied TEXT NOT NULL,
-      PRIMARY KEY(user_id, stream)
-    )`),
-    db.prepare(`CREATE TRIGGER IF NOT EXISTS rc_clear_account AFTER DELETE ON user_prefs
-      BEGIN DELETE FROM rc_entitlement_state WHERE user_id=OLD.user_id; END`),
+    // Expire unclaimed references, for example an expiry before first sign-in.
+    db.prepare(`DELETE FROM rc_members WHERE user_id IN (
+      SELECT user_id FROM rc_members m WHERE touched<unixepoch()-2592000
+        AND NOT EXISTS (SELECT 1 FROM user_prefs p WHERE p.user_id=m.user_id) LIMIT 100)`),
+    db.prepare(`INSERT INTO rc_members(user_id,subject,touched)
+      SELECT value->>'user',lower(hex(randomblob(16))),unixepoch() FROM json_each(?) WHERE true
+      ON CONFLICT(user_id) DO UPDATE SET touched=excluded.touched`).bind(payload),
+    // Bootstrap previously paid accounts only. Historical subscriptions
+    // preserve existing access until their first authoritative event. A
+    // charge alone cannot establish entitlement for a transfer recipient.
+    ...(backfill ? [db.prepare(`INSERT OR IGNORE INTO rc_entitlement_state(event_id,at_ms,subject,role,product,expires)
+      SELECT p.event_id,0,m.subject,
+        CASE WHEN p.event_type='NON_RENEWING_PURCHASE' THEN 'grant' ELSE 'legacy' END,
+        COALESCE(p.product_id,''),NULL
+      FROM partner_revenue_events p JOIN rc_members m ON m.user_id=p.user_id
+      JOIN user_prefs u ON u.user_id=p.user_id AND u.is_supporter=1
+      WHERE p.user_id IN (SELECT value->>'user' FROM json_each(?1)) AND p.event_type IN ('NON_RENEWING_PURCHASE','INITIAL_PURCHASE','RENEWAL')
+      AND p.event_id!=?2 AND instr(p.event_id,p.user_id)=0
+      AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state s WHERE s.subject=m.subject OR s.event_id=p.event_id)
+      AND NOT EXISTS (SELECT 1 FROM partner_revenue_events r WHERE r.user_id=p.user_id
+        AND r.product_id IS p.product_id AND r.rowid>p.rowid
+        AND (r.event_type IN ('EXPIRATION','INITIAL_PURCHASE','RENEWAL','NON_RENEWING_PURCHASE')
+          OR (p.event_type='NON_RENEWING_PURCHASE' AND r.event_type='CANCELLATION')))`).bind(payload,input.id)] : []),
+    db.prepare(`INSERT OR IGNORE INTO rc_entitlement_state(event_id,at_ms,subject,role,product,expires)
+      SELECT ?1,?2,m.subject,j.value->>'role',?3,?4 FROM json_each(?5) j
+      JOIN rc_members m ON m.user_id=j.value->>'user'
+      WHERE NOT EXISTS (SELECT 1 FROM rc_entitlement_state WHERE event_id=?1)
+      ORDER BY CAST(j.key AS INTEGER)`)
+      .bind(input.id, input.at, input.product, input.expires, payload),
+    db.prepare(`DELETE FROM rc_members WHERE user_id IN (SELECT value->>'user' FROM json_each(?))
+      AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state s WHERE s.subject=rc_members.subject)`).bind(payload),
+    db.prepare('UPDATE rc_revision SET version=version+1 WHERE id=1'),
   ];
 }
 
-// Each batch has a new receipt. A duplicate webhook cannot repeat side effects,
-// including the grant, even when it carries the latest accepted event id.
-function reconcile(db: D1Database, user: string, receipt: string, at: number, grant: boolean, preserve = false) {
-  const accepted = 'EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND applied=?2)';
-  if (grant) return db.prepare(`INSERT INTO user_prefs(user_id,is_supporter,supporter_since,updated_at)
-      SELECT ?1,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP WHERE ${accepted}
-      ON CONFLICT(user_id) DO UPDATE SET is_supporter=1,
-        supporter_since=COALESCE(supporter_since,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP`)
-    .bind(user, receipt);
-  // Never grant on an expiry, even if a lifetime receipt is still on file.
-  return db.prepare(`UPDATE user_prefs SET is_supporter=0, updated_at=CURRENT_TIMESTAMP
-    WHERE user_id=?1 AND ${accepted} AND NOT ?3 AND NOT EXISTS (
-      SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream!='*' AND active=1
-        AND (expires_ms IS NULL OR expires_ms>?4)
-    )`).bind(user, receipt, Number(preserve), at);
+function replay(rows: Row[]) {
+  const accounts = new Map<string, Account>();
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) {
+    if (!accounts.has(row.subject)) accounts.set(row.subject, {
+      user: row.user_id, canRevoke: !!row.managed, products: new Map(), receipts: new Map(),
+    });
+    const group = groups.get(row.event_id) || [];
+    group.push(row);
+    groups.set(row.event_id, group);
+  }
+  // With no event clock, old deliveries retain their relative arrival order.
+  // For a clock tie, revoke last. Transfers move only evidenced products.
+  const rank = (r: Row) => r.role === 'grant' ? 0 : r.role === 'revoke' ? 2 : 1;
+  const events = [...groups.values()].sort(([a],[b]) => a.at_ms-b.at_ms ||
+    (a.at_ms ? rank(a)-rank(b) : 0) || a.seq-b.seq);
+  let asOf = 0;
+  for (const group of events) {
+    const first = group[0];
+    asOf = first.at_ms;
+    if (first.role === 'grant' || first.role === 'revoke' || first.role === 'legacy') {
+      for (const r of group) {
+        const a = accounts.get(r.subject)!;
+        if (r.role !== 'revoke') a.products.set(r.product, { id: r.event_id, expires: r.expires, historical: r.role === 'legacy' });
+        else { a.canRevoke = true; a.products.delete(r.product); }
+      }
+      accounts.get(first.subject)!.receipts.set(first.event_id, first.product);
+      continue;
+    }
+    const from = group.filter(r => r.role === 'from');
+    const to = group.filter(r => r.role === 'to');
+    if (!from.length || !to.length) continue;
+    // Do not partially replay a superseded multi-alias sender group.
+    const shared = from.length > 1 && [...accounts.get(from[0].subject)!.products.values()]
+      .some(p => from.every(f => [...accounts.get(f.subject)!.products.values()].some(q => p.id === q.id)));
+    if (from.length > 1 && !shared && rows.some(r => r.role === 'from' && r.at_ms > asOf &&
+      from.some(f => f.subject === r.subject))) continue;
+    for (const sender of from) {
+      const account = accounts.get(sender.subject)!;
+      for (const target of to) {
+        const dest = accounts.get(target.subject)!;
+        for (const [sku, item] of account.products) {
+          if (item.historical || (item.expires !== null && item.expires <= asOf)) continue;
+          const previous = dest.products.get(sku);
+          if (!previous || (previous.expires ?? Infinity) < (item.expires ?? Infinity)) dest.products.set(sku, item);
+        }
+      }
+      const owner = accounts.get(to[0].subject)!;
+      for (const [id, sku] of account.receipts) {
+        if (account.products.get(sku)?.historical) continue;
+        owner.receipts.set(id, sku);
+        account.receipts.delete(id);
+      }
+      for (const [sku, item] of account.products) {
+        if (item.historical) continue;
+        account.canRevoke = true;
+        account.products.delete(sku);
+      }
+
+    }
+  }
+  const enabled: string[] = [], disabled: string[] = [], expired: string[] = [];
+  const ledger: { id: string; subject: string }[] = [];
+  asOf = Math.max(asOf,Date.now());
+  for (const [subject,a] of accounts) {
+    if (!a.user) continue;
+    const active = [...a.products.values()].some(p => p.expires === null || p.expires > asOf);
+    if (active) enabled.push(a.user);
+    else if (a.canRevoke || a.products.size) {
+      disabled.push(a.user);
+      // An expired first purchase records an inactive customer. A lone
+      // revocation or a replay after deletion must not create preferences.
+      if (a.products.size) expired.push(a.user);
+    }
+    for (const id of a.receipts.keys()) ledger.push({ id, subject });
+  }
+  return { enabled, disabled, expired, ledger };
 }
 
-export function orderedChanges(db: D1Database, event: Delivery, users: string[], active: boolean, lifetime: boolean) {
-  const at = clock(event);
-  if (!at) return null;
-  // Product is present across stores even when original_transaction_id is not.
-  const stream = 'sku:' + (event.product_id || '');
-  const batch = init(db);
-  const receipt = crypto.randomUUID();
-  for (const user of users) {
-    batch.push(db.prepare(`INSERT INTO rc_entitlement_state (user_id,stream,event_ms,event_id,active,applied,expires_ms)
-      SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE NOT EXISTS (SELECT 1 FROM rc_entitlement_state
-        WHERE user_id=?1 AND stream='*' AND event_ms>=?3
-          AND active=0)
-      ON CONFLICT(user_id,stream) DO UPDATE SET event_ms=excluded.event_ms,
-        event_id=excluded.event_id,active=excluded.active,applied=excluded.applied,expires_ms=excluded.expires_ms
-      WHERE (excluded.event_id IS NULL OR excluded.event_id IS NOT event_id)
-        AND (excluded.event_ms>event_ms OR (excluded.event_ms=event_ms AND excluded.active<active))`)
-      .bind(user, stream, at, event.id || null, Number(active), receipt, event.expiration_at_ms ?? null));
-    batch.push(reconcile(db, user, receipt, at, active, lifetime));
+export async function applyDelivery(db: D1Database, input: Input) {
+  const ids = JSON.stringify([...input.users, ...(input.targets || [])]);
+  const snapshot = () => [db.prepare(revision), db.prepare(readGraph).bind(ids)];
+  const write = async () => {
+    try { return await db.batch([...ingest(db, input, true), ...snapshot()]); }
+    catch (error) {
+      if (!/no such table: (?:main\.)?partner_revenue_events/i.test(String(error))) throw error;
+      return db.batch([...ingest(db, input, false), ...snapshot()]);
+    }
+  };
+  let results;
+  try { results = await write(); }
+  catch (error) {
+    if (!/no such table: (?:main\.)?rc_/i.test(String(error))) throw error;
+    await db.batch(schema.map(sql => db.prepare(sql)));
+    results = await write();
   }
-  return batch;
-}
-
-export function orderedTransfer(db: D1Database, event: Delivery, from: string[], to: string[]) {
-  const at = clock(event);
-  if (!at) return null;
-  const batch = init(db);
-  const receipt = crypto.randomUUID();
-  const senders = JSON.stringify(from);
-  const group = JSON.stringify([...from, ...to]);
-  // Newer sender products stay with the sender. A later onward transfer on
-  // the recipient still closes the original sender without restoring access
-  // to the intermediate recipient. Keep unrelated recipient products.
-  const targets = JSON.stringify(to);
-  batch.push(db.prepare(`INSERT INTO rc_entitlement_state(user_id,stream,event_ms,event_id,active,applied)
-    SELECT DISTINCT value,'*',?2,?3,value IN (SELECT value FROM json_each(?5)),?4
-    FROM json_each(?1) WHERE NOT EXISTS (
-      SELECT 1 FROM rc_entitlement_state WHERE user_id IN (SELECT value FROM json_each(?6))
-        AND stream='*' AND event_ms>=?2)
-    ON CONFLICT(user_id,stream) DO UPDATE SET event_ms=excluded.event_ms,active=excluded.active,
-      event_id=excluded.event_id,applied=excluded.applied WHERE event_ms<excluded.event_ms`)
-    .bind(group, at, event.id || null, receipt, targets, senders));
-  for (const user of to) {
-    batch.push(db.prepare(`INSERT INTO rc_entitlement_state (user_id,stream,event_ms,event_id,active,applied,expires_ms)
-      SELECT DISTINCT ?1,stream,?2,?3,1,?4,expires_ms FROM rc_entitlement_state
-      WHERE user_id IN (SELECT value FROM json_each(?5)) AND stream!='*' AND active=1 AND event_ms<=?2 AND (expires_ms IS NULL OR expires_ms>?2)
-        AND EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream='*' AND applied=?4)
-      ON CONFLICT(user_id,stream) DO UPDATE SET event_ms=excluded.event_ms,
-        event_id=excluded.event_id,active=1,applied=excluded.applied,expires_ms=excluded.expires_ms WHERE event_ms<excluded.event_ms`)
-      .bind(user, at, event.id || null, receipt, senders));
-    // A transfer with only expired or newer products conveys no current
-    // access. Retain the legacy grant only for an unknown source history.
-    batch.push(db.prepare(`INSERT INTO user_prefs(user_id,is_supporter,supporter_since,updated_at)
-      SELECT ?1,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP WHERE EXISTS (
-        SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream='*' AND applied=?2
-      ) AND (EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream!='*' AND active=1 AND (expires_ms IS NULL OR expires_ms>?3))
-        OR (NOT EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND event_ms>?3)
-          AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state WHERE stream!='*'
-            AND user_id IN (SELECT value FROM json_each(?4)))))
-      ON CONFLICT(user_id) DO UPDATE SET is_supporter=1,
-        supporter_since=COALESCE(supporter_since,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP`)
-      .bind(user, receipt, at, senders));
+  // A concurrent delivery (or account deletion) invalidates an old snapshot.
+  // Retry the projection without appending another event.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const version = (results[results.length-2].results[0] as { version: number }).version;
+    const rows = results[results.length-1].results as unknown as Row[];
+    if (rows.length > 2000) throw new Error('RevenueCat history needs reconciliation');
+    const { enabled, disabled, expired, ledger } = replay(rows);
+    const [current] = await db.batch([
+      db.prepare(revision),
+      db.prepare(`UPDATE rc_members SET managed=1 WHERE user_id IN (SELECT value FROM json_each(?1))
+        AND (${revision})=?2`).bind(JSON.stringify(enabled),version),
+      db.prepare(`INSERT INTO rc_pending(event_id,subject)
+        SELECT value->>'id',value->>'subject' FROM json_each(?1) WHERE (${revision})=?2
+        ON CONFLICT(event_id) DO UPDATE SET subject=excluded.subject`).bind(JSON.stringify(ledger),version),
+      db.prepare(`INSERT INTO user_prefs(user_id,is_supporter,supporter_since,updated_at)
+        SELECT value,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM json_each(?1) WHERE (${revision})=?2
+        ON CONFLICT(user_id) DO UPDATE SET is_supporter=1,
+          supporter_since=COALESCE(supporter_since,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP
+        WHERE is_supporter IS NOT 1`).bind(JSON.stringify(enabled),version),
+      db.prepare(`INSERT OR IGNORE INTO user_prefs(user_id,is_supporter)
+        SELECT value,0 FROM json_each(?1) WHERE (${revision})=?2`).bind(JSON.stringify(expired),version),
+      db.prepare(`UPDATE user_prefs SET is_supporter=0,updated_at=CURRENT_TIMESTAMP
+        WHERE user_id IN (SELECT value FROM json_each(?1)) AND is_supporter=1 AND (${revision})=?2`)
+        .bind(JSON.stringify(disabled),version),
+    ]);
+    if ((current.results[0] as { version: number }).version !== version) {
+      results = await db.batch(snapshot());
+      continue;
+    }
+    // Only the meter can roll back here. A later webhook, even for an
+    // unrelated account, retries failed ownership updates in bounded chunks.
+    await db.batch([
+      db.prepare(`UPDATE partner_revenue_events AS p SET user_id=m.user_id
+        FROM (SELECT * FROM rc_pending ORDER BY rowid LIMIT 100) q
+        JOIN rc_members m ON m.subject=q.subject
+        WHERE p.event_id=q.event_id AND p.user_id IS NOT NULL AND p.user_id!=m.user_id`),
+      db.prepare('DELETE FROM rc_pending WHERE rowid IN (SELECT rowid FROM rc_pending ORDER BY rowid LIMIT 100)'),
+    ]).catch(() => {});
+    return;
   }
-  for (const user of from) {
-    batch.push(db.prepare(`UPDATE rc_entitlement_state SET active=0, event_ms=?2
-      WHERE user_id=?1 AND stream!='*' AND event_ms<=?2 AND EXISTS (
-        SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream='*' AND applied=?3
-      )`).bind(user, at, receipt));
-    batch.push(reconcile(db, user, receipt, at, false));
-  }
-  if (from.length && to.length) batch.push(db.prepare(`UPDATE partner_revenue_events SET user_id=?1
-    WHERE user_id IN (SELECT value FROM json_each(?2))
-      AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state s
-        WHERE s.user_id=partner_revenue_events.user_id AND s.stream='sku:'||partner_revenue_events.product_id
-          AND s.event_ms>?4)
-      AND EXISTS (SELECT 1 FROM rc_entitlement_state WHERE user_id=?1 AND stream='*' AND applied=?3)`)
-    .bind(to[0], senders, receipt, at));
-  return batch;
+  throw new Error('RevenueCat concurrent updates, retry delivery');
 }
