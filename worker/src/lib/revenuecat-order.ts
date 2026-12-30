@@ -5,16 +5,19 @@ type Input = {
   at: number;
   product: string;
   expires: number | null;
-  kind: 'grant' | 'revoke' | 'transfer';
+  lineage: string | null;
+  txn: string | null;
+  kind: 'grant' | 'refund' | 'revoke' | 'transfer';
   users: string[];
   targets?: string[];
 };
 type Row = {
   seq: number; event_id: string; at_ms: number; product: string; expires: number | null;
-  subject: string; user_id: string | null; managed: number; role: 'legacy' | 'grant' | 'revoke' | 'from' | 'to';
+  lineage: string | null; txn: string | null;
+  subject: string; user_id: string | null; managed: number; role: 'unknown' | 'legacy' | 'grant' | 'refund' | 'revoke' | 'from' | 'to';
 };
-type Receipt = { id: string; historical?: boolean; expires: number | null };
-type Account = { user: string | null; canRevoke: boolean; products: Map<string, Receipt>; receipts: Map<string, string> };
+type Receipt = Pick<Row,'product' | 'lineage' | 'txn'> & { historical?: boolean; expires: number | null };
+type Account = { user: string | null; canRevoke: boolean; unknown: boolean; products: Map<string, Receipt>; receipts: Map<string, string> };
 
 // Created once on an empty database. Repeated deliveries perform no DDL.
 // Keep personal identifiers out of the replay log. Removing an account severs
@@ -25,7 +28,7 @@ const schema = [
   'CREATE INDEX IF NOT EXISTS rc_members_touched ON rc_members(touched)',
   `CREATE TABLE IF NOT EXISTS rc_entitlement_state (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL, at_ms INTEGER NOT NULL,
-    subject TEXT NOT NULL, role TEXT NOT NULL, product TEXT NOT NULL, expires INTEGER,
+    subject TEXT NOT NULL, role TEXT NOT NULL, product TEXT NOT NULL, expires INTEGER, lineage TEXT, txn TEXT,
     UNIQUE(event_id,subject,role))`,
   'CREATE INDEX IF NOT EXISTS rc_by_subject ON rc_entitlement_state(subject,event_id)',
   'CREATE TABLE IF NOT EXISTS rc_pending (event_id TEXT PRIMARY KEY, subject TEXT NOT NULL)',
@@ -65,28 +68,69 @@ function ingest(db: D1Database, input: Input, backfill: boolean) {
     // preserve existing access until their first authoritative event. A
     // charge alone cannot establish entitlement for a transfer recipient.
     ...(backfill ? [db.prepare(`INSERT OR IGNORE INTO rc_entitlement_state(event_id,at_ms,subject,role,product,expires)
-      SELECT p.event_id,0,m.subject,
+      SELECT CASE WHEN instr(p.event_id,p.user_id)>0 THEN lower(hex(randomblob(16))) ELSE p.event_id END,0,m.subject,
         CASE WHEN p.event_type='NON_RENEWING_PURCHASE' THEN 'grant' ELSE 'legacy' END,
         COALESCE(p.product_id,''),NULL
       FROM partner_revenue_events p JOIN rc_members m ON m.user_id=p.user_id
       JOIN user_prefs u ON u.user_id=p.user_id AND u.is_supporter=1
       WHERE p.user_id IN (SELECT value->>'user' FROM json_each(?1)) AND p.event_type IN ('NON_RENEWING_PURCHASE','INITIAL_PURCHASE','RENEWAL')
-      AND p.event_id!=?2 AND instr(p.event_id,p.user_id)=0
+      AND p.event_id!=?2
       AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state s WHERE s.subject=m.subject OR s.event_id=p.event_id)
       AND NOT EXISTS (SELECT 1 FROM partner_revenue_events r WHERE r.user_id=p.user_id
         AND r.product_id IS p.product_id AND r.rowid>p.rowid
         AND (r.event_type IN ('EXPIRATION','INITIAL_PURCHASE','RENEWAL','NON_RENEWING_PURCHASE')
           OR (p.event_type='NON_RENEWING_PURCHASE' AND r.event_type='CANCELLATION')))`).bind(payload,input.id)] : []),
-    db.prepare(`INSERT OR IGNORE INTO rc_entitlement_state(event_id,at_ms,subject,role,product,expires)
-      SELECT ?1,?2,m.subject,j.value->>'role',?3,?4 FROM json_each(?5) j
+    // A pre-existing paid flag with no purchase evidence is not a grant.
+    // Leave it unchanged for manual reconciliation. Never transfer it.
+    db.prepare(`INSERT INTO rc_entitlement_state(event_id,at_ms,subject,role,product)
+      SELECT lower(hex(randomblob(16))),0,m.subject,'unknown',''
+      FROM rc_members m JOIN user_prefs u USING(user_id)
+      WHERE u.is_supporter=1 AND m.user_id IN (SELECT value->>'user' FROM json_each(?1))
+      AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state s WHERE s.subject=m.subject)
+      ${backfill ? `AND NOT EXISTS (SELECT 1 FROM partner_revenue_events p WHERE p.user_id=m.user_id
+        AND p.event_id!=?2 AND p.event_type IN ('INITIAL_PURCHASE','RENEWAL','NON_RENEWING_PURCHASE'))` : ''}`)
+      .bind(payload, ...(backfill ? [input.id] : [])),
+    db.prepare(`INSERT OR IGNORE INTO rc_entitlement_state(event_id,at_ms,subject,role,product,expires,lineage,txn)
+      SELECT ?1,?2,m.subject,j.value->>'role',?3,?4,?6,?7 FROM json_each(?5) j
       JOIN rc_members m ON m.user_id=j.value->>'user'
       WHERE NOT EXISTS (SELECT 1 FROM rc_entitlement_state WHERE event_id=?1)
       ORDER BY CAST(j.key AS INTEGER)`)
-      .bind(input.id, input.at, input.product, input.expires, payload),
+      .bind(input.id, input.at, input.product, input.expires, payload, input.lineage, input.txn),
     db.prepare(`DELETE FROM rc_members WHERE user_id IN (SELECT value->>'user' FROM json_each(?))
       AND NOT EXISTS (SELECT 1 FROM rc_entitlement_state s WHERE s.subject=rc_members.subject)`).bind(payload),
     db.prepare('UPDATE rc_revision SET version=version+1 WHERE id=1'),
   ];
+}
+
+function applyProduct(a: Account, r: Row) {
+  const key = JSON.stringify([r.product, r.lineage ?? r.txn]);
+  if (r.role === 'refund') {
+    // A scheduled subscription refund can shorten this transaction only.
+    // Its subsequent EXPIRATION will then match the adjusted period.
+    if (!r.txn || r.expires === null) return;
+    for (const [k,p] of a.products) {
+      if (p.product === r.product && p.txn === r.txn && r.expires < (p.expires ?? Infinity)) {
+        a.products.set(k, { ...p, expires: r.expires });
+      }
+    }
+  } else if (r.role === 'revoke') {
+    a.canRevoke = true;
+    for (const [k,p] of a.products) {
+      if (p.product !== r.product) continue;
+      if (r.lineage && p.lineage && p.lineage !== r.lineage) continue;
+      if (r.txn && p.txn && p.txn !== r.txn) continue;
+      if (r.expires !== null && p.expires !== null && r.expires < p.expires) continue;
+      a.products.delete(k);
+    }
+  } else {
+    const prior = a.products.get(key);
+    if (prior && prior.expires !== null && r.expires !== null && prior.expires > r.expires) return;
+    if (r.lineage || r.txn) a.products.delete(JSON.stringify([r.product,null]));
+    a.products.set(key, {
+      product: r.product, expires: r.expires, historical: r.role === 'legacy',
+      lineage: r.lineage, txn: r.txn,
+    });
+  }
 }
 
 function replay(rows: Row[]) {
@@ -94,7 +138,7 @@ function replay(rows: Row[]) {
   const groups = new Map<string, Row[]>();
   for (const row of rows) {
     if (!accounts.has(row.subject)) accounts.set(row.subject, {
-      user: row.user_id, canRevoke: !!row.managed, products: new Map(), receipts: new Map(),
+      user: row.user_id, unknown: false, canRevoke: !!row.managed, products: new Map(), receipts: new Map(),
     });
     const group = groups.get(row.event_id) || [];
     group.push(row);
@@ -109,23 +153,22 @@ function replay(rows: Row[]) {
   for (const group of events) {
     const first = group[0];
     asOf = first.at_ms;
-    if (first.role === 'grant' || first.role === 'revoke' || first.role === 'legacy') {
-      for (const r of group) {
-        const a = accounts.get(r.subject)!;
-        if (r.role !== 'revoke') a.products.set(r.product, { id: r.event_id, expires: r.expires, historical: r.role === 'legacy' });
-        else { a.canRevoke = true; a.products.delete(r.product); }
-      }
-      accounts.get(first.subject)!.receipts.set(first.event_id, first.product);
+    if (first.role === 'unknown') {
+      accounts.get(first.subject)!.unknown = true;
+      continue;
+    }
+    if (first.role === 'grant' || first.role === 'refund' || first.role === 'revoke' || first.role === 'legacy') {
+      for (const r of group) applyProduct(accounts.get(r.subject)!, r);
+      accounts.get(first.subject)!.receipts.set(first.event_id, JSON.stringify([first.product,first.lineage ?? first.txn]));
       continue;
     }
     const from = group.filter(r => r.role === 'from');
     const to = group.filter(r => r.role === 'to');
     if (!from.length || !to.length) continue;
-    // Do not partially replay a superseded multi-alias sender group.
-    const shared = from.length > 1 && [...accounts.get(from[0].subject)!.products.values()]
-      .some(p => from.every(f => [...accounts.get(f.subject)!.products.values()].some(q => p.id === q.id)));
-    if (from.length > 1 && !shared && rows.some(r => r.role === 'from' && r.at_ms > asOf &&
-      from.some(f => f.subject === r.subject))) continue;
+    // A sender with no evidence and a conflicting later transfer cannot
+    // vouch for a group. A proven sender can buy and transfer again.
+    if (from.length > 1 && from.some(f => !accounts.get(f.subject)!.products.size &&
+      rows.some(r => r.role === 'from' && r.subject === f.subject && r.at_ms > asOf))) continue;
     for (const sender of from) {
       const account = accounts.get(sender.subject)!;
       for (const target of to) {
@@ -157,7 +200,7 @@ function replay(rows: Row[]) {
     if (!a.user) continue;
     const active = [...a.products.values()].some(p => p.expires === null || p.expires > asOf);
     if (active) enabled.push(a.user);
-    else if (a.canRevoke || a.products.size) {
+    else if (!a.unknown && (a.canRevoke || a.products.size)) {
       disabled.push(a.user);
       // An expired first purchase records an inactive customer. A lone
       // revocation or a replay after deletion must not create preferences.

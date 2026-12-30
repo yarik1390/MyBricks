@@ -70,6 +70,7 @@ app.post('/webhook', async (c) => {
         purchased_at_ms?: number;
         expiration_at_ms?: number | null;
         transaction_id?: string;
+        original_transaction_id?: string;
         event_timestamp_ms?: number;
         cancel_reason?: string;
         environment?: string;
@@ -80,6 +81,10 @@ app.post('/webhook', async (c) => {
     .catch(() => null);
   const ev = body?.event;
   if (!ev?.type) return c.json({ error: 'bad payload' }, 400);
+
+  if (ev.expiration_at_ms != null && (!Number.isSafeInteger(ev.expiration_at_ms) || ev.expiration_at_ms < 0)) {
+    return c.json({ error: 'bad expiration timestamp' }, 400);
+  }
 
   // Legacy fixtures omit the clock entirely. Never treat a malformed clock
   // as an unordered event, or invent an empty product stream for access.
@@ -95,11 +100,14 @@ app.post('/webhook', async (c) => {
 
   // A deterministic opaque fallback keeps account ids out of retained receipts.
   const identity = JSON.stringify([ev.type,ev.app_user_id,ev.product_id,ev.transaction_id,
-    ev.purchased_at_ms,ev.event_timestamp_ms,ev.transferred_from,ev.transferred_to]);
-  const eventId = ev.id || Array.from(new Uint8Array(
-    await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity))
+    ev.purchased_at_ms,ev.event_timestamp_ms,ev.original_transaction_id,ev.expiration_at_ms,ev.transferred_from,ev.transferred_to]);
+  const opaque = async (value: string) => Array.from(new Uint8Array(
+    await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))
   ), b => b.toString(16).padStart(2,'0')).join('');
+  const eventId = ev.id || await opaque(identity);
   const delivery = {
+    lineage: ev.original_transaction_id ? await opaque(ev.original_transaction_id) : null,
+    txn: ev.transaction_id ? await opaque(ev.transaction_id) : null,
     id: eventId, at: ev.event_timestamp_ms ?? 0,
     product: ev.product_id || '', expires: ev.expiration_at_ms ?? null,
   };
@@ -137,9 +145,9 @@ app.post('/webhook', async (c) => {
   if (!userIds.length) return c.json({ ok: true });
 
   const active = GRANT.has(ev.type);
-  if (active || ev.type === 'EXPIRATION' || (refund && !ev.expiration_at_ms)) {
+  if (active || ev.type === 'EXPIRATION' || (refund && (!ev.expiration_at_ms || delivery.txn))) {
     await applyDelivery(c.env.DB, {
-      ...delivery, users: userIds, kind: active ? 'grant' : 'revoke',
+      ...delivery, users: userIds, kind: active ? 'grant' : refund && ev.expiration_at_ms ? 'refund' : 'revoke',
     });
   }
   // CANCELLATION / BILLING_ISSUE / TEST etc. → acknowledge with no change.

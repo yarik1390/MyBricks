@@ -379,4 +379,90 @@ describe('RevenueCat delivery order', () => {
     await send('RENEWAL','first',t);
     expect(await db.prepare('SELECT user_id FROM rc_members WHERE user_id=?').bind(uid).first()).toBeNull();
   });
+
+  it('distinguishes delayed period ends from the current paid horizon', async () => {
+    const until = Date.now()+86400000;
+    await send('RENEWAL','long',t,{ expiration_at_ms:until });
+    await send('RENEWAL','short',t+1,{ expiration_at_ms:t+10 });
+    await send('EXPIRATION','late',t+20,{ expiration_at_ms:t+10 });
+    expect(await paid()).toBe(1);
+    await send('EXPIRATION','final',until,{ expiration_at_ms:until });
+    expect(await paid()).toBe(0);
+  });
+
+  it('refunds just the identified lifetime transaction even after a transfer', async () => {
+    const life = {product_id:'life'};
+    for (const id of ['one','two']) {
+      await send('NON_RENEWING_PURCHASE',id,t,{...life,transaction_id:id});
+    }
+    await move(uid,'buyer',t+10);
+    const refund = {...life,price:-1,app_user_id:'buyer'};
+    await send('CANCELLATION','refund1',t+20,{...refund,transaction_id:'one'});
+    expect(await paid('buyer')).toBe(1);
+    await send('CANCELLATION','refund2',t+30,{...refund,transaction_id:'two'});
+    expect(await paid('buyer')).toBe(0);
+  });
+
+  it('separates two original subscription lineages for one product', async () => {
+    await send('RENEWAL','x',t,{original_transaction_id:'sub1',transaction_id:'x1'});
+    await send('RENEWAL','y',t+1,{original_transaction_id:'sub2',transaction_id:'y1'});
+    await send('EXPIRATION','old',t+2,{original_transaction_id:'sub1'});
+    expect(await paid()).toBe(1);
+    await send('EXPIRATION','last',t+3,{transaction_id:'y1'});
+    expect(await paid()).toBe(0);
+  });
+
+  it('routes separate purchases from a sender with an empty alias', async () => {
+    await send('RENEWAL','X',t);
+    await send('TRANSFER','both',t+10,{transferred_from:[uid,'empty'],transferred_to:['B']});
+    await send('RENEWAL','Y',t+20,{product_id:'annual'});
+    await move(uid,'C',t+30);
+    expect(await paid('B')).toBe(1);
+    expect(await owner('X')).toBe('B');
+    expect(await paid('C')).toBe(1);
+    expect(await owner('Y')).toBe('C');
+  });
+
+  it('preserves unknown historical support without transferring it or granting it again', async () => {
+    await db.prepare('INSERT INTO user_prefs(user_id,is_supporter) VALUES (?,1)').bind(uid).run();
+    await send('EXPIRATION','monthly-end',t+1);
+    expect(await paid()).toBe(1);
+    await move(uid,'B',t+2);
+    expect(await paid('B')).toBeNull();
+    expect(await paid()).toBe(1);
+    await db.prepare('UPDATE user_prefs SET is_supporter=0 WHERE user_id=?').bind(uid).run();
+    await send('EXPIRATION','second-end',t+3);
+    expect(await paid()).toBe(0);
+  });
+
+  it('imports a legacy fallback lifetime receipt without copying the user id', async () => {
+    await db.prepare('INSERT INTO user_prefs(user_id,is_supporter) VALUES (?,1)').bind(uid).run();
+    await db.prepare("INSERT INTO partner_revenue_events(event_id,user_id,event_type,product_id) VALUES(?,?,'NON_RENEWING_PURCHASE','life')").bind('old:'+uid,uid).run();
+    await send('EXPIRATION','monthly-end',t+1);
+    expect(await paid()).toBe(1);
+    expect(await db.prepare('SELECT event_id FROM rc_entitlement_state WHERE instr(event_id,?)>0').bind(uid).first()).toBeNull();
+    await send('CANCELLATION','refund',t+2,{product_id:'life',price:-1});
+    expect(await paid()).toBe(0);
+  });
+
+  it('honors a shortened paid period only on the refunded transaction', async () => {
+    const until = Date.now()+86400000;
+    await send('RENEWAL','long',t,{ transaction_id:'T', expiration_at_ms:until });
+    const refund = { price:-1, expiration_at_ms:t+10, cancel_reason:'CUSTOMER_SUPPORT' };
+    await send('CANCELLATION','another',t+1,{ ...refund, transaction_id:'U' });
+    expect(await paid()).toBe(1);
+    await send('CANCELLATION','this',t+2,{ ...refund, transaction_id:'T' });
+    expect(await paid()).toBe(0);
+    await send('EXPIRATION','end',t+10,{ transaction_id:'T', expiration_at_ms:t+10 });
+    expect(await paid()).toBe(0);
+  });
+
+  it('keeps scheduled refunds active until their effective end', async () => {
+    const until = Date.now()+86400000;
+    await send('RENEWAL','long',t,{ transaction_id:'T', expiration_at_ms:until+100 });
+    await send('CANCELLATION','short',t+1,{ transaction_id:'T', expiration_at_ms:until, price:-1 });
+    expect(await paid()).toBe(1);
+    await send('EXPIRATION','end',until,{ transaction_id:'T', expiration_at_ms:until });
+    expect(await paid()).toBe(0);
+  });
 });
