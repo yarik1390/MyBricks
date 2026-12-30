@@ -1119,6 +1119,7 @@
     "text": "Brick Owl",
     "files": [
       "lib/partner-attribution.js",
+      "lib/sold-evidence.js",
       "methodology.html",
       "views/portfolio-detail-market.js"
     ]
@@ -1805,6 +1806,12 @@
     "files": [
       "lib/pure.js",
       "views/me-admin.js"
+    ]
+  },
+  {
+    "text": "Completed sales on Brick Owl (6-month average). No sale counts, so it counts less than BrickLink or PriceCharting",
+    "files": [
+      "methodology.html"
     ]
   },
   {
@@ -7534,12 +7541,6 @@
     "text": "Receive price alerts on your device even when the app is closed.",
     "files": [
       "views/me-integrations.js"
-    ]
-  },
-  {
-    "text": "Recent new-condition sale averages, used only where sold data is missing",
-    "files": [
-      "methodology.html"
     ]
   },
   {

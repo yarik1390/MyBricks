@@ -31,7 +31,7 @@
     <tr><td>BrickLink</td><td>価格ガイドの成約価格（API を利用できる間のみ）</td><td>セットごとに更新、セットに日時を記録</td></tr>
     <tr><td>eBay</td><td>過去の成約平均（古いほど比重が下がります） · 出品価格は予備</td><td>成約：現在は更新なし · 出品：ほぼ毎日</td></tr>
     <tr><td>PriceCharting</td><td>成約（検証済みの対応付け）· 流動性</td><td>一括の履歴 + 必要時の検証、日時を記録</td></tr>
-    <tr><td><a href="https://www.brickowl.com" target="_blank" rel="noopener noreferrer">Brick Owl</a></td><td>新品の最近の成約平均。成約データがない場合のみ使用</td><td>毎日、全カタログ</td></tr>
+    <tr><td><a href="https://www.brickowl.com" target="_blank" rel="noopener noreferrer">Brick Owl</a></td><td>Brick Owlでの成約（6か月平均）。成約件数がないため、BrickLinkやPriceChartingより低い重み</td><td>毎日、全カタログ</td></tr>
     <tr><td>BricksVault 価値モデル</td><td>成約のないセットの見積もり。BrickLink の成約で学習</td><td>毎日再学習</td></tr>
     <tr><td>Brickset / Rebrickable</td><td>参考情報（評価、定価、カタログ）</td><td>カタログ全体を巡回</td></tr>
   </table>
