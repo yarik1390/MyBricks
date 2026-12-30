@@ -56,6 +56,7 @@ const JOB_SERVICES: Record<string, string[]> = {
   'pricecharting-bulk': ['pricecharting'],
   'pricecharting-bulk-fetch': ['pricecharting'],
   'brickowl-prices': ['brickowl'],
+  'brickowl-reblend': ['brickowl'],
   'valuate-bl-refresh': ['bricklink'],
   'valuate-bl-discovery': ['bricklink'],
   'valuate-minifigs': ['bricklink'],

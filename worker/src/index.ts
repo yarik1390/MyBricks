@@ -64,6 +64,7 @@ import { runCommunityComps } from './jobs/community-comps';
 import { runMinifigVerify } from './jobs/minifig-verify';
 import { priceChartingBulkNeedsRetry, runPriceChartingBulkFetch } from './jobs/pricecharting-bulk';
 import { runBrickOwlPrices } from './jobs/brickowl-prices';
+import { runBrickOwlReblend } from './jobs/brickowl-reblend';
 import { runPriceChartingTriage } from './jobs/pricecharting-triage';
 import { importSets, importFigs } from './jobs/import-catalog';
 import { runBrickInsightsBackfill } from './jobs/brickinsights';
@@ -471,6 +472,11 @@ export default {
         // per hour, three attempts a day each.
         await runMissedJobs(env, runner, dailyCatchUp);
         break;
+      // Brick Owl re-blend lane (jobs/brickowl-reblend.ts): new or changed
+      // Brick Owl prices reach every set page within hours, not the ~3-day
+      // rotation. Own invocations so the heavy :00 slot is untouched.
+      case '5 * * * *': await run('brickowl-reblend', () => runBrickOwlReblend(env, { limit: 800 }), QUICK); break;
+      case '35 * * * *': await run('brickowl-reblend', () => runBrickOwlReblend(env, { limit: 800 }), QUICK); break;
       case '15 * * * *':
         await run('valuate-formula-head', () => runValuateSets(env, {
           scope: 'all', formulaHead: true, minValue: 50, limit: 40,
