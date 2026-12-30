@@ -132,4 +132,30 @@ describe('RevenueCat delivery order', () => {
     expect(await paid()).toBe(1);
     expect(await paid('target')).toBeNull();
   });
+
+  it('does not count the old product beyond its paid period after an upgrade', async () => {
+    await send('INITIAL_PURCHASE', 'start', t, { expiration_at_ms: t + 5 });
+    await send('RENEWAL', 'annual', t + 5, { product_id: 'year', expiration_at_ms: t + 100 });
+    await send('EXPIRATION', 'expired', t + 100, { product_id: 'year' });
+    expect(await paid()).toBe(0);
+  });
+
+  it('accepts a delayed expiry for the recipient’s own product', async () => {
+    await send('RENEWAL', 'a', t);
+    await send('RENEWAL', 'b', t, { app_user_id: 'target', product_id: 'year' });
+    await send('TRANSFER', 'move', t + 10, { transferred_from: [uid], transferred_to: ['target'] });
+    await send('EXPIRATION', 'end-b', t + 5, { app_user_id: 'target', product_id: 'year' });
+    expect(await paid('target')).toBe(1);
+    await send('EXPIRATION', 'end-a', t + 50, { app_user_id: 'target' });
+    expect(await paid('target')).toBe(0);
+  });
+
+  it('closes the sender of a delayed earlier transfer without restoring the intermediate account', async () => {
+    await send('RENEWAL', 'a', t);
+    await send('TRANSFER', 'second', t + 20, { transferred_from: ['middle'], transferred_to: ['last'] });
+    await send('TRANSFER', 'first', t + 10, { transferred_from: [uid], transferred_to: ['middle'] });
+    expect(await paid()).toBe(0);
+    expect(await paid('middle')).toBeNull();
+    expect(await paid('last')).toBe(1);
+  });
 });

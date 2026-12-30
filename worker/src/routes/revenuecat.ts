@@ -103,10 +103,7 @@ app.post('/webhook', async (c) => {
     const to = [...new Set((ev.transferred_to || []).filter(isAccount))];
     const from = [...new Set((ev.transferred_from || []).filter(isAccount))].filter((id) => !to.includes(id));
     const ordered = orderedTransfer(c.env.DB, ev, from, to);
-    if (ordered) {
-      const results = await c.env.DB.batch(ordered.batch);
-      if (to.length && results[ordered.fence].meta.changes) await moveLedger(c.env.DB, from, to[0]);
-    }
+    if (ordered) await c.env.DB.batch(ordered);
     else {
       const writes = [...revoke(from), ...grant(to)];
       if (writes.length) await c.env.DB.batch(writes);
