@@ -1,3 +1,4 @@
+import { orderedChanges, orderedTransfer } from '../lib/revenuecat-order';
 import { Hono } from 'hono';
 import type { Env, Variables } from '../types';
 import { holdsLifetime, moveLedger, recordPartnerRevenueEvent } from '../lib/partner-revenue';
@@ -71,6 +72,7 @@ app.post('/webhook', async (c) => {
         purchased_at_ms?: number;
         expiration_at_ms?: number | null;
         transaction_id?: string;
+        event_timestamp_ms?: number;
         cancel_reason?: string;
         environment?: string;
         transferred_from?: string[];
@@ -100,9 +102,16 @@ app.post('/webhook', async (c) => {
   if (ev.type === 'TRANSFER') {
     const to = [...new Set((ev.transferred_to || []).filter(isAccount))];
     const from = [...new Set((ev.transferred_from || []).filter(isAccount))].filter((id) => !to.includes(id));
-    const writes = [...revoke(from), ...grant(to)];
-    if (writes.length) await c.env.DB.batch(writes);
-    if (to.length) await moveLedger(c.env.DB, from, to[0]);
+    const ordered = orderedTransfer(c.env.DB, ev, from, to);
+    if (ordered) {
+      const results = await c.env.DB.batch(ordered.batch);
+      if (to.length && results[ordered.fence].meta.changes) await moveLedger(c.env.DB, from, to[0]);
+    }
+    else {
+      const writes = [...revoke(from), ...grant(to)];
+      if (writes.length) await c.env.DB.batch(writes);
+      if (to.length) await moveLedger(c.env.DB, from, to[0]);
+    }
     return c.json({ ok: true });
   }
 
@@ -132,15 +141,14 @@ app.post('/webhook', async (c) => {
   const userIds = [...new Set([ev.app_user_id, ...(ev.aliases || [])])].filter(isAccount);
   if (!userIds.length) return c.json({ ok: true });
 
-  if (GRANT.has(ev.type)) {
-    await c.env.DB.batch(grant(userIds));
-  } else if (ev.type === 'EXPIRATION') {
-    // Someone who bought lifetime while a subscription was still running keeps
-    // Pro when that subscription ends.
-    if (!(await holdsLifetime(c.env.DB, userIds))) await c.env.DB.batch(revoke(userIds));
-  } else if (refund && !ev.expiration_at_ms) {
-    // A refunded one-time purchase never expires, so this is its only signal.
-    await c.env.DB.batch(revoke(userIds));
+  const active = GRANT.has(ev.type);
+  if (active || ev.type === 'EXPIRATION' || (refund && !ev.expiration_at_ms)) {
+    const lifetime = ev.type === 'EXPIRATION' && await holdsLifetime(c.env.DB, userIds);
+    const writes = orderedChanges(c.env.DB, ev, userIds, active, lifetime);
+    if (writes) await c.env.DB.batch(writes);
+    // Legacy deliveries without an event clock retain their original semantics.
+    else if (active) await c.env.DB.batch(grant(userIds));
+    else if (!lifetime) await c.env.DB.batch(revoke(userIds));
   }
   // CANCELLATION / BILLING_ISSUE / TEST etc. → acknowledge with no change.
   return c.json({ ok: true });

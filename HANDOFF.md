@@ -61,7 +61,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Hermes | hermes/revenuecat-event-order | RevenueCat webhook ordering, helper and standalone regression tests | 2026-12-30 | working |
+| Hermes | hermes/revenuecat-event-order | RevenueCat webhook ordering, helper and standalone regression tests | 2026-12-30 | waiting on owner |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
