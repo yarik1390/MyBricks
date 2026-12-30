@@ -214,6 +214,8 @@ CREATE TABLE IF NOT EXISTS pricing_signals (
 );
 CREATE INDEX IF NOT EXISTS idx_pricing_signals_refresh ON pricing_signals(condition, checked_at);
 CREATE INDEX IF NOT EXISTS idx_pricing_signals_family ON pricing_signals(set_num, condition, provider_family);
+-- Brick Owl re-blend lane walks one source in set order (jobs/brickowl-reblend.ts).
+CREATE INDEX IF NOT EXISTS idx_pricing_signals_source ON pricing_signals(source, set_num);
 
 CREATE TABLE IF NOT EXISTS set_valuation_state (
   set_num TEXT NOT NULL REFERENCES lego_sets(set_num),

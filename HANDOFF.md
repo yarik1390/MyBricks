@@ -31,8 +31,8 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v676** (`https://bricksvault.app/sw.js`), Android
-  versionName follows it (1.0.676). Last merges: #275, #274, #272.
+- Live web version: **v677** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.677). Last merges: #BOLANE, #279, #275, #274.
 - Price accuracy (#275): weekly `price-accuracy` report Sun 05:00 UTC in
   Admin > Pricing, table `price_accuracy_reports`, flags to ops Discord.
 - Price age (#274): v3 states carry `evidence_at` (set_valuation_state column);
@@ -40,7 +40,11 @@ notes in this file.
   "Price data from …" under the range.
 - Brick Owl prices are ON (licensed 2026-12-28 while Swaps stays off): daily
   `brickowl-prices` job 20:30 UTC, `BRICKOWL_API_KEY` Worker secret, source
-  tuning switch `brickowl`. First run 2026-12-28 OK.
+  tuning switch `brickowl`. First run 2026-12-28 OK. Since #279 the 6-month
+  average is a `sold` signal at 0.6x weight with no sample count (never 'high'
+  on its own). `brickowl-reblend` (:05 and :35 hourly, 800 a run) recomputes
+  sets whose Brick Owl row changed since its last pass (watermark in
+  app_settings `brickowl_reblend_*`); its first pass covers all ~7.7k sets.
 - Swaps are OFF (2026-12-28, Brick Owl API condition): `SWAPS_ENABLED = "0"` in
   `worker/wrangler.toml` refuses every `/api/swaps` call (404 `swaps_off`), and
   `public/js/lib/swaps-feature.js` hides the screen. Swap data is kept. Do not
@@ -74,6 +78,8 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #BOLANE (2026-12-30): `brickowl-reblend` lane, hourly :05/:35, re-blends sets with a new or changed Brick Owl price first (first pass = every Brick Owl set, ~5 h); index `idx_pricing_signals_source`; impact mode of "Brick Owl coverage check" reports `shown_with_bo`.
+- #279 (v677, 2026-12-30): Brick Owl 6-month average counts as sales (`UNCOUNTED_SALE_SOURCES` in valuation-v3: 0.6x weight, 0 samples, never high, lone = low unless another family agrees within 1.4x); 2-year stays modeled; UI shows it as a guide; check workflow `mode=impact`.
 - #275 (v676, 2026-12-29): weekly price-accuracy report (`price-accuracy`, Sun 05:00 UTC, Run now in Jobs): stored value ~30 days ago vs verified sold prices since, split by condition/price/age/status/confidence/source/theme, flags 20%+ bias, week-over-week slips; ops Discord; Admin > Pricing fold; table `price_accuracy_reports`.
 - #274 (v675, 2026-12-29): price age. v3 states store `evidence_at` (sale date for sold comps, last re-check for guides/asks/estimates); low/high widen 2.5 pts per side per month past the first (cap 20); set page shows "Price data from …" under the range.
 - #272 (v674, 2026-12-28): Brick Owl prices. Daily job stores the 6-month new average (2-year when none) as a modeled `brickowl_history` signal (prices sets without sold data, never moves sold-backed headlines); set page "Includes Brick Owl prices" link, methodology + data page credit. #269/#271: manual "Brick Owl coverage check" workflow (counts only).

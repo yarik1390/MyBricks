@@ -114,6 +114,10 @@ crons = [
   # Brick Owl whole-catalogue price import (2 calls/day; their data refreshes
   # once every 24h). Licensed 2026-12-28 on condition that Swaps stays removed.
   "30 20 * * *",
+  # Brick Owl re-blend lane: sets whose Brick Owl price is new or changed get
+  # their shown value recomputed first (800 a slot; one SELECT when caught up).
+  "5 * * * *",
+  "35 * * * *",
   # Minifig identity verification: price-agreement settling of ambiguous
   # Rebrickable->BrickLink name matches (minifig_bl_candidates queue).
   "0 16 * * *",

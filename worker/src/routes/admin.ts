@@ -17,6 +17,7 @@ import { runBlendRecomputeBackfill } from '../jobs/recompute-blends';
 import { runPriceChartingEnrich } from '../jobs/pricecharting-enrich';
 import { runPriceChartingBulk, runPriceChartingBulkFetch } from '../jobs/pricecharting-bulk';
 import { runBrickOwlPrices } from '../jobs/brickowl-prices';
+import { runBrickOwlReblend } from '../jobs/brickowl-reblend';
 import { runPriceChartingTriage } from '../jobs/pricecharting-triage';
 import { indexMissingAlts } from '../lib/build-alts';
 import { runMinifigVerify } from '../jobs/minifig-verify';
@@ -1054,6 +1055,7 @@ const JOB_LIMITS: Record<string, number> = {
   'community-comps': 1,
   'pricecharting-bulk-fetch': 1,
   'brickowl-prices': 1,
+  'brickowl-reblend': 800,
   // Weekly price-accuracy report (Sun 05:00 cron); Run now rebuilds today's row.
   'price-accuracy': 1,
   'pricecharting-verify-drain': 400,
@@ -1146,6 +1148,8 @@ app.post('/jobs/:job', async (c) => {
     } else if (job === 'brickowl-prices') {
       // Daily Brick Owl bulk import (20:30 cron). 2 calls of a 6/day quota.
       result = { ...(await runBrickOwlPrices(c.env)) };
+    } else if (job === 'brickowl-reblend') {
+      result = { ...(await runBrickOwlReblend(c.env, { limit })) };
     } else if (job === 'price-accuracy') {
       // Weekly accuracy report. A manual run stores today's row but does not
       // ping the ops channel (the Sunday run does).
