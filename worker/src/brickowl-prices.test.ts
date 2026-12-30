@@ -82,7 +82,8 @@ describe('runBrickOwlPrices', () => {
     for (const row of rows) {
       expect(row.source).toBe(BRICKOWL_SOURCE);
       expect(row.provider_family).toBe('brickowl');
-      expect(row.signal_type).toBe('modeled');
+      expect(row.sample_count).toBeNull();
+      expect(row.sales_volume).toBeNull();
       expect(row.condition).toBe('new_sealed');
       expect(row.currency).toBe('USD');
     }
@@ -90,6 +91,8 @@ describe('runBrickOwlPrices', () => {
     expect(falcon.value).toBeCloseTo(600 * (r.gbpUsd as number), 0);
     expect(falcon.match_status).toBe('verified');
     expect(JSON.parse(falcon.flags_json)).toEqual(['six_month']);
+    expect(falcon.signal_type).toBe('sold'); // 6-month average = completed sales
+    expect(rows.find((x) => x.set_num === '10179-1').signal_type).toBe('modeled'); // 2-year only
     expect(rows.find((x) => x.set_num === '10179-1').match_status).toBe('verified');
     expect(rows.find((x) => x.set_num === '30001-1').match_status).toBe('quarantined');
   });
@@ -111,19 +114,37 @@ describe('runBrickOwlPrices', () => {
 
 describe('Brick Owl in the blend', () => {
   const now = new Date().toISOString();
-  const bo = { source: BRICKOWL_SOURCE, provider_family: 'brickowl', condition: 'new_sealed' as const, signal_type: 'modeled' as const, currency: 'USD', value: 120, match_status: 'verified' as const, checked_at: now };
+  const bo = { source: BRICKOWL_SOURCE, provider_family: 'brickowl', condition: 'new_sealed' as const, signal_type: 'sold' as const, currency: 'USD', value: 120, match_status: 'verified' as const, checked_at: now, source_observed_at: now };
+  const bl = (value: number, n = 12) => ({ source: 'bricklink_new', provider_family: 'bricklink', condition: 'new_sealed' as const, signal_type: 'sold' as const, currency: 'USD', value, sample_count: n, match_status: 'verified' as const, checked_at: now, source_observed_at: now });
+  const pc = (value: number) => ({ source: 'pricecharting', provider_family: 'ebay_market', condition: 'new_sealed' as const, signal_type: 'sold' as const, currency: 'USD', value, sample_count: 40, match_status: 'verified' as const, checked_at: now, source_observed_at: now });
 
-  it('prices a set that has nothing else, at low confidence', () => {
+  it('counts the 6-month average as sold evidence with no sample count, low confidence alone', () => {
     const state = valueMarketSignals('new_sealed', [bo]);
     expect(state.fair_value).toBe(120);
     expect(state.confidence).toBe('low');
+    expect(state.sample_count).toBe(0);
+    const family = state.basis.find((b) => b.provider_family === 'brickowl')!;
+    expect(family.signal_type).toBe('sold');
+    expect(family.sample_count).toBe(0);
   });
 
-  it('does not move a headline backed by sold comps', () => {
-    const sold = { source: 'bricklink_new', provider_family: 'bricklink', condition: 'new_sealed' as const, signal_type: 'sold' as const, currency: 'USD', value: 100, sample_count: 12, match_status: 'verified' as const, checked_at: now, source_observed_at: now };
-    const state = valueMarketSignals('new_sealed', [sold, bo]);
-    expect(state.fair_value).toBe(100);
-    expect(state.basis.some((b) => b.provider_family === 'brickowl')).toBe(true);
+  it('is medium alone when another fresh family agrees', () => {
+    const ask = { ...bo, source: 'ebay_asking', provider_family: 'ebay_market', signal_type: 'asking' as const, value: 130, sample_count: 5 };
+    expect(valueMarketSignals('new_sealed', [bo, ask]).confidence).toBe('medium');
+  });
+
+  it('weighs less than a counted sold family and never makes a set high on its own', () => {
+    // BrickLink (12 sales) vs Brick Owl: the weighted median picks BrickLink.
+    expect(valueMarketSignals('new_sealed', [bl(100), { ...bo, value: 110 }]).fair_value).toBe(100);
+    // Two agreeing families, one of them Brick Owl: medium, not high.
+    expect(valueMarketSignals('new_sealed', [bl(100), { ...bo, value: 105 }]).confidence).toBe('medium');
+    // Two counted families agreeing: high (unchanged behaviour).
+    expect(valueMarketSignals('new_sealed', [bl(100), pc(105)]).confidence).toBe('high');
+  });
+
+  it('keeps the 2-year average as modeled support only', () => {
+    const twoYear = { ...bo, signal_type: 'modeled' as const, value: 150 };
+    expect(valueMarketSignals('new_sealed', [bl(100), twoYear]).fair_value).toBe(100);
   });
 
   it('still filters rows from the retired 2026 Brick Owl integration', () => {

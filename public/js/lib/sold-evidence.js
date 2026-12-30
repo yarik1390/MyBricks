@@ -17,8 +17,11 @@ import { escapeHtml } from './pure.js';
 
 // A guide's annual turnover is capped internally for weighting. Even a
 // mixed family has no defensible count of individual sales in this payload.
+// Brick Owl's 6-month figure is a sale average with no count behind it, so it
+// is presented the same way: as a guide, never as a number of sales.
 export function usesAggregateGuide(item) {
-  return item?.provider_family === 'pricecharting' || pricechartingContributes([item]);
+  return item?.provider_family === 'pricecharting' || item?.provider_family === 'brickowl'
+    || pricechartingContributes([item]);
 }
 
 export function evidenceLabel(state) {
@@ -32,6 +35,7 @@ const SOLD_FAMILY_LABELS = {
   ebay: 'eBay',
   ebay_market: 'eBay',
   pricecharting: 'PriceCharting',
+  brickowl: 'Brick Owl',
 };
 
 function soldConditionLabel(condition) {

@@ -390,7 +390,7 @@ export function marketConfidenceHTML(set, condition = 'new') {
   const v3State = set.valuation?.read_enabled ? set.valuation[condition] : null;
   const sources = Array.isArray(v3State?.basis) && v3State.basis.length
     ? v3State.basis.map((basis) => ({
-        id: usesAggregateGuide(basis) ? 'pricecharting' : basis.provider_family,
+        id: basis.provider_family === 'brickowl' ? 'brickowl' : usesAggregateGuide(basis) ? 'pricecharting' : basis.provider_family,
         name: basis.provider_family,
         value: basis.value,
         condition,

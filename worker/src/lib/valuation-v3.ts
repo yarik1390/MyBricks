@@ -103,7 +103,21 @@ const SOLD_OBSERVATION_DAYS = 90;
 // an old observation date means "unchanged", not "unverified"
 // (docs/pricing-partner-compliance.md). Their freshness is the re-confirmation
 // clock (checked_at) alone. Individual sold comps keep the 90-day rule.
-const REPUBLISHED_GUIDE_SOURCES = new Set(['pricecharting']);
+const REPUBLISHED_GUIDE_SOURCES = new Set(['pricecharting', 'brickowl_history']);
+// Sale averages that publish no count of the sales behind them. Brick Owl
+// (email 2026-12-30): its 6-month average is completed sales on Brick Owl,
+// cancelled orders excluded, but the API has no number sold (current_* fields
+// are listings; *_qty_average are quantity-weighted prices). Such a figure is
+// sold evidence at reduced weight: it passes the sample gate, reports no sample
+// count, never makes a set 'high' confidence, and alone it is 'low' unless
+// another fresh family agrees within SOLD_AGREE_RATIO.
+const UNCOUNTED_SALE_SOURCES = new Set(['brickowl_history']);
+const UNCOUNTED_SALE_WEIGHT = 0.6;
+const isUncountedSale = (signal: PricingSignal): boolean =>
+  signal.signal_type === 'sold' && UNCOUNTED_SALE_SOURCES.has(signal.source);
+const isUncountedFamily = (family: ValuationBasis): boolean =>
+  family.signal_type === 'sold' && family.sources.length > 0
+  && family.sources.every(source => UNCOUNTED_SALE_SOURCES.has(source));
 // Listings normally sit above the market: an ask up to this multiple of a
 // modeled or sold value is a seller premium, not a disagreement. An ask BELOW
 // the value (you can buy it for less) still is.
@@ -194,12 +208,13 @@ function weightedMedian(points: Array<{ value: number; weight: number }>): numbe
 const AGGREGATE_GUIDE_SAMPLES = 5;
 
 function observedSamples(signal: PricingSignal): number {
+  if (isUncountedSale(signal)) return 0;
   const raw = Number(signal.sample_count || signal.sales_volume || 0);
   return signal.source === 'pricecharting' ? Math.min(raw, AGGREGATE_GUIDE_SAMPLES) : raw;
 }
 
 function minimumSample(signal: PricingSignal): number {
-  if (signal.signal_type !== 'sold') return 0;
+  if (signal.signal_type !== 'sold' || isUncountedSale(signal)) return 0;
   if (signal.source.startsWith('bricklink')) return 5;
   if (signal.provider_family === 'ebay_market') return 3;
   return 3;
@@ -244,7 +259,7 @@ function signalWeight(signal: PricingSignal, now: number): number {
   const sampleFactor = signal.signal_type === 'sold' ? 0.65 + Math.min(sample, 20) / 40 : 1;
   const freshness = freshnessWeight(signal, now);
   const trust = Number.isFinite(signal.trust_multiplier) ? Math.max(0, signal.trust_multiplier as number) : 1;
-  return type * sampleFactor * freshness * trust;
+  return type * sampleFactor * freshness * trust * (isUncountedSale(signal) ? UNCOUNTED_SALE_WEIGHT : 1);
 }
 
 /**
@@ -487,7 +502,8 @@ export function valueSignalsV3(
     weight: (family.signal_type === 'sold' ? 1 : family.signal_type === 'modeled' ? 0.65 : 0.25)
       * (0.7 + Math.min(family.sample_count, 20) / 50)
       * (family.fresh ? 1 : STALE_FAMILY_WEIGHT)
-      * family.trust_multiplier,
+      * family.trust_multiplier
+      * (isUncountedFamily(family) ? UNCOUNTED_SALE_WEIGHT : 1),
   }))));
   const soldValues = sold.map(f => f.value);
   const soldSampleCount = sold.reduce((sum, family) => sum + family.sample_count, 0);
@@ -497,7 +513,8 @@ export function valueSignalsV3(
   const staleCorroborated = supporting.some(family => family.signal_type === 'modeled'
     && family.fresh && family.identity_verified
     && Math.max(family.value, fairValue) / Math.min(family.value, fairValue) <= STALE_CORROBORATION_RATIO);
-  if (sold.length >= 2 && soldSampleCount >= 8 && allSoldFresh && soldDispersion != null && soldDispersion <= 1.4) {
+  const countedSold = sold.filter(family => !isUncountedFamily(family));
+  if (countedSold.length >= 2 && soldSampleCount >= 8 && allSoldFresh && soldDispersion != null && soldDispersion <= 1.4) {
     confidence = 'high';
   } else if (sold.length > 1 && soldDispersion != null && soldDispersion > 1.4) {
     confidence = soldDispersion > 2.2 ? 'low' : 'medium';
@@ -531,6 +548,15 @@ export function valueSignalsV3(
   if (modelConflict) {
     if (confidence === 'medium' || confidence === 'high') confidence = 'low';
     flags.add('source_conflict');
+  }
+
+  // A lone sale average with no count behind it (Brick Owl) could be one sale.
+  // It is 'medium' only when another fresh, verified family agrees within 1.4x.
+  if (sold.length === 1 && isUncountedFamily(sold[0]) && confidence === 'medium') {
+    const corroborated = families.some(family => family !== sold[0]
+      && family.signal_type !== 'estimate' && family.fresh && family.identity_verified
+      && Math.max(family.value, fairValue) / Math.min(family.value, fairValue) <= 1.4);
+    if (!corroborated) confidence = 'low';
   }
 
   // Age of the newest evidence the headline stands on. A fresh family next to

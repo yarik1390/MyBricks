@@ -4,7 +4,12 @@ name: Brick Owl coverage check
 # catalogue and prints counts and ratio percentiles only. This repo is public, so
 # the job must never print or upload Brick Owl prices for individual sets.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "coverage (calls Brick Owl, 2 bulk calls) or impact (D1 counts only, no Brick Owl calls)"
+        required: false
+        default: coverage
 
 permissions:
   contents: read
@@ -23,6 +28,7 @@ jobs:
           node-version: 24
 
       - name: Export our catalogue values from D1 (kept on the runner)
+        if: inputs.mode != 'impact'
         run: |
           set -euo pipefail
           DB_ID=$(curl -fsS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database?name=brickvault" \
@@ -36,12 +42,45 @@ jobs:
             | jq '.result[0].results' > "$RUNNER_TEMP/our-sets.json"
           echo "our sets: $(jq length "$RUNNER_TEMP/our-sets.json")"
 
+      - name: Brick Owl impact in production (counts only)
+        if: inputs.mode == 'impact'
+        run: |
+          set -euo pipefail
+          DB_ID=$(curl -fsS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database?name=brickvault" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" | jq -r '.result[0].uuid')
+          SQL="WITH bo AS (SELECT set_num, match_status, json_extract(flags_json,'\$[0]') AS win, checked_at FROM pricing_signals WHERE source='brickowl_history'),
+               sold AS (SELECT DISTINCT set_num FROM pricing_signals WHERE signal_type='sold' AND match_status IN ('verified','manual'))
+          SELECT COUNT(*) AS bo_signals,
+                 SUM(bo.match_status='verified') AS verified,
+                 SUM(bo.match_status='quarantined') AS quarantined,
+                 SUM(bo.win='six_month') AS six_month,
+                 MAX(bo.checked_at) AS last_checked,
+                 SUM(bo.match_status='verified' AND COALESCE(ls.blended_value,0)<=0) AS unpriced_now_bo,
+                 SUM(bo.match_status='verified' AND ls.blended_value>0 AND ls.blended_confidence='estimated') AS estimated_now_bo,
+                 SUM(bo.match_status='verified' AND ls.blended_value>0 AND ls.blended_confidence='estimated'
+                     AND COALESCE(ls.bl_new_value,0)<=0 AND COALESCE(ls.ebay_new_value,0)<=0 AND sold.set_num IS NULL) AS estimated_no_sold,
+                 SUM(bo.match_status='verified' AND COALESCE(ls.blended_value,0)<=0
+                     AND COALESCE(ls.bl_new_value,0)<=0 AND COALESCE(ls.ebay_new_value,0)<=0 AND sold.set_num IS NULL) AS unpriced_no_sold
+          FROM bo JOIN lego_sets ls ON ls.set_num=bo.set_num LEFT JOIN sold ON sold.set_num=bo.set_num"
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}/query" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
+            --data "$(jq -n --arg sql "$SQL" '{sql:$sql}')" | jq '.result[0].results[0]'
+          # Set numbers only (no prices), so a live read can confirm what users see.
+          SAMPLE="SELECT ls.set_num, (COALESCE(ls.blended_value,0)<=0) AS unpriced FROM pricing_signals ps JOIN lego_sets ls ON ls.set_num=ps.set_num
+                  WHERE ps.source='brickowl_history' AND ps.match_status='verified'
+                    AND (COALESCE(ls.blended_value,0)<=0 OR ls.blended_confidence='estimated') ORDER BY random() LIMIT 120"
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}/query" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
+            --data "$(jq -n --arg sql "$SAMPLE" '{sql:$sql}')" | jq -r '.result[0].results[] | "SAMPLE \(.set_num) \(.unpriced)"'
+
       - name: GBP to USD rate (ECB via Frankfurter)
+        if: inputs.mode != 'impact'
         run: |
           RATE=$(curl -fsSL "https://api.frankfurter.dev/v1/latest?base=GBP&symbols=USD" | jq -r '.rates.USD' || echo 1.27)
           echo "GBP_USD=${RATE:-1.27}" >> "$GITHUB_ENV"
 
       - name: Compare with Brick Owl (counts only)
+        if: inputs.mode != 'impact'
         env:
           BRICKOWL_API_KEY: ${{ secrets.BRICKOWL_API_KEY }}
           OUR_SETS_JSON: ${{ runner.temp }}/our-sets.json

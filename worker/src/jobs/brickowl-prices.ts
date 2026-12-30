@@ -20,13 +20,15 @@ import { reportStep } from '../lib/job-progress';
 //   2. catalog/price_history_bulk type=set -> CSV keyed by boid, GBP, refreshed
 //      by Brick Owl once every 24h.
 //
-// What we store: one `brickowl_history` NEW signal per set in pricing_signals —
-// the 6-month new average, or the 2-year average when there is no 6-month one.
-// Brick Owl calls these sale prices but publishes no sale counts, so the signal
-// is `modeled` (not `sold`): it never moves a headline backed by real sold
-// comps, and gives a low-confidence market value (medium when another source
-// agrees) to sets that have no sold data. Used figures are not imported: their
-// "used" bucket mixes complete and incomplete copies.
+// What we store: one `brickowl_history` NEW signal per set in pricing_signals.
+// Brick Owl confirmed (email 2026-12-30) that the 6-month and 2-year averages
+// are completed sales on Brick Owl, cancelled orders excluded, and that the API
+// has no count of sales (current_* = listings now; *_qty_average = quantity-
+// weighted price). So the 6-month average is a `sold` signal that valuation-v3
+// weighs down as an uncounted sale average (UNCOUNTED_SALE_SOURCES); the 2-year
+// average, used only when there is no 6-month one, stays `modeled` (old sales).
+// Used figures are not imported: their "used" bucket mixes complete and
+// incomplete copies.
 // ---------------------------------------------------------------------------
 
 const BASE = 'https://api.brickowl.com/v1';
@@ -236,19 +238,21 @@ export async function runBrickOwlPrices(env: Env, fetcher: Fetcher = fetch): Pro
         currency, value, sample_count, sales_volume, source_observed_at, checked_at,
         match_status, flags_json, updated_at
       )
-      SELECT ls.set_num, '${BRICKOWL_SOURCE}', s.boid, 'brickowl', 'new_sealed', 'modeled',
-             'USD', s.usd, NULL, s.lots, datetime('now'), datetime('now'),
+      SELECT ls.set_num, '${BRICKOWL_SOURCE}', s.boid, 'brickowl', 'new_sealed',
+             CASE WHEN s.win = 'six_month' THEN 'sold' ELSE 'modeled' END,
+             'USD', s.usd, NULL, NULL, datetime('now'), datetime('now'),
              CASE WHEN ${MSRP} IS NOT NULL AND (s.usd < ${MSRP} * ${MIN_RETAIL_RATIO} OR s.usd > ${MSRP} * ${MAX_RETAIL_RATIO})
                   THEN 'quarantined' ELSE 'verified' END,
              json_array(s.win), datetime('now')
       FROM ${STAGE} s JOIN lego_sets ls ON ls.set_num = s.set_num
       WHERE s.usd >= 1
       ON CONFLICT(set_num, source, condition) DO UPDATE SET
-        source_item_id=excluded.source_item_id, value=excluded.value, sales_volume=excluded.sales_volume,
+        source_item_id=excluded.source_item_id, signal_type=excluded.signal_type, value=excluded.value, sales_volume=excluded.sales_volume,
         source_observed_at=CASE WHEN pricing_signals.value IS NOT excluded.value THEN excluded.source_observed_at ELSE pricing_signals.source_observed_at END,
         checked_at=excluded.checked_at, match_status=excluded.match_status,
         flags_json=excluded.flags_json, updated_at=datetime('now')
       WHERE pricing_signals.value IS NOT excluded.value
+         OR pricing_signals.signal_type IS NOT excluded.signal_type
          OR pricing_signals.match_status IS NOT excluded.match_status
          OR pricing_signals.flags_json IS NOT excluded.flags_json
          OR pricing_signals.checked_at < datetime('now', '-${RECONFIRM_DAYS} days')
