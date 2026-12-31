@@ -529,7 +529,7 @@ export function valueMarketSignals(
   return valueSignalsV3(condition, deduplicatePricingSignals(active), history);
 }
 
-function effectiveSignals(row: Record<string, unknown>, extraSignals: MarketPricingSignal[] = []): MarketPricingSignal[] {
+export function effectiveSignals(row: Record<string, unknown>, extraSignals: MarketPricingSignal[] = []): MarketPricingSignal[] {
   return [...legacySignalsFor(row), ...extraSignals]
     // weight 0 (or the enabled:false → 0 kill switch in applySourceConfig) is a
     // hard exclusion, not just a very small weight — a weighted median with a

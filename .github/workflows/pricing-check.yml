@@ -1,0 +1,58 @@
+name: Pricing check
+
+# Manual and read-only. This repo is public: the jobs print counts, rates and
+# BrickLink's status only, never a price for an individual set or a secret.
+#   ebay-ask  — D1 reads only: accuracy of our values with and without eBay
+#               asking prices (worker/scripts/pricing-check.ts).
+#   bricklink — exactly ONE BrickLink API request (catalog item, no prices) to
+#               see whether the Store API works again after the 2026-11-26 block.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "ebay-ask (D1 reads only) or bricklink (one BrickLink request)"
+        required: true
+        default: ebay-ask
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pricing-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci --ignore-scripts
+
+      - name: eBay asking prices, with vs without (aggregates only)
+        if: inputs.mode == 'ebay-ask'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx esbuild scripts/pricing-check.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/pricing-check.mjs" --log-level=warning
+          node "$RUNNER_TEMP/pricing-check.mjs"
+
+      - name: BrickLink API, one request (status only)
+        if: inputs.mode == 'bricklink'
+        env:
+          BRICKLINK_CONSUMER_KEY: ${{ secrets.BRICKLINK_CONSUMER_KEY }}
+          BRICKLINK_CONSUMER_SECRET: ${{ secrets.BRICKLINK_CONSUMER_SECRET }}
+          BRICKLINK_TOKEN: ${{ secrets.BRICKLINK_TOKEN }}
+          BRICKLINK_TOKEN_SECRET: ${{ secrets.BRICKLINK_TOKEN_SECRET }}
+        run: |
+          npx esbuild scripts/bricklink-check.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/bricklink-check.mjs" --log-level=warning
+          node "$RUNNER_TEMP/bricklink-check.mjs"
