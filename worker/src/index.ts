@@ -73,6 +73,7 @@ import { runPromotionsRefresh } from './jobs/promotions-refresh';
 import { runLegoStockRefresh } from './jobs/lego-stock-refresh';
 import { runBricksetEnrich } from './jobs/brickset-enrich';
 import { runBlendRecomputeBackfill } from './jobs/recompute-blends';
+import { purgeScrapedEbaySold } from './lib/ebay-sold-purge';
 import { runHealthProbes } from './jobs/health-probes';
 import { loadWithheldValues } from './lib/value-withheld';
 import { applySourceConfig } from './lib/source-config';
@@ -389,6 +390,9 @@ export default {
         // Change-only v3 shadow sweep. PriceCharting-era records are healed
         // first and the shared D1 pricing ledger can pause it automatically.
         await run('pricing-v3-shadow', () => runBlendRecomputeBackfill(env, { limit: 400 }));
+        // One-time removal of the old scraped eBay sold prices, a page an
+        // hour; a single cheap read once finished (lib/ebay-sold-purge.ts).
+        await run('ebay-sold-purge', () => purgeScrapedEbaySold(env, { limit: 500 }));
         break;
       }
       case '0 2 * * *': await run('snapshot-portfolios', () => runSnapshotPortfolios(env)); break;

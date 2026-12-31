@@ -112,8 +112,10 @@ Open points (owner decisions, nothing changed in the engine):
   Since 2026-12-27 the advisor prompt leaves out any value that rests on eBay
   data alone (`ebayOnlyValue` in `lib/advisor-lookups.ts`). Browse asks still
   feed the blend; ask eBay or drop them from the blend.
-- The old eBay sold values above were collected before the scraper stopped
-  and still feed the blend as stale signals.
+- The old eBay sold values above were collected before the scraper stopped.
+  Owner decision 2026-12-31: delete them. `lib/ebay-sold-purge.ts` clears
+  them (plus `ebay_value` history and minifig copies) a page an hour and
+  re-blends each set; `app_settings.ebay_sold_purged_v1` marks it finished.
 
 ## 3. Measured state (2026-09-20)
 

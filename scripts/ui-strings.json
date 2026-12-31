@@ -271,6 +271,12 @@
     ]
   },
   {
+    "text": "About daily",
+    "files": [
+      "methodology.html"
+    ]
+  },
+  {
     "text": "About these values",
     "files": [
       "lib/insurance-report.js"
@@ -2335,6 +2341,12 @@
     "text": "Current PIN incorrect or something went wrong.",
     "files": [
       "views/me.js"
+    ]
+  },
+  {
+    "text": "Current asking prices (listings), as a fallback",
+    "files": [
+      "methodology.html"
     ]
   },
   {
@@ -6696,12 +6708,6 @@
     ]
   },
   {
-    "text": "Past sold averages, counting less as they age · asking fallback",
-    "files": [
-      "methodology.html"
-    ]
-  },
-  {
     "text": "Paste a Supabase user UUID",
     "files": [
       "views/me-admin.js"
@@ -9213,12 +9219,6 @@
   },
   {
     "text": "Sold prices are facts; asking prices are wishes. Sold data leads every valuation. Listing and modeled data may widen the likely range slightly, but they can never move a sold-based headline.",
-    "files": [
-      "methodology.html"
-    ]
-  },
-  {
-    "text": "Sold: not refreshed at the moment · asking: ~daily",
     "files": [
       "methodology.html"
     ]
