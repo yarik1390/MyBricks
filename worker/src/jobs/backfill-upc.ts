@@ -191,6 +191,9 @@ async function tryBulkBackfill(
     const result = await fetchBarcodesPage(page, env);
     if (!result) break;
     if (!result.sets.length) {
+      // Past the last page Brickset serves. Nothing read yet this run: start
+      // over at page 1 now instead of spending tomorrow's call on it.
+      if (!pagesRead && page > 1) { page = 1; continue; }
       complete = true;
       break;
     }
@@ -286,6 +289,10 @@ async function tryBulkBackfill(
   }
 
   const diag = getLastBarcodeFetchDiag();
+  if (!anyPageSucceeded && complete) {
+    await recordBarcodeHealth(env, true, `end of catalog at page ${page} · next:1`);
+    return { processed, filled, enriched, complete: true };
+  }
   if (!anyPageSucceeded) {
     // Nothing fetched this run — record why (e.g. an API error) for the panel.
     await recordBarcodeHealth(env, false, `no data at page ${page}: ${budgetSpent ? 'daily Brickset budget already used' : diag.detail}`);

@@ -32,7 +32,6 @@ const plausibleDate = (v: unknown): string | null => {
   return y >= 1949 && y <= 2035 ? s : null;
 };
 
-
 /**
  * A set that isn't out yet has no reviews, no rating, can't have launched more
  * than a year before its catalog year and can't have retired already. Those
@@ -117,6 +116,15 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
     ? Math.max(0, Math.min(API_LANE_PER_RUN, (await quotaRemaining(env, 'brickset')) - API_LANE_RESERVE))
     : 0;
 
+  // A lane that fails twice in a row is skipped for the rest of the run. Each
+  // failing lane costs up to 20s per set, so with brickset.com timing out on
+  // every lane a run read 5 sets in its 8 minutes and deferred the other 75
+  // (2026-12-29 to 12-31), and the Brickset API lane was reached too late.
+  const LANE_STRIKES = 2;
+  const strikes = { direct: 0, backup: 0, api: 0, brightdata: 0 };
+  const laneUp = (lane: keyof typeof strikes) => strikes[lane] < LANE_STRIKES;
+  const laneResult = (lane: keyof typeof strikes, ok: boolean) => { strikes[lane] = ok ? 0 : strikes[lane] + 1; };
+
   let apiLaneWorked = false;
   let apiLaneTried = false;
   let pagesRefused = false;
@@ -179,19 +187,32 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
     let rateLimited = false;
     if (Date.now() > deadline) { deferred++; continue; }
 
-    const direct = pagesRefused ? 'refused' : await fetchBricksetDirect(url);
+    // Every lane is down for this run (refused, failing twice in a row, or the
+    // API share used): the rest wait for the next run instead of each failing.
+    const pagesDown = pagesRefused || (!laneUp('direct') && (!hasBackup || !laneUp('backup'))
+      && !hasFirecrawl && (!hasBrightData || !laneUp('brightdata')));
+    const apiDown = apiLaneLeft <= 0 || !laneUp('api');
+    if (pagesDown && apiDown && failed > 0) {
+      deferred++;
+      continue;
+    }
+
+    const direct = pagesRefused ? 'refused' : laneUp('direct') ? await fetchBricksetDirect(url) : null;
     if (direct === 'refused') pagesRefused = true;
+    else if (laneUp('direct')) laneResult('direct', direct !== null);
     if (direct === 'missing') { no_data++; attempt(set_num, 'no_data'); continue; }
     data = direct === 'refused' ? null : direct;
-    if (!data && hasBackup && !pagesRefused) {
+    if (!data && hasBackup && !pagesRefused && laneUp('backup')) {
       const html = await backupScrape(url, env, { timeoutMs: 20_000 });
       if (html) data = parseBricksetHtml(html);
+      laneResult('backup', !!data);
     }
-    if (!data && apiLaneLeft > 0) {
+    if (!data && apiLaneLeft > 0 && laneUp('api')) {
       if (await spendQuotaFailClosed(env, 'brickset')) {
         apiLaneLeft--;
         apiLaneTried = true;
         const details = await fetchBricksetDetails(set_num, env).catch(() => null);
+        laneResult('api', !!details || lastBricksetApiNoSuchSet);
         if (details) { data = detailsToScrape(details); apiLaneWorked = true; }
         // Brickset's API answered and has no such set (promo/HQ numbers): that
         // is verified no-data, not a provider failure.
@@ -215,9 +236,10 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
       const html = page?.data?.rawHtml;
       if (html) data = parseBricksetHtml(html);
     }
-    if (!data && hasBrightData && !pagesRefused) {
+    if (!data && hasBrightData && !pagesRefused && laneUp('brightdata')) {
       const html = await brightDataUnlock(url, env, { timeoutMs: 20_000 });
       if (html) data = parseBricksetHtml(html);
+      laneResult('brightdata', !!data);
     }
     if (data) rateLimited = false;
 
@@ -312,8 +334,13 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
   // double-count and clobber the real error with "unknown error".
   // When every set failed, say which lanes were tried so the admin console
   // shows the cause instead of only "failed 80".
+  // Firecrawl is retired (PR #245): it is named only while a key is still set
+  // and has run dry. Naming it on every run made the admin console read the
+  // job as "Brickset is out of credits, top it up" (2026-12-31), which it was
+  // not: the Brickset key was valid with calls left.
   const reason = failed && !updated
-    ? [pagesRefused ? 'brickset.com refuses page reads' : 'brickset.com page fetch failed', hasBackup ? null : 'no backup scraper', hasFirecrawl ? null : 'Firecrawl off or out of credits',
+    ? [pagesRefused ? 'brickset.com refuses page reads' : 'brickset.com pages did not load', hasBackup ? null : 'no backup scraper',
+       hasFirecrawl || !firecrawlEnabled(env) ? null : 'Firecrawl lane unavailable',
        hasBrightData ? null : 'Bright Data off', lastBricksetApiError ? `Brickset API: ${lastBricksetApiError}` : null]
       .filter(Boolean).join('; ')
     : undefined;

@@ -78,6 +78,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #286 (2026-12-31): Brickset jobs. The barcode sweep wraps to page 1 past the last page Brickset serves (~13 of 250; it sat on page 15 for weeks). `brickset-enrich` drops a lane after 2 failures in a run. The single-set API call has no retries. The reason text no longer names retired Firecrawl, which Admin had read as "Brickset out of credits". Diagnose with `pricing-check` mode `brickset`.
 - #281 (v678, 2026-12-31): old scraped eBay sold prices deleted (owner decision). `lib/ebay-sold-purge.ts` runs hourly as `ebay-sold-purge` (500 sets/run, ~11 runs), clears ebay_new_*/ebay_used_*/ebay_value, relabels eBay-priced sets and re-blends; idle once `app_settings.ebay_sold_purged_v1` is set. eBay Browse asks kept.
 - #280 (2026-12-30): `brickowl-reblend` lane, hourly :05/:35, re-blends sets with a new or changed Brick Owl price first (first pass = every Brick Owl set, ~5 h); index `idx_pricing_signals_source`; impact mode of "Brick Owl coverage check" reports `shown_with_bo`.
 - #279 (v677, 2026-12-30): Brick Owl 6-month average counts as sales (`UNCOUNTED_SALE_SOURCES` in valuation-v3: 0.6x weight, 0 samples, never high, lone = low unless another family agrees within 1.4x); 2-year stays modeled; UI shows it as a guide; check workflow `mode=impact`.

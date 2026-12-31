@@ -247,4 +247,22 @@ describe('runBricksetEnrich Brickset API lane', () => {
     const r = await runBricksetEnrich(apiEnv, { limit: 37 });
     expect(r).toMatchObject({ processed: 37, updated: 15, failed: 0, deferred: 22 });
   });
+  it('drops a lane after two failures in a row and does not blame credits when everything times out', async () => {
+    mockFetch.mockResolvedValue(new Response('busy', { status: 503 }));
+    const apiCalls = vi.fn();
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('brickset.com/api/v3.asmx/getSets')) { apiCalls(); throw new Error('The operation was aborted'); }
+      return new Response('busy', { status: 503 });
+    }));
+    const stmts = [];
+    for (let i = 0; i < 6; i++) stmts.push(db.prepare(`INSERT INTO lego_sets (set_num, name, year) VALUES (?1, 'Set', 2022)`).bind(`${30000 + i}-1`));
+    await db.batch(stmts);
+    const r = await runBricksetEnrich(apiEnv, { limit: 6 }) as { failed: number; deferred: number; reason?: string };
+    expect(r).toMatchObject({ failed: 2, deferred: 4 });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(apiCalls).toHaveBeenCalledTimes(2);
+    expect(r.reason).toContain('Brickset API: timed out');
+    expect(r.reason).not.toMatch(/credits/i);
+  });
 });
