@@ -2344,7 +2344,7 @@
     ]
   },
   {
-    "text": "Current asking prices (listings), as a fallback",
+    "text": "Current asking prices (listings), shown for comparison only. Not used in our values",
     "files": [
       "methodology.html"
     ]
