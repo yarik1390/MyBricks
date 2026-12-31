@@ -72,18 +72,31 @@ async function main() {
     if (rows.length < 5000) break;
   }
 
+  // D1 caps a result set at 100 columns and lego_sets already has 100, so
+  // the side table is read separately and merged by set_num.
+  const extBySet = new Map<string, Record<string, unknown>>();
+  for (let last = ''; ;) {
+    const rows = await d1(dbId, `SELECT set_num, bl_thin_value, bl_thin_qty, bl_ask_value, bl_ask_qty, bl_fallback_cached_at,
+        model_value, model_cached_at, bs_retail_alt, bundle_value
+      FROM set_market_ext WHERE set_num > ? ORDER BY set_num LIMIT 5000`, [last]);
+    if (!rows.length) break;
+    last = String(rows[rows.length - 1].set_num);
+    for (const r of rows) extBySet.set(String(r.set_num), r);
+    if (rows.length < 5000) break;
+  }
   const sets: Record<string, unknown>[] = [];
   for (let last = ''; ;) {
-    const rows = await d1(dbId, `SELECT ls.*, ext.bl_thin_value, ext.bl_thin_qty, ext.bl_ask_value, ext.bl_ask_qty, ext.bl_fallback_cached_at,
-        ext.model_value, ext.model_cached_at, ext.bs_retail_alt, ext.bundle_value
-      FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
-      WHERE ls.set_num > ? ORDER BY ls.set_num LIMIT 3000`, [last]);
+    const rows = await d1(dbId, `SELECT * FROM lego_sets WHERE set_num > ? ORDER BY set_num LIMIT 3000`, [last]);
     if (!rows.length) break;
     last = String(rows[rows.length - 1].set_num);
     // PR #281 (v678) is deleting the scraped eBay sold columns tonight; value
     // every set as it will be once that finishes.
-    for (const r of rows) for (const k of Object.keys(r)) if (/^ebay_(new|used)_/.test(k) || k === 'ebay_value') r[k] = null;
-    sets.push(...rows);
+    for (const r of rows) {
+      for (const k of Object.keys(r)) if (/^ebay_(new|used)_/.test(k) || k === 'ebay_value') r[k] = null;
+      const ext = extBySet.get(String(r.set_num));
+      if (ext) for (const [k, v] of Object.entries(ext)) if (k !== 'set_num') r[k] = v;
+      sets.push(r);
+    }
     if (rows.length < 3000) break;
   }
   console.log(`Sets read: ${sets.length}`);
