@@ -99,7 +99,7 @@ function normalizeNewPricing(raw: Partial<BrickLinkPricing> | null): BrickLinkPr
 const brickLinkPriceUrl = (type: 'SET' | 'MINIFIG' | 'PART', no: string) =>
   `https://api.bricklink.com/api/store/v1/items/${type}/${encodeURIComponent(no)}/price`;
 
-async function oauthHeader(
+export async function oauthHeader(
   method: string,
   url: string,
   queryParams: Record<string, string>,
