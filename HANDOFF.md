@@ -66,7 +66,6 @@ notes in this file.
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
-| Claude | claude/project-thread-a2e5zx | Brickset jobs: brickset-enrich lanes, backfill-upc page wrap, lib/brickset.ts | 2026-12-31 | working |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
 `/healthz`) are parked; nobody is working on them. Ask the owner before
@@ -80,6 +79,7 @@ reviving or closing them.
 ## Recently shipped (newest first, keep about 10)
 
 - #281 (v678, 2026-12-31): old scraped eBay sold prices deleted (owner decision). `lib/ebay-sold-purge.ts` runs hourly as `ebay-sold-purge` (500 sets/run, ~11 runs), clears ebay_new_*/ebay_used_*/ebay_value, relabels eBay-priced sets and re-blends; idle once `app_settings.ebay_sold_purged_v1` is set. eBay Browse asks kept.
+- #286 (2026-12-31): Brickset jobs. The barcode sweep wraps to page 1 past the last page Brickset serves (~13 of 250; it sat on page 15 for weeks). `brickset-enrich` drops a lane after 2 failures in a run. The single-set API call has no retries. The reason text no longer names retired Firecrawl, which Admin had read as "Brickset out of credits". Diagnose with `pricing-check` mode `brickset`.
 - #280 (2026-12-30): `brickowl-reblend` lane, hourly :05/:35, re-blends sets with a new or changed Brick Owl price first (first pass = every Brick Owl set, ~5 h); index `idx_pricing_signals_source`; impact mode of "Brick Owl coverage check" reports `shown_with_bo`.
 - #279 (v677, 2026-12-30): Brick Owl 6-month average counts as sales (`UNCOUNTED_SALE_SOURCES` in valuation-v3: 0.6x weight, 0 samples, never high, lone = low unless another family agrees within 1.4x); 2-year stays modeled; UI shows it as a guide; check workflow `mode=impact`.
 - #275 (v676, 2026-12-29): weekly price-accuracy report (`price-accuracy`, Sun 05:00 UTC, Run now in Jobs): stored value ~30 days ago vs verified sold prices since, split by condition/price/age/status/confidence/source/theme, flags 20%+ bias, week-over-week slips; ops Discord; Admin > Pricing fold; table `price_accuracy_reports`.
