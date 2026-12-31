@@ -31,8 +31,8 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v677** (`https://bricksvault.app/sw.js`), Android
-  versionName follows it (1.0.677). Last merges: #280, #279, #275, #274.
+- Live web version: **v678** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.678). Last merge: #281.
 - Price accuracy (#275): weekly `price-accuracy` report Sun 05:00 UTC in
   Admin > Pricing, table `price_accuracy_reports`, flags to ops Discord.
 - Price age (#274): v3 states carry `evidence_at` (set_valuation_state column);
@@ -65,7 +65,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-lkeatg | Delete old scraped eBay sold prices (`lib/ebay-sold-purge.ts`, hourly slot in `index.ts`, methodology eBay row) (v678) | 2026-12-31 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
@@ -79,6 +78,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #281 (v678, 2026-12-31): old scraped eBay sold prices deleted (owner decision). `lib/ebay-sold-purge.ts` runs hourly as `ebay-sold-purge` (500 sets/run, ~11 runs), clears ebay_new_*/ebay_used_*/ebay_value, relabels eBay-priced sets and re-blends; idle once `app_settings.ebay_sold_purged_v1` is set. eBay Browse asks kept.
 - #280 (2026-12-30): `brickowl-reblend` lane, hourly :05/:35, re-blends sets with a new or changed Brick Owl price first (first pass = every Brick Owl set, ~5 h); index `idx_pricing_signals_source`; impact mode of "Brick Owl coverage check" reports `shown_with_bo`.
 - #279 (v677, 2026-12-30): Brick Owl 6-month average counts as sales (`UNCOUNTED_SALE_SOURCES` in valuation-v3: 0.6x weight, 0 samples, never high, lone = low unless another family agrees within 1.4x); 2-year stays modeled; UI shows it as a guide; check workflow `mode=impact`.
 - #275 (v676, 2026-12-29): weekly price-accuracy report (`price-accuracy`, Sun 05:00 UTC, Run now in Jobs): stored value ~30 days ago vs verified sold prices since, split by condition/price/age/status/confidence/source/theme, flags 20%+ bias, week-over-week slips; ops Discord; Admin > Pricing fold; table `price_accuracy_reports`.
