@@ -570,3 +570,16 @@ describe('value history behind the forecast', () => {
     expect(summarizeValueHistory([], end)).toEqual({ recentMedian: null, points: 0, days: 0, firstValue: null, lastValue: null });
   });
 });
+
+describe('eBay asking prices are not a valuation signal (2026-12-31)', () => {
+  it('legacySignalsFor emits no eBay ask, and an ask does not move confidence or range', async () => {
+    const { legacySignalsFor, valueSignalsV3 } = await import('./lib/valuation-v3');
+    const now = new Date().toISOString();
+    const base = { set_num: '10001-1', year: 2015, brickset_msrp: 100, bl_ask_value: 150, bl_ask_qty: 6, bl_fallback_cached_at: now };
+    const withAsk = { ...base, ebay_ask_value: 400, ebay_ask_qty: 9, ebay_ask_cached_at: now };
+    expect(legacySignalsFor(withAsk).some(s => s.source.startsWith('ebay'))).toBe(false);
+    const a = valueSignalsV3('new_sealed', legacySignalsFor(base));
+    const b = valueSignalsV3('new_sealed', legacySignalsFor(withAsk));
+    expect([b.fair_value, b.low, b.high, b.confidence, b.flags]).toEqual([a.fair_value, a.low, a.high, a.confidence, a.flags]);
+  });
+});

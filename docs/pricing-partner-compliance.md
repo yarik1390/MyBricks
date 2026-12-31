@@ -111,7 +111,9 @@ Open points (owner decisions, nothing changed in the engine):
   suggest prices and feeding it into generative AI without written consent.
   Since 2026-12-27 the advisor prompt leaves out any value that rests on eBay
   data alone (`ebayOnlyValue` in `lib/advisor-lookups.ts`). Browse asks still
-  feed the blend; ask eBay or drop them from the blend.
+  fed the blend until 2026-12-31, when the owner dropped them from it
+  (no accuracy loss in the pricing-check backtest); they are still shown in
+  Compare stores and the set's market section.
 - The old eBay sold values above were collected before the scraper stopped.
   Owner decision 2026-12-31: delete them. `lib/ebay-sold-purge.ts` clears
   them (plus `ebay_value` history and minifig copies) a page an hour and

@@ -555,11 +555,11 @@ describe('blendMarketValue (valuation v2)', () => {
     expect(withRetiredData.high).toBeLessThanOrEqual(120);
   });
 
-  it('does not promote eBay asking into fair market value', () => {
+  it('does not use eBay asking prices in the valuation at all (owner decision 2026-12-31)', () => {
     const r = blendMarketValue({ valuation_method: 'formula_bulk', ebay_ask_value: 200, ebay_ask_qty: 5, ebay_ask_cached_at: now });
     expect(r.value).toBeNull();
     expect(r.confidence).toBeNull();
-    expect(r.basis.some(b => b.id === 'ebay_market')).toBe(true);
+    expect(r.basis.some(b => b.id === 'ebay_market')).toBe(false);
   });
 
   it('ignores asking prices entirely when real comps exist (fallback only)', () => {
