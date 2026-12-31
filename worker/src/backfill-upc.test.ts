@@ -40,6 +40,21 @@ describe('Brickset bulk sweep', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it('wraps to page 1 when the saved page is past the last one Brickset serves', async () => {
+    await db.prepare(`INSERT INTO lego_sets (set_num, name, year) VALUES ('10305-1','Lion Knights',2022)`).run();
+    // Brickset reports 23k matches but serves nothing past page 13.
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const page = JSON.parse(new URL(url).searchParams.get('params') || '{}').pageNumber;
+      return Response.json(page === '1'
+        ? { status: 'success', matches: 2, sets: [{ number: '10305', numberVariant: 1, year: 2022 }] }
+        : { status: 'success', matches: 0, sets: [] });
+    }));
+    const r = await runBackfillUpc(apiEnv, { startPage: 15 });
+    expect(r.note).toBeUndefined();
+    expect(r).toMatchObject({ processed: 1, complete: true });
+    expect(await used()).toBe(2);
+  });
+
   it('drops free-gift prices, empty ratings and impossible dates before they replace stored values', () => {
     const base = { msrp: 0, rating: 0, reviewCount: 0, launchDate: '2027-01-01T00:00:00Z', exitDate: '2028-06-30T00:00:00Z', description: 'N/A' } as any;
     const now = new Date('2026-12-26T00:00:00Z');

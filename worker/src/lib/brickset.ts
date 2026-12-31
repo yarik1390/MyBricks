@@ -122,9 +122,12 @@ export async function fetchBarcodes(setNum: string, env: Env): Promise<BricksetB
       userHash: '',
       params: JSON.stringify({ setNumber: `${bricksetNum}-${variant}`, extendedData: 1 }),
     });
+    // One attempt only: each call is booked once against the 90/day share, and
+    // the default two retries made a slow Brickset count up to three calls per
+    // booked one (Brickset saw 100/day while we booked 75, 2026-12-30).
     const resp = await fetchTracked(env, 'brickset', `https://brickset.com/api/v3.asmx/getSets?${params}`, {
       headers: { Accept: 'application/json' },
-    });
+    }, { retries: 0, timeoutMs: 12_000 });
     if (!resp.ok) { noteBricksetReply(resp.status, null); return null; }
     const data = await resp.json() as Record<string, unknown>;
     noteBricksetReply(200, data);
@@ -241,9 +244,13 @@ export async function fetchBarcodesPage(page: number, env: Env): Promise<Brickse
       return null;
     }
     if (!data.sets?.length) {
-      // Page beyond the last result — a normal end-of-catalog signal, not a failure.
+      // Page beyond the last result — a normal end-of-catalog signal, not a
+      // failure. Returned as an empty page (not null) so the sweep wraps to
+      // page 1. Brickset stops serving pages long before `matches` says
+      // (23,336 matches, page 14 of 250 empty, 2026-12-31); the null here kept
+      // the cursor on page 15 and the sweep read nothing for weeks.
       lastBarcodeFetchDiag = { ok: true, page, sets: 0, withCode: 0, detail: `end of catalog (matches=${data.matches ?? 0})` };
-      return null;
+      return { sets: [], total: data.matches ?? 0 };
     }
 
     const sets = data.sets
@@ -324,9 +331,12 @@ export async function fetchBricksetDetails(setNum: string, env: Env): Promise<Br
       userHash: '',
       params: JSON.stringify({ setNumber: `${bricksetNum}-${variant}`, extendedData: 1 }),
     });
+    // One attempt only: each call is booked once against the 90/day share, and
+    // the default two retries made a slow Brickset count up to three calls per
+    // booked one (Brickset saw 100/day while we booked 75, 2026-12-30).
     const resp = await fetchTracked(env, 'brickset', `https://brickset.com/api/v3.asmx/getSets?${params}`, {
       headers: { Accept: 'application/json' },
-    });
+    }, { retries: 0, timeoutMs: 12_000 });
     if (!resp.ok) { noteBricksetReply(resp.status, null); return null; }
     const data = await resp.json() as Record<string, unknown>;
     noteBricksetReply(200, data);
@@ -365,6 +375,7 @@ export async function fetchBricksetDetails(setNum: string, env: Env): Promise<Br
     };
   } catch (err) {
     console.error('[brickset-details] Error fetching Brickset details:', err);
+    lastBricksetApiError = /abort/i.test(String((err as Error)?.message)) ? 'timed out' : String((err as Error)?.message || err).slice(0, 120);
     return null;
   }
 }
