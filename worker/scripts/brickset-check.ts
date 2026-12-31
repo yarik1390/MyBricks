@@ -46,6 +46,14 @@ async function main() {
     const r = await fetch(`https://brickset.com/api/v3.asmx/${method}?apiKey=${encodeURIComponent(KEY)}`);
     console.log(`\n== Brickset ${method}: HTTP ${r.status}\n${scrub(await r.text())}`);
   }
+  // Three getSets calls (counted by Brickset): does the bulk sweep's query
+  // still page? The barcode cursor sat at page 15 with "matches=0".
+  for (const n of ['1', '14', '15']) {
+    const params = new URLSearchParams({ apiKey: KEY, userHash: '', params: JSON.stringify({ updatedSince: '1900-01-01', orderBy: 'YearFromDESC', pageSize: '250', pageNumber: n, extendedData: '1' }) });
+    const r = await fetch(`https://brickset.com/api/v3.asmx/getSets?${params}`);
+    const j = await r.json().catch(() => ({})) as { status?: string; message?: string; matches?: number; sets?: Array<{ number?: string; year?: number }> };
+    console.log(`getSets page ${n}: HTTP ${r.status} status=${j.status} matches=${j.matches} sets=${j.sets?.length ?? 0} first=${j.sets?.[0]?.number}/${j.sets?.[0]?.year} msg=${scrub(j.message)}`);
+  }
   const page = await fetch('https://brickset.com/sets/10316-1', { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Brickvault/1.0; +https://bricksvault.app)' } });
   console.log(`\n== brickset.com page from runner: HTTP ${page.status}`);
 }
