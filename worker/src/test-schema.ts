@@ -650,6 +650,22 @@ export const TABLE_DDL: Record<string, string> = {
   PRIMARY KEY (set_num, part_num, color_id)
 )`,
 
+  rb_set_inventories: `CREATE TABLE IF NOT EXISTS rb_set_inventories (
+  set_num TEXT PRIMARY KEY,
+  parts TEXT NOT NULL,
+  figs TEXT,
+  hash TEXT NOT NULL,
+  updated_at TEXT
+)`,
+  rb_parts: `CREATE TABLE IF NOT EXISTS rb_parts (part_num TEXT PRIMARY KEY, name TEXT)`,
+  rb_colors: `CREATE TABLE IF NOT EXISTS rb_colors (id INTEGER PRIMARY KEY, name TEXT, rgb TEXT, is_trans INTEGER)`,
+  rb_part_images: `CREATE TABLE IF NOT EXISTS rb_part_images (
+  part_num TEXT NOT NULL,
+  color_id INTEGER NOT NULL,
+  img TEXT,
+  PRIMARY KEY (part_num, color_id)
+)`,
+
   holding_copies: `CREATE TABLE IF NOT EXISTS holding_copies (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,

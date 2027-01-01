@@ -3,7 +3,7 @@ import { optionalMember, requireMember } from '../auth';
 import { minifigPriceFresh, roundedEstimate } from '../lib/minifig-display';
 import { publicSetDetail } from '../lib/public-set-detail';
 import { edgeCached, invalidateSetDetail, RETAIL_MARKETS, setDetailCacheKey } from '../lib/edge-cache';
-import { formulaValuation, valuationExpiryModifier, isPlausibleMarketValue, independentRetailAnchor, plausibleAskValue } from '../lib/valuation';
+import { valuationExpiryModifier, isPlausibleMarketValue, independentRetailAnchor, plausibleAskValue } from '../lib/valuation';
 import { fetchSetPricing, fetchUsedPricing } from '../lib/bricklink';
 import { SORTS, NON_SET_DEMOTION, CATALOG_COLS, MARKET_EXT_JOIN, attachCatalogValuationState, toFtsPrefixQuery } from './sets-sql';
 import { scheduleSetDetailRefresh } from './set-detail-refresh';
@@ -12,14 +12,13 @@ import { fetchBricksetDetails, fetchAdditionalImages } from '../lib/brickset';
 import { beDetailsFromRow } from '../lib/brickeconomy-stored';
 import { spendQuota } from '../lib/api-quota';
 import { getCachedPriceTrend } from '../lib/price-trend';
-import { fetchTracked } from '../lib/http';
 import { brickEconomyOn, enrichSetRecord, holdingValueForRollout, persistBlendedValue } from '../lib/market-sources';
 import { applySourceConfig } from '../lib/source-config';
 import { recentValueMedian } from '../lib/price-trend';
 import { isSearchIndexCorruption, rebuildSearchIndex } from '../lib/search-index';
 import { similarSets, wantsSimilarSets } from '../lib/set-embeddings';
 import { checkLegoStock, legoStockUpdate, normalizeLegoStockResult } from '../lib/lego-stock';
-import { fetchSetMinifigs } from '../lib/rebrickable';
+import { readInventoryParts, materializeSetPartsStmts } from '../jobs/import-inventories';
 import type { Env, Variables } from '../types';
 import { isTranslatableLang, getCachedDescription, translateDescription, cacheDescription, hashSource, isPlaceholderDescription } from '../lib/describe-i18n';
 import {
@@ -337,58 +336,11 @@ const searchHandler = async (c: Context<{ Bindings: Env; Variables: Variables }>
     }
   }
 
-  if (q && offset === 0 && rows.length < lim && c.env.REBRICKABLE_API_KEY) {
-    try {
-      const url = `https://rebrickable.com/api/v3/lego/sets/?search=${encodeURIComponent(q)}&key=${c.env.REBRICKABLE_API_KEY}&page_size=20`;
-      const rb = await fetchTracked(c.env, 'rebrickable', url, { headers: { 'Accept': 'application/json' } });
-      if (rb.ok) {
-        const data = await rb.json() as { results?: Array<{ set_num: string; name: string; year: number; theme_id: number; num_parts: number; num_minifigs: number; set_img_url: string }> };
-        const setKey = (v: string) => String(v || '').replace(/-1$/, '');
-        const altOf = (sn: string) => (sn.endsWith('-1') ? sn.replace(/-1$/, '') : `${sn}-1`);
-        const seen = new Set(rows.map(r => setKey(r.set_num as string)));
+  // No Rebrickable API search here any more (2027-01-01): the catalog is the
+  // whole of Rebrickable's daily sets file (jobs/import-catalog.ts), so the API
+  // could only repeat sets we already have, and its firewall refuses Workers.
 
-        // Rebrickable hits we don't already have on the page.
-        const freshHits = (data.results || []).filter(s => !seen.has(setKey(s.set_num)));
-
-        // Batch the local-catalog lookup: one IN (...) query covering every
-        // candidate set number AND its -1/non-variant alternate, instead of a
-        // per-result SELECT inside the loop (the old N+1). page_size is 20, so
-        // this binds at most 40 params — well under D1's 100-param limit.
-        const lookupNums = freshHits.flatMap(s => [s.set_num, altOf(s.set_num)]);
-        const localBySetNum = new Map<string, Record<string, unknown>>();
-        if (lookupNums.length) {
-          const placeholders = lookupNums.map(() => '?').join(',');
-          const { results: locals } = await c.env.DB.prepare(
-            `SELECT * FROM lego_sets WHERE set_num IN (${placeholders})`
-          ).bind(...lookupNums).all<Record<string, unknown>>();
-          for (const row of locals) localBySetNum.set(row.set_num as string, row);
-        }
-
-        for (const s of freshHits) {
-          const key = setKey(s.set_num);
-          if (seen.has(key)) continue; // an earlier hit already resolved this set
-          // Prefer the exact set number, fall back to its variant alternate.
-          const local = localBySetNum.get(s.set_num) || localBySetNum.get(altOf(s.set_num));
-          if (local) {
-            rows.push(enrichSetRecord({ ...local, retired: !!local.retired }));
-            seen.add(key);
-            continue;
-          }
-          const vals = formulaValuation({ pieces: s.num_parts, year: s.year, theme: null, retired: false, minifigs: s.num_minifigs || 0 });
-          rows.push(enrichSetRecord({
-            set_num: s.set_num, name: s.name, year: s.year, theme: null,
-            pieces: s.num_parts, minifigs: s.num_minifigs || 0,
-            image_url: s.set_img_url, retired: false, ...vals,
-          }));
-          seen.add(key);
-        }
-        rows = rows.slice(0, lim);
-        total = Math.max(total, offset + rows.length);
-      }
-    } catch (_) { /* non-critical */ }
-  }
-
-  // One row per set number on a page, whatever a join or the Rebrickable merge
+  // One row per set number on a page, whatever a join
   // above produced, so a card never shows twice with two prices.
   const pageSeen = new Set<string>();
   rows = rows.filter(r => {
@@ -868,28 +820,8 @@ async function buildSharedSetDetail(
       })());
     }
 
-    // Background minifig-set relationship population — runs once per set if Rebrickable key is set.
-    // The "do we already have them?" check was its own COUNT(*) round trip on the
-    // response path; the rows themselves are already in hand from wave 1, so their
-    // length answers it for free.
-    const minifigCount = Number(resultSet.minifigs ?? 0);
-    if (minifigCount > 0 && c.env.REBRICKABLE_API_KEY) {
-      if (!setMinifigs.length) {
-        c.executionCtx.waitUntil((async () => {
-          const figs = await fetchSetMinifigs(resultSet.set_num as string, c.env).catch(() => null);
-          if (!figs?.length) return;
-          const stmts = figs.map(f =>
-            c.env.DB.prepare(
-              `INSERT OR IGNORE INTO set_minifigs (set_num, fig_num, quantity, fig_name, fig_img_url) VALUES (?,?,?,?,?)`
-            ).bind(resultSet.set_num, f.fig_num, f.quantity, f.fig_name, f.fig_img_url)
-          );
-          // Process in batches of 100
-          for (let i = 0; i < stmts.length; i += 100) {
-            await c.env.DB.batch(stmts.slice(i, i + 100));
-          }
-        })());
-      }
-    }
+    // set_minifigs is filled for every catalog set from Rebrickable's daily
+    // inventory files (jobs/import-inventories.ts); no per-set API call.
 
     // set_minifigs, the trend and the trailing-history median were all fetched in
     // the opening wave above; `brickset` is null because enrichment now runs in
@@ -911,38 +843,9 @@ async function buildSharedSetDetail(
     });
   }
 
-  if (!c.env.REBRICKABLE_API_KEY) return c.json({ error: 'Set not found' }, 404);
-
-  try {
-    const url = `https://rebrickable.com/api/v3/lego/sets/${encodeURIComponent(setnum)}/`;
-    const rb = await fetchTracked(c.env, 'rebrickable', url, { headers: { 'Authorization': `key ${c.env.REBRICKABLE_API_KEY}` } });
-    if (!rb.ok) return c.json({ error: 'Set not found' }, 404);
-    const s = await rb.json() as { set_num: string; name: string; year: number; num_parts: number; num_minifigs: number; set_img_url: string };
-    const vals = formulaValuation({ pieces: s.num_parts, year: s.year, retired: false, minifigs: s.num_minifigs || 0 });
-    const row = {
-      set_num: s.set_num, name: s.name, year: s.year, theme: null,
-      pieces: s.num_parts, minifigs: s.num_minifigs || 0, image_url: s.set_img_url,
-      ...vals, valuation_method: 'formula_bulk', retired: false,
-    };
-    await c.env.DB.prepare(`
-      INSERT INTO lego_sets (set_num,name,year,pieces,minifigs,image_url,retail_price,current_value,forecast_2y,forecast_5y,valuation_method,cached_at,source)
-      VALUES (?,?,?,?,?,?,?,?,?,?,'formula_bulk',datetime('now'),'rebrickable')
-      ON CONFLICT (set_num) DO UPDATE SET cached_at=datetime('now')
-    `).bind(row.set_num, row.name, row.year, row.pieces, row.minifigs, row.image_url,
-            row.retail_price, row.current_value, row.forecast_2y, row.forecast_5y).run();
-    const brickset = await spendQuota(c.env, 'brickset')
-      ? await fetchBricksetDetails(row.set_num, c.env).catch(() => null) : null;
-    if (brickset && brickset.minifigs !== null && brickset.minifigs > 0) {
-      await c.env.DB.prepare('UPDATE lego_sets SET minifigs=? WHERE set_num=?')
-        .bind(brickset.minifigs, row.set_num)
-        .run();
-      row.minifigs = brickset.minifigs;
-    }
-    return c.json({ set: enrichSetRecord({ ...row, brickset }), set_minifigs: [] });
-  } catch (e) {
-    console.warn('[sets/:setnum] Rebrickable lookup failed:', (e as Error).message);
-    return c.json({ error: 'Could not load that set. Try again in a moment.' }, 500);
-  }
+  // Not in the catalog. The catalog is Rebrickable's whole daily sets file, so
+  // its API would not know the set either (and its firewall refuses Workers).
+  return c.json({ error: 'Set not found' }, 404);
 }
 
 // GET /api/sets/:setnum/history
@@ -985,18 +888,24 @@ app.get('/:setnum/images', async (c) => {
   return c.json({ images: urls });
 });
 
-// GET /api/sets/:setnum/parts — returns stored parts list, triggers Rebrickable fetch if empty
+// GET /api/sets/:setnum/parts — the set's parts list from Rebrickable's inventory files
 app.get('/:setnum/parts', async (c) => {
   const setNum = c.req.param('setnum');
   const userId = c.get('userId'); // optional — needed for user_missing_parts
 
-  const { results: parts } = await c.env.DB.prepare(
-    `SELECT part_num, color_id, color_name, quantity, is_spare, part_name, part_img_url
-     FROM set_parts WHERE set_num=? ORDER BY is_spare ASC, quantity DESC LIMIT 2000`
-  ).bind(setNum).all<{
-    part_num: string; color_id: number; color_name: string; quantity: number;
-    is_spare: number; part_name: string; part_img_url: string | null;
-  }>();
+  // Rebrickable's inventory files (jobs/import-inventories.ts) first; the
+  // per-part set_parts cache (older API fetches) only when a set has none.
+  const inventory = await readInventoryParts(c.env.DB, setNum).catch(() => null);
+  let parts: Array<{
+    part_num: string; color_id: number; color_name: string | null; quantity: number;
+    is_spare: number; part_name: string | null; part_img_url: string | null;
+  }> = inventory?.parts ?? [];
+  if (!inventory) {
+    parts = (await c.env.DB.prepare(
+      `SELECT part_num, color_id, color_name, quantity, is_spare, part_name, part_img_url
+       FROM set_parts WHERE set_num=? ORDER BY is_spare ASC, quantity DESC LIMIT 2000`
+    ).bind(setNum).all<typeof parts[number]>()).results;
+  }
 
   let missing: Record<string, number> = {};
   if (userId) {
@@ -1006,21 +915,13 @@ app.get('/:setnum/parts', async (c) => {
     for (const r of missingRows) missing[`${r.part_num}:${r.color_id}`] = r.missing_qty;
   }
 
-  // Trigger background fetch if parts list is empty and Rebrickable key is set
-  if (!parts.length && c.env.REBRICKABLE_API_KEY) {
+  // Part-out, the build matcher and wanted lists read set_parts: copy a set
+  // in there the first time its parts list is opened, as the API fetch did.
+  if (inventory && inventory.parts.length) {
     c.executionCtx.waitUntil((async () => {
-      const { fetchSetParts } = await import('../lib/rebrickable');
-      const fetched = await fetchSetParts(setNum, c.env).catch(() => null);
-      if (!fetched?.length) return;
-      const stmts = fetched.map(p =>
-        c.env.DB.prepare(
-          `INSERT OR IGNORE INTO set_parts (set_num, part_num, color_id, color_name, quantity, is_spare, part_name, part_img_url) VALUES (?,?,?,?,?,?,?,?)`
-        ).bind(setNum, p.part_num, p.color_id, p.color_name, p.quantity, p.is_spare ? 1 : 0, p.part_name, p.part_img_url)
-      );
-      for (let i = 0; i < stmts.length; i += 100) {
-        await c.env.DB.batch(stmts.slice(i, i + 100));
-      }
-    })());
+      const has = await c.env.DB.prepare('SELECT 1 FROM set_parts WHERE set_num=? LIMIT 1').bind(inventory.set_num).first();
+      if (!has) await c.env.DB.batch(materializeSetPartsStmts(c.env.DB, inventory.set_num));
+    })().catch(() => {}));
   }
 
   const owned = parts.filter(p => !p.is_spare).reduce((s, p) => s + p.quantity, 0);
@@ -1035,7 +936,8 @@ app.get('/:setnum/parts', async (c) => {
     completeness,
     total_owned: owned,
     total_missing: totalMissing,
-    pending: parts.length === 0,
+    // The inventory job fills every catalog set; nothing is fetched on demand.
+    pending: false,
   });
 });
 

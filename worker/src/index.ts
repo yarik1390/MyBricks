@@ -67,6 +67,7 @@ import { runBrickOwlPrices } from './jobs/brickowl-prices';
 import { runBrickOwlReblend } from './jobs/brickowl-reblend';
 import { runPriceChartingTriage } from './jobs/pricecharting-triage';
 import { importSets, importFigs } from './jobs/import-catalog';
+import { runImportInventories } from './jobs/import-inventories';
 import { runBrickInsightsBackfill } from './jobs/brickinsights';
 import { runStoreOffers } from './jobs/store-offers';
 import { runPromotionsRefresh } from './jobs/promotions-refresh';
@@ -613,8 +614,9 @@ export default {
         // Full-width run: the hourly drain handles the backlog, this one also
         // refreshes signals for already-verified mappings whose prices moved.
         await run('pricecharting-verify', () => runPriceChartingVerify(env, { limit: 2500 }));
-        const isSunday = new Date(event.scheduledTime).getUTCDay() === 0;
-        if (!isSunday) break;
+        // Daily since 2027-01-01 (was Sundays only): Rebrickable refreshes its
+        // files daily, and with its API refused to Workers these files are the
+        // only way a new set reaches search and "add set". Delta-only writes.
         await run('weekly-import-sets', () => importSets(env.DB, env));
         await run('weekly-import-figs', () => importFigs(env.DB, env));
         break;
@@ -632,6 +634,10 @@ export default {
         break;
       // Brick Owl whole-catalogue prices: 2 API calls, then D1 set-based writes.
       case '30 20 * * *': await run('brickowl-prices', () => runBrickOwlPrices(env), { timeoutMs: 10 * 60_000 }); break;
+      // Set parts + minifigure lists from Rebrickable's download files (its API
+      // refuses Workers). Seven HEAD requests when nothing changed; a capped,
+      // resumable pass when a file did (jobs/import-inventories.ts).
+      case '55 * * * *': await run('rebrickable-inventories', () => runImportInventories(env), { timeoutMs: 12 * 60_000 }); break;
     }
     // Every job in the slot had its turn; now surface the first failure.
     runner.throwIfFailed();

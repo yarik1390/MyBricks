@@ -948,6 +948,34 @@ CREATE TABLE IF NOT EXISTS set_parts (
   PRIMARY KEY (set_num, part_num, color_id)
 );
 
+-- Rebrickable download files (jobs/import-inventories.ts): each catalog set's
+-- newest inventory as a compact JSON array [part_num, color_id, qty, is_spare],
+-- plus part names, colors and one photo per (part, color). Replaces the
+-- per-set API calls that Rebrickable's firewall refuses from Workers.
+CREATE TABLE IF NOT EXISTS rb_set_inventories (
+  set_num TEXT PRIMARY KEY,
+  parts TEXT NOT NULL,
+  figs TEXT,
+  hash TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS rb_parts (
+  part_num TEXT PRIMARY KEY,
+  name TEXT
+);
+CREATE TABLE IF NOT EXISTS rb_colors (
+  id INTEGER PRIMARY KEY,
+  name TEXT,
+  rgb TEXT,
+  is_trans INTEGER
+);
+CREATE TABLE IF NOT EXISTS rb_part_images (
+  part_num TEXT NOT NULL,
+  color_id INTEGER NOT NULL,
+  img TEXT,
+  PRIMARY KEY (part_num, color_id)
+);
+
 -- Shared per-part price cache (E1 part-out): keyed (part_num, color_id), filled
 -- by a budget-gated trickle and reused across every set containing the part.
 CREATE TABLE IF NOT EXISTS part_prices (

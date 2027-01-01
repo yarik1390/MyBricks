@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
 import { optionalMember, requireMember } from '../auth';
-import { fetchMinifigDetail } from '../lib/rebrickable';
 import { logEvent } from '../lib/analytics';
 import { minifigCsvField, parseMinifigHoldingBody } from '../lib/minifig-holding';
 import { displayMinifig, minifigPriceFresh, roundedEstimate } from '../lib/minifig-display';
@@ -105,26 +104,8 @@ app.get('/', async (c) => {
   const total = countRes?.total ?? 0;
   const results = pageRes.results;
 
-  // Background: enrich up to 5 minifigs missing metadata (year, num_parts, appears_in_sets)
-  if (c.env.REBRICKABLE_API_KEY) {
-    const stale = results
-      .filter(r => r.year == null)
-      .slice(0, 5)
-      .map(r => r.fig_num as string);
-    if (stale.length > 0) {
-      c.executionCtx.waitUntil((async () => {
-        for (const figNum of stale) {
-          try {
-            const detail = await fetchMinifigDetail(figNum, c.env);
-            if (!detail) continue;
-            await c.env.DB.prepare(
-              `UPDATE minifigs SET year=?, num_parts=?, appears_in_sets=? WHERE fig_num=? AND year IS NULL`
-            ).bind(detail.year, detail.num_parts, detail.set_count, figNum).run();
-          } catch { /* non-fatal */ }
-        }
-      })());
-    }
-  }
+  // year / num_parts / appears_in_sets come from Rebrickable's inventory files
+  // (jobs/import-inventories.ts), not a per-figure API call.
 
   return c.json({
     minifigs: results.map((r) => displayMinifig(r)),

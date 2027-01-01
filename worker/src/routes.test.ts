@@ -1523,23 +1523,14 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
       expect(row?.n).toBe(500);
     });
 
-    it('caps external catalog lookups at 25 per import request', async () => {
+    it('reports unknown sets on import without calling Rebrickable', async () => {
       (env as any).REBRICKABLE_API_KEY = 'test-key';
       const originalFetch = globalThis.fetch;
-      // Successful Rebrickable lookup for whichever set was requested.
-      const fetchSpy = vi.fn(async (url: any) => {
-        const m = String(url).match(/sets\/([^/]+)\//);
-        const setNum = decodeURIComponent(m?.[1] || '999999-1');
-        return new Response(JSON.stringify({
-          set_num: setNum, name: `Set ${setNum}`, year: 2020,
-          num_parts: 100, num_minifigs: 0, set_img_url: null,
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      });
+      const fetchSpy = vi.fn(async () => new Response('{}', { status: 200 }));
       globalThis.fetch = fetchSpy as any;
       try {
-        // 28 unique unknown sets: only the first 25 may hit Rebrickable; the
-        // remaining 3 must be skipped with an explicit lookup-limit reason
-        // instead of firing 28 serial external subrequests.
+        // The catalog is Rebrickable's whole sets file, so an unknown set is
+        // an error row, never an API lookup (its firewall refuses Workers).
         const rows = Array.from({ length: 28 }, (_, i) => ({ set_num: `99900${i}-1`, quantity: 1 }));
         const res = await app.fetch(new Request('http://localhost/api/collection/import', {
           method: 'POST',
@@ -1548,9 +1539,10 @@ describe('Route coverage: me / wishlist / profile / collection', () => {
         }), env);
         expect(res.status).toBe(200);
         const data = await res.json<any>();
-        expect(fetchSpy.mock.calls.length).toBe(25);
-        expect(data.imported).toBe(25);
-        expect(data.errors.filter((e: any) => String(e.reason).includes('lookup limit'))).toHaveLength(3);
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(data.imported).toBe(0);
+        expect(data.errors.length).toBeGreaterThan(0);
+        expect(data.errors.every((e: any) => String(e.reason) === 'set not in catalog')).toBe(true);
       } finally {
         globalThis.fetch = originalFetch;
         delete (env as any).REBRICKABLE_API_KEY;

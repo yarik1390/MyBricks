@@ -74,6 +74,7 @@ const JOB_SERVICES: Record<string, string[]> = {
   'store-offers': ['brightdata'],
   'weekly-import-sets': ['rebrickable'],
   'weekly-import-figs': ['rebrickable'],
+  'rebrickable-inventories': ['rebrickable'],
   'bundle-values': ['rebrickable'],
   'model-refresh': ['openrouter'],
   'wishlist-alerts': ['resend'],
