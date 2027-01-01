@@ -1,3 +1,4 @@
+import { firewallBlockError } from './http';
 import type { Env } from '../types';
 import { fetchSetPricing } from './bricklink';
 import { fetchEbayActiveListings } from './ebay';
@@ -71,6 +72,7 @@ const PROBES: Record<string, Probe> = {
     const r = await http('GET', 'https://rebrickable.com/api/v3/lego/sets/?page_size=1', {
       headers: { Authorization: `key ${env.REBRICKABLE_API_KEY}`, Accept: 'application/json' },
     });
+    if (r.status === 403 && /<html/i.test(r.text)) return err(firewallBlockError('https://rebrickable.com/'));
     return r.status === 200 ? ok('catalog reachable, key valid') : err(`HTTP ${r.status}: ${r.text.slice(0, 120)}`);
   },
 

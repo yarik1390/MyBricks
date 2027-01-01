@@ -18,6 +18,12 @@ describe('adviseJob', () => {
     expect(a?.steps.join(' ')).toContain('push_secrets');
   });
 
+  it('names a site firewall block as the provider blocking us, never a key to replace', () => {
+    const a = failing('bundle-values', 'Firewall block: rebrickable.com refuses requests from our server with a web page, not a key error');
+    expect(a).toMatchObject({ kind: 'check', service: 'rebrickable', retryHelps: false });
+    expect(a?.title).toContain('blocking our server');
+  });
+
   it('asks for a top-up when credits ran out', () => {
     expect(failing('store-offers', 'Firecrawl HTTP 402: Insufficient credits')).toMatchObject({ kind: 'topup', service: 'firecrawl' });
   });

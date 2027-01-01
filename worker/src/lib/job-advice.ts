@@ -161,6 +161,16 @@ export function adviseJob(input: AdviceInput): JobAdvice | null {
     };
   }
 
+  // 1b. A site firewall refusing our server: not a key, not a code bug.
+  if (/firewall block/.test(text)) {
+    return {
+      kind: 'check', service,
+      title: `${svcLabel} is blocking our server. Only ${svcLabel} can lift it.`,
+      steps: ['Its firewall answers every request from our Worker with a "blocked" page; the key itself is fine. Contact their support and ask them to allow API traffic from Cloudflare Workers.'],
+      retryHelps: false,
+    };
+  }
+
   // 2. Bad / missing credentials.
   if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid (api )?key|invalid token|api key not valid|authentication|not set\b|not configured|missing (api )?key|code 2009/.test(text)
     && !/provider offline|maintenance/.test(text)) {

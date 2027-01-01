@@ -38,6 +38,16 @@ export interface FetchTrackedOptions extends FetchRetryOptions {
 export const OUTAGE_HEADER = 'x-bv-outage';
 export const EDGE_REFUSAL_ERROR = 'Provider offline (its front door refuses API calls before any key is checked)';
 
+/**
+ * A site's firewall (not its API) refusing our server: a 403 web page instead
+ * of the API's JSON. Rebrickable's "Request blocked" page answers every API
+ * call from Cloudflare Workers (checked from a preview Worker, 2027-01-01)
+ * while the same key works from elsewhere. Recorded as plain "HTTP 403" it
+ * read as "needs access" in Admin. Matched by /firewall block/ downstream.
+ */
+export const firewallBlockError = (url: string) =>
+  `Firewall block: ${safeHost(url)} refuses requests from our server with a web page, not a key error`;
+
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -133,7 +143,8 @@ export async function fetchTracked(
       if (resp.ok || okStatuses.has(resp.status)) {
         await recordIntegrationAttempt(env, service, true);
       } else {
-        await recordIntegrationAttempt(env, service, false, `HTTP ${resp.status}`);
+        await recordIntegrationAttempt(env, service, false,
+          isEdgeRefusal(resp) && /html/i.test(resp.headers.get('content-type') || '') ? firewallBlockError(url) : `HTTP ${resp.status}`);
       }
     }
     return resp;

@@ -942,6 +942,16 @@ describe('admin helper classification', () => {
     assert.equal(provider.label, 'Needs access');
   });
 
+  it('labels a provider firewall block as blocked by the provider, not needs access', () => {
+    const provider = classifyProviderHealth({
+      service: 'rebrickable', configured: true, status: 'down',
+      last_ok_at: '2026-12-31 13:00:28', last_fail_at: '2027-01-01 01:58:16',
+      last_error: 'Firewall block: rebrickable.com refuses requests from our server with a web page, not a key error',
+    });
+    assert.equal(provider.label, 'Blocked by provider');
+    assert.equal(provider.tone, 'danger');
+  });
+
   it('treats Amazon as optional so an unqualified account is not triaged', () => {
     const provider = classifyProviderHealth({ service: 'amazon', configured: false, status: 'unknown' });
     assert.equal(provider.optional, true);
