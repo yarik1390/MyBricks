@@ -67,6 +67,7 @@ const JOB_SERVICES: Record<string, string[]> = {
   'valuate-topvalue': ['bricklink', 'ebay'],
   'valuate-ebay-ask': ['ebay'],
   'brickset-enrich': ['brickset', 'brightdata'],
+  'brickset-facts': ['brickset'],
   'brickinsights-ratings': ['brickinsights'],
   'lego-stock-refresh': ['brightdata', 'lego'],
   'promotions-refresh': ['brightdata', 'lego'],

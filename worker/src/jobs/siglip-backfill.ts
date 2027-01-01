@@ -22,8 +22,13 @@ export async function viewVectorId(setNum: string, url: string): Promise<string>
   const hex = Array.from(new Uint8Array(d).slice(0, 5)).map((b) => b.toString(16).padStart(2, '0')).join('');
   return `${setNum.slice(0, 48)}#${hex}`;
 }
-const imageUrl = (setNum: string, url: string | null) =>
-  url && /^https:\/\//.test(url) ? url : `https://cdn.rebrickable.com/media/sets/${setNum}.jpg`;
+// Never Rebrickable's CDN: its Terms 5.2 forbid automated bulk image downloads
+// (only the downloads page may be automated). A set whose catalog photo is a
+// Rebrickable one is embedded from Brickset's copy of the official photo.
+export const BRICKSET_SET_IMG = 'https://images.brickset.com/sets/images/';
+export const siglipImageUrl = (setNum: string, url: string | null) =>
+  url && /^https:\/\//.test(url) && !/^https:\/\/[^/]*rebrickable\.com\//i.test(url)
+    ? url : `${BRICKSET_SET_IMG}${setNum}.jpg`;
 
 export async function runSiglipBackfill(
   env: Env,
@@ -54,7 +59,7 @@ export async function runSiglipBackfill(
   const worker = async () => {
     while (next < chunks.length && Date.now() < deadline) {
       const chunk = chunks[next++];
-      const vecs = await siglipEmbed(env, { urls: chunk.map((s) => imageUrl(s.set_num, s.image_url)) }, 90_000, 'bulk');
+      const vecs = await siglipEmbed(env, { urls: chunk.map((s) => siglipImageUrl(s.set_num, s.image_url)) }, 90_000, 'bulk');
       if (!vecs || vecs.length !== chunk.length) { failedBatches++; continue; }
       const good = chunk.flatMap((s, j) => (vecs[j]?.length === SIGLIP_DIMENSIONS ? [{ id: s.set_num, values: vecs[j]! }] : []));
       if (good.length) await env.SIGLIP_INDEX!.upsert(good);
@@ -93,6 +98,7 @@ async function embedViews(
        SELECT v.*, ROW_NUMBER() OVER (PARTITION BY v.set_num ORDER BY v.source DESC, v.url) AS n
          FROM v JOIN lego_sets s ON s.set_num = v.set_num
         WHERE v.url LIKE 'https://%' AND v.url <> COALESCE(s.image_url, '')
+          AND v.url NOT LIKE '%rebrickable.com/%'
      )
      SELECT r.set_num, r.url, r.source
        FROM ranked r LEFT JOIN siglip_view_embeddings e ON e.url = r.url

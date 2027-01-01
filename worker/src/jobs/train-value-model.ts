@@ -116,15 +116,26 @@ const NEW_RELEASE = `CASE WHEN COALESCE(ls.retired, 0) = 0 AND (
 // Sets estimated with no real piece count (0-5) score in the unknown piece
 // bucket, not the tiny-set buckets learned from key chains and figures that
 // sell for many times retail.
-const features = (retail: string, minPieces = 0) => `
+// Year, theme, subtheme and pieces: the training rows read them ONLY from
+// Brickset (brickset_facts, jobs/brickset-facts.ts), because Rebrickable's
+// Terms 5.4 and AI Policy forbid training any model on its content, and
+// lego_sets.year/theme/pieces come from Rebrickable's catalog file. Scoring a
+// set (target) may fall back to the catalog fields: that applies the fitted
+// model, it does not train it.
+type FeatureSource = 'train' | 'target';
+const col = (src: FeatureSource, c: 'year' | 'theme' | 'subtheme' | 'pieces') =>
+  src === 'train' ? (c === 'subtheme' ? 'COALESCE(bf.subtheme, ls.subtheme)' : `bf.${c}`) : `COALESCE(bf.${c}, ls.${c})`;
+const features = (retail: string, minPieces = 0, src: FeatureSource = 'target') => {
+  const year = col(src, 'year'), theme = col(src, 'theme'), sub = col(src, 'subtheme'), pieces = col(src, 'pieces');
+  return `
   ls.set_num,
-  MIN(MAX(CAST(strftime('%Y','now') AS INTEGER) - ls.year, 0), 30) AS age,
-  CASE WHEN CAST(strftime('%Y','now') AS INTEGER) - ls.year <= 3 THEN 0
-       WHEN CAST(strftime('%Y','now') AS INTEGER) - ls.year <= 10 THEN 1 ELSE 2 END AS ac,
+  MIN(MAX(CAST(strftime('%Y','now') AS INTEGER) - ${year}, 0), 30) AS age,
+  CASE WHEN CAST(strftime('%Y','now') AS INTEGER) - ${year} <= 3 THEN 0
+       WHEN CAST(strftime('%Y','now') AS INTEGER) - ${year} <= 10 THEN 1 ELSE 2 END AS ac,
   COALESCE(ls.retired, 0) AS ret,
-  COALESCE(ls.theme, '?') AS th,
-  COALESCE(ls.theme, '?') || '/' || COALESCE(ls.subtheme, '') AS st,
-  CASE WHEN ls.pieces > ${minPieces} THEN MIN(CAST(ln(ls.pieces) * 2 AS INTEGER), 18) ELSE -1 END AS pb,
+  COALESCE(${theme}, '?') AS th,
+  COALESCE(${theme}, '?') || '/' || COALESCE(${sub}, '') AS st,
+  CASE WHEN ${pieces} > ${minPieces} THEN MIN(CAST(ln(${pieces}) * 2 AS INTEGER), 18) ELSE -1 END AS pb,
   ${retail} AS rp,
   CASE WHEN ls.bl_used_qty > 0 AND ls.used_value > 0 THEN ls.used_value END AS u,
   -- Years since retirement (0-12), -2 still sold, -1 retired with no year.
@@ -132,18 +143,20 @@ const features = (retail: string, minPieces = 0) => `
        WHEN COALESCE(ls.retired, 0) = 0 THEN -2 ELSE -1 END AS yr,
   -- Retail per piece in log steps: licensed/large-element sets vs plain ones.
   -- Like pb, a set estimated with no real piece count scores as unknown.
-  CASE WHEN ls.pieces > ${minPieces} THEN MIN(MAX(CAST(ln((${retail}) / ls.pieces) * 3 AS INTEGER), -15), 6) ELSE -99 END AS pp,
+  CASE WHEN ${pieces} > ${minPieces} THEN MIN(MAX(CAST(ln((${retail}) / ${pieces}) * 3 AS INTEGER), -15), 6) ELSE -99 END AS pp,
   -- Brickset rating in half-star steps (-1 unrated).
   CASE WHEN ls.brickset_rating > 0 THEN CAST(ls.brickset_rating * 2 AS INTEGER) ELSE -1 END AS rt,
   ${NEW_RELEASE} AS nr`;
+};
 
 function trainValueModelSql(trainRetail: string, targetWhere: string): string {
   return `
 WITH
   train AS (
-    SELECT ${features(trainRetail)}, ls.bl_new_value AS bl
+    SELECT ${features(trainRetail, 0, 'train')}, ls.bl_new_value AS bl
     FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
-    WHERE ls.bl_new_value > 0 AND ls.bl_new_qty >= 5 AND ls.year > 0
+    JOIN brickset_facts bf ON bf.set_num = ls.set_num
+    WHERE ls.bl_new_value > 0 AND ls.bl_new_qty >= 5 AND bf.year > 0
       AND ${trainRetail} > 0
       -- A sale more than 20x or under a tenth of retail almost always means a
       -- wrong retail price (SPIKE motors listed at $0.11 pushed whole themes to
@@ -166,8 +179,9 @@ WITH
   d_rt AS (SELECT rt, ac, SUM(res6) / (COUNT(*) + ${SHRINK_RATING}) AS d FROM r6 GROUP BY rt, ac),
   used_ratio AS (SELECT ac, AVG(ln(bl / u)) AS m FROM train WHERE u > 0 GROUP BY ac),
   target AS (
-    SELECT ${features(RETAIL, NO_PIECE_COUNT_MAX)}
+    SELECT ${features(RETAIL, NO_PIECE_COUNT_MAX, 'target')}
     FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
+    LEFT JOIN brickset_facts bf ON bf.set_num = ls.set_num
     WHERE ls.year > 0 AND ${RETAIL} > 0 AND ${ESTIMATABLE} AND (${targetWhere})),
   scored AS (
     SELECT t.set_num, t.rp, t.nr,
@@ -205,7 +219,9 @@ WHERE set_market_ext.bundle_value IS NULL AND (set_market_ext.model_value IS NOT
 export const TRAIN_VALUE_MODEL_SQL = trainValueModelSql(REAL_RETAIL, `${REAL_RETAIL} > 0`);
 // Sets whose only anchor is the piece-count placeholder: the mixed fit, as
 // before (see REAL_RETAIL). These are shown with a wide range (weak_anchor).
-export const TRAIN_VALUE_MODEL_PLACEHOLDER_SQL = trainValueModelSql(RETAIL, `${REAL_RETAIL} IS NULL`);
+// Fitted on real retail too: the placeholder is computed from Rebrickable's
+// piece count, so it may not go into training (it is still applied to score).
+export const TRAIN_VALUE_MODEL_PLACEHOLDER_SQL = trainValueModelSql(REAL_RETAIL, `${REAL_RETAIL} IS NULL`);
 
 // Estimates for sets that no longer have an independent retail anchor (in
 // practice the ones made from a BrickEconomy-echo retail before 2026-11-08),
@@ -225,13 +241,16 @@ export async function runTrainValueModel(env: Env): Promise<{ trained: number; w
   }
   const count = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM lego_sets ls LEFT JOIN set_market_ext ext ON ext.set_num = ls.set_num
-     WHERE ls.bl_new_value > 0 AND ls.bl_new_qty >= 5 AND ls.year > 0
+     JOIN brickset_facts bf ON bf.set_num = ls.set_num
+     WHERE ls.bl_new_value > 0 AND ls.bl_new_qty >= 5 AND bf.year > 0
        AND ${REAL_RETAIL} > 0
        AND ls.bl_new_value BETWEEN ${REAL_RETAIL} * ${TRAIN_RATIO_MIN} AND ${REAL_RETAIL} * ${TRAIN_RATIO_MAX}`,
   ).first<{ n: number }>();
   const trained = Number(count?.n ?? 0);
   // Too little ground truth would make every group mean noise.
-  if (trained < 200) return { trained, written: 0, skipped: 'fewer than 200 BrickLink-priced sets to train on' };
+  // Also the state until brickset-facts has filled brickset_facts: the last
+  // estimates stay as they are until then.
+  if (trained < 200) return { trained, written: 0, skipped: 'fewer than 200 BrickLink-priced sets with Brickset facts to train on' };
   const result = await env.DB.prepare(TRAIN_VALUE_MODEL_SQL).run();
   const placeholder = await env.DB.prepare(TRAIN_VALUE_MODEL_PLACEHOLDER_SQL).run();
   const cleared = await env.DB.prepare(CLEAR_UNANCHORED_MODEL_SQL).run();

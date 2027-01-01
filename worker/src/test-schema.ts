@@ -659,6 +659,7 @@ export const TABLE_DDL: Record<string, string> = {
 )`,
   rb_parts: `CREATE TABLE IF NOT EXISTS rb_parts (part_num TEXT PRIMARY KEY, name TEXT)`,
   rb_colors: `CREATE TABLE IF NOT EXISTS rb_colors (id INTEGER PRIMARY KEY, name TEXT, rgb TEXT, is_trans INTEGER)`,
+  brickset_facts: `CREATE TABLE IF NOT EXISTS brickset_facts (set_num TEXT PRIMARY KEY, year INTEGER, theme TEXT, subtheme TEXT, pieces INTEGER, fetched_at TEXT)`,
   rb_part_images: `CREATE TABLE IF NOT EXISTS rb_part_images (
   part_num TEXT NOT NULL,
   color_id INTEGER NOT NULL,

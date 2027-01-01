@@ -22,7 +22,7 @@ import { gameRoute } from './routes/game';
 import { contributionsRoute } from './routes/contributions';
 import { imgRoute } from './routes/img';
 import { rewriteImages } from './lib/img-proxy';
-import { runImagePrewarm } from './jobs/image-prewarm';
+import { runBricksetFacts } from './jobs/brickset-facts';
 import { runSetImageBackfill } from './jobs/set-image-backfill';
 import { runEmbedSets } from './jobs/embed-sets';
 import { runTrainingPhotos } from './jobs/training-photos';
@@ -501,10 +501,8 @@ export default {
         if (await priceChartingBulkNeedsRetry(env)) {
           await run('pricecharting-bulk-fetch', () => runPriceChartingBulkFetch(env));
         }
-        // Image mirror backfill: hourly x100 warms the full ~44k set+minifig
-        // catalog in ~3 weeks, then degrades to a no-op SELECT. Shares this
-        // invocation comfortably: ~300 subrequests each against the 1000 cap.
-        await run('image-prewarm', () => runImagePrewarm(env, { limit: 100, concurrency: 3 }));
+        // No server-side image pre-warm: Rebrickable's Terms 5.2 forbid automated
+        // bulk image downloads. /api/img caches each photo when someone views it.
         break;
       // Daily maintenance is split across dedicated slots (Workers Paid: 250-cron
       // cap) so each heavy job runs in its own invocation — own subrequest budget
@@ -512,7 +510,13 @@ export default {
       // Minifig valuation runs in two daily slots (200 each = ~400 figs/day) to
       // cover the browsable population — owned + Collectible-Minifigures + popular
       // figs — within BrickLink's daily headroom; stale-first cycling (14-day TTL).
-      case '0 1 * * *': await run('valuate-minifigs', () => runValuateMinifigs(env, { limit: 200 })); break;
+      case '0 1 * * *':
+        await run('valuate-minifigs', () => runValuateMinifigs(env, { limit: 200 }));
+        // Brickset year/theme/pieces for the value model (Rebrickable content may
+        // not train models). Early in the UTC day so the shared Brickset budget
+        // has room; 30 calls a run, about four days per full pass.
+        await run('brickset-facts', () => runBricksetFacts(env, { maxCalls: 30 }), { timeoutMs: 8 * 60_000 });
+        break;
       case '0 5 * * *': await run('valuate-minifigs', () => runValuateMinifigs(env, { limit: 200 })); break;
       case '0 6 * * *': await run('brickinsights-ratings', () => runBrickInsightsBackfill(env, { limit: 80 })); break;
       case '30 5 * * *': await run('build-alts-index', () => indexMissingAlts(env, { limit: 120 })); break;
@@ -551,9 +555,6 @@ export default {
         // Part-out (sum of parts): display-only, so it goes last.
         await run('part-out-compute', () => runPartOutCompute(env, { limit: 120 }), QUICK);
         break;
-      // Image pre-warm: pull Rebrickable set images into the R2 cache so first
-      // views are instant. Gentle (limit 100, concurrency 3) to respect
-      // Rebrickable's no-automation rule; Rebrickable-only per ToS.
       // Upcoming/coming-soon release feed (G2b): one LEGO.com listing scrape/day.
       case '0 14 * * *': await run('pricecharting-enrich', () => runPriceChartingEnrich(env, { limit: 100, concurrency: 5 })); break;
       // Attribution debt: sets whose only PriceCharting identity is a synthetic

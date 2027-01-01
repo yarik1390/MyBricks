@@ -26,6 +26,11 @@ answers with no extra wrong ones. Switching also means re-embedding the
 catalog (`siglip_embeddings` reset) because old and new vectors don't mix.
 The weights are trained on catalog images: keep them private.
 
+Catalog images come from Brickset's CDN, never Rebrickable: Rebrickable's
+Terms (5.4) and AI Policy forbid training or fine-tuning any AI model on its
+content. Runs before 2027-01-01 used Rebrickable images; delete their
+`catalog-images.tar` and `output/` from `MyDrive/bricksvault-siglip/`.
+
 Smoke test without a GPU: `SIGLIP_QUICK=1 SIGLIP_RAW=$PWD/scripts/scan-eval`
 (optionally `SIGLIP_REAL_JSON=<file>` with a page of `/api/training/photos`)
 plus the code cells run as a script (300 sets, 12 photos, 1 epoch).
