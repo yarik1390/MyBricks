@@ -304,6 +304,7 @@ jobs:
             "SELECT part_num, name FROM rb_parts LIMIT 0"
             "SELECT id, name, rgb, is_trans FROM rb_colors LIMIT 0"
             "SELECT part_num, color_id, img FROM rb_part_images LIMIT 0"
+            "SELECT set_num, year, theme, subtheme, pieces, fetched_at FROM brickset_facts LIMIT 0"
             "SELECT user_id, set_num, part_num, missing_qty FROM user_missing_parts LIMIT 0"
             "SELECT id, user_id, set_num, condition, purchase_price, purchased_at, storage_location, box_grade, box_notes, sold_price, sold_at, sold_fees, deleted_at FROM holding_copies LIMIT 0"
             "SELECT id, user_id, set_num, quantity, cost_basis, sold_price, sold_fees, sold_at, value_at_sale, source, source_ref, deleted_at FROM realized_sales LIMIT 0"

@@ -969,6 +969,18 @@ CREATE TABLE IF NOT EXISTS rb_colors (
   rgb TEXT,
   is_trans INTEGER
 );
+-- Year, theme, subtheme and piece count per set from Brickset's API
+-- (jobs/brickset-facts.ts). The value model trains on these, never on
+-- Rebrickable's catalog: Rebrickable's Terms 5.4 and AI Policy forbid using
+-- its content to train any model.
+CREATE TABLE IF NOT EXISTS brickset_facts (
+  set_num TEXT PRIMARY KEY,
+  year INTEGER,
+  theme TEXT,
+  subtheme TEXT,
+  pieces INTEGER,
+  fetched_at TEXT
+);
 CREATE TABLE IF NOT EXISTS rb_part_images (
   part_num TEXT NOT NULL,
   color_id INTEGER NOT NULL,

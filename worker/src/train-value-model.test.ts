@@ -12,10 +12,17 @@ const YEAR = new Date().getUTCFullYear();
 
 async function insertSets(rows: Array<Record<string, unknown>>) {
   const stmts = rows.map((r) => {
-    const keys = Object.keys(r);
+    const keys = Object.keys(r).filter((k) => k !== 'bf');
     return db.prepare(`INSERT INTO lego_sets (${keys.join(',')}) VALUES (${keys.map((_, i) => `?${i + 1}`).join(',')})`)
       .bind(...keys.map((k) => r[k]));
   });
+  // The model trains on Brickset's year/theme/pieces (brickset_facts), never
+  // Rebrickable's: by default each test set has matching Brickset facts.
+  for (const r of rows) {
+    if (r.bf === false || !r.year) continue;
+    stmts.push(db.prepare('INSERT INTO brickset_facts (set_num, year, theme, subtheme, pieces) VALUES (?, ?, ?, ?, ?)')
+      .bind(r.set_num, r.year, r.theme ?? null, r.subtheme ?? null, r.pieces ?? null));
+  }
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
 }
 
@@ -38,7 +45,35 @@ const modelValue = async (setNum: string) => (await db.prepare(
 
 describe('runTrainValueModel', () => {
   beforeEach(async () => {
-    await applyTestTables(db, ['lego_sets', 'set_market_ext', 'app_settings']);
+    await applyTestTables(db, ['lego_sets', 'set_market_ext', 'app_settings', 'brickset_facts']);
+  });
+
+  it('trains only on Brickset facts, never on the Rebrickable catalog fields', async () => {
+    // Catalog (Rebrickable) says every training set is City; Brickset says half
+    // are Star Wars. The learned uplift must follow Brickset.
+    await insertSets(trainingSets(240).map((r) => ({ ...r, theme: 'City', bf: false })));
+    const facts = trainingSets(240).map((r) => db.prepare(
+      'INSERT INTO brickset_facts (set_num, year, theme, pieces) VALUES (?, ?, ?, ?)').bind(r.set_num, r.year, r.theme, r.pieces));
+    await db.batch(facts);
+    // Sets with no Brickset facts are not trained on at all.
+    await insertSets(Array.from({ length: 50 }, (_, i) => ({
+      set_num: `NOBF${i}-1`, name: 'x', year: YEAR - 10, retired: 1, pieces: 500, theme: 'City', retail_price: 50, bl_new_value: 500, bl_new_qty: 8, bf: false,
+    })));
+    await insertSets([
+      // Scored with its Brickset theme when it has one, else the catalog theme.
+      { set_num: 'SW-NEW-1', name: 'SW', year: YEAR - 10, retired: 1, pieces: 500, theme: 'Rebrickable Name', retail_price: 80 },
+    ]);
+    await db.prepare("UPDATE brickset_facts SET theme = 'Star Wars' WHERE set_num = 'SW-NEW-1'").run();
+    const result = await runTrainValueModel(env as any);
+    expect(result.trained).toBe(240);
+    expect((await modelValue('SW-NEW-1'))!.model_value!).toBeGreaterThan(150);
+  });
+
+  it('waits for Brickset facts before training', async () => {
+    await insertSets(trainingSets(240).map((r) => ({ ...r, bf: false })));
+    const result = await runTrainValueModel(env as any);
+    expect(result).toMatchObject({ trained: 0, written: 0 });
+    expect(result.skipped).toMatch(/Brickset facts/);
   });
 
   it('learns theme uplifts from BrickLink-priced sets and estimates unpriced ones', async () => {

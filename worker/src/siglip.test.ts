@@ -130,10 +130,15 @@ describe('siglip-backfill', () => {
   }
 
   it('embeds every set photo once and records failures', async () => {
-    const f = fakes('https://cdn.rebrickable.com/media/sets/S2-1.jpg');
+    await db.prepare("UPDATE lego_sets SET image_url = 'https://www.lego.com/cdn/S4.png' WHERE set_num = 'S4-1'").run();
+    const f = fakes('https://images.brickset.com/sets/images/S2-1.jpg');
     expect(await runSiglipBackfill(f.env, { batch: 2, concurrency: 1 })).toMatchObject({ picked: 5, embedded: 4, noImage: 1, failedBatches: 0 });
-    // A set without image_url falls back to the Rebrickable CDN path.
-    expect(f.calls.flat()).toContain('https://cdn.rebrickable.com/media/sets/S0-1.jpg');
+    // Rebrickable Terms 5.2: no bulk downloads from its CDN. A missing or
+    // Rebrickable photo is embedded from Brickset's copy; others as stored.
+    expect(f.calls.flat().some((u) => u.includes('rebrickable.com'))).toBe(false);
+    expect(f.calls.flat()).toContain('https://images.brickset.com/sets/images/S0-1.jpg');
+    expect(f.calls.flat()).toContain('https://images.brickset.com/sets/images/S1-1.jpg');
+    expect(f.calls.flat()).toContain('https://www.lego.com/cdn/S4.png');
     expect(f.upserted.sort()).toEqual(['S0-1', 'S1-1', 'S3-1', 'S4-1']);
     const failed = await db.prepare('SELECT set_num FROM siglip_embeddings WHERE ok = 0').all<{ set_num: string }>();
     expect(failed.results.map((r) => r.set_num)).toEqual(['S2-1']);
@@ -156,7 +161,7 @@ describe('siglip-backfill', () => {
     expect(out.views).toMatchObject({ picked: 1 + MAX_VIEWS_PER_SET, embedded: MAX_VIEWS_PER_SET, failed: 1 });
     // Creative Commons photos are not catalog views; the catalog photo is not embedded twice.
     expect(f.calls.flat()).not.toContain('https://live.staticflickr.com/cc.jpg');
-    expect(f.calls.flat().filter((u) => u === 'https://cdn.rebrickable.com/media/sets/S1-1.jpg')).toHaveLength(1);
+    expect(f.calls.flat().some((u) => u.includes('rebrickable.com'))).toBe(false);
     expect(f.upserted.filter((id) => id.includes('#'))).toHaveLength(MAX_VIEWS_PER_SET);
 
     const g = fakes();
