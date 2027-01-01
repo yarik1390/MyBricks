@@ -12,7 +12,8 @@ export interface RebrickableAlternate {
   num_parts: number | null;
   year: number | null;
   designer: string | null;
-  moc_img_url: string | null;
+  // No moc_img_url: Rebrickable Terms 5.2 forbid using MOC images for any
+  // purpose, so we never store or serve them (names/links only).
   moc_url: string | null;
 }
 
@@ -48,7 +49,7 @@ export async function fetchSetAlternates(
       if (!resp.ok) return alts.length ? alts : null;
       const data = await resp.json() as { next?: string | null; results?: Array<{
         set_num: string; name: string; num_parts?: number; year?: number;
-        designer_name?: string; moc_img_url?: string | null; moc_url?: string | null;
+        designer_name?: string; moc_url?: string | null;
       }> };
       for (const r of data.results || []) {
         alts.push({
@@ -57,7 +58,6 @@ export async function fetchSetAlternates(
           num_parts: r.num_parts ?? null,
           year: r.year ?? null,
           designer: r.designer_name || null,
-          moc_img_url: r.moc_img_url || null,
           moc_url: r.moc_url || null,
         });
       }

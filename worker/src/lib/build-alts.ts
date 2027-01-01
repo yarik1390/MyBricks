@@ -43,13 +43,13 @@ export async function ensureAltsCached(env: Env, setNums: string[]): Promise<num
       const stmts: D1PreparedStatement[] = alts.map((a) => env.DB.prepare(
         `INSERT INTO set_alt_builds
            (set_num,moc_num,name,num_parts,year,designer,moc_img_url,moc_url,cached_at)
-         VALUES (?,?,?,?,?,?,?,?,datetime('now'))
+         VALUES (?,?,?,?,?,?,NULL,?,datetime('now'))
          ON CONFLICT(set_num,moc_num) DO UPDATE SET
            name=excluded.name, num_parts=excluded.num_parts, year=excluded.year,
-           designer=excluded.designer, moc_img_url=excluded.moc_img_url,
+           designer=excluded.designer, moc_img_url=NULL,
            moc_url=excluded.moc_url, cached_at=datetime('now')`,
       ).bind(setNum, a.moc_num, a.name, a.num_parts, a.year, a.designer,
-             a.moc_img_url, a.moc_url));
+             a.moc_url));
       stmts.push(env.DB.prepare(
         `INSERT INTO set_alts_fetched (set_num,fetched_at,alt_count)
          VALUES (?,datetime('now'),?)
@@ -103,13 +103,13 @@ export async function indexMissingAlts(
       const stmts: D1PreparedStatement[] = found.map((a) => env.DB.prepare(
         `INSERT INTO set_alt_builds
            (set_num,moc_num,name,num_parts,year,designer,moc_img_url,moc_url,cached_at)
-         VALUES (?,?,?,?,?,?,?,?,datetime('now'))
+         VALUES (?,?,?,?,?,?,NULL,?,datetime('now'))
          ON CONFLICT(set_num,moc_num) DO UPDATE SET
            name=excluded.name, num_parts=excluded.num_parts, year=excluded.year,
-           designer=excluded.designer, moc_img_url=excluded.moc_img_url,
+           designer=excluded.designer, moc_img_url=NULL,
            moc_url=excluded.moc_url, cached_at=datetime('now')`,
       ).bind(setNum, a.moc_num, a.name, a.num_parts, a.year, a.designer,
-             a.moc_img_url, a.moc_url));
+             a.moc_url));
       stmts.push(env.DB.prepare(
         `INSERT INTO set_alts_fetched (set_num,fetched_at,alt_count)
          VALUES (?,datetime('now'),?)
