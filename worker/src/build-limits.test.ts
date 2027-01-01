@@ -51,7 +51,7 @@ describe('build routes with large collections', () => {
       statements.push(db.prepare("INSERT INTO set_alts_fetched (set_num, fetched_at, alt_count) VALUES (?, datetime('now'), 0)").bind(setNum));
     }
     for (let i = 0; i < statements.length; i += 200) await db.batch(statements.slice(i, i + 200));
-    await db.prepare("INSERT INTO set_alt_builds (set_num, moc_num, name, num_parts) VALUES ('owned-100', 'MOC-1', 'Large collection build', 500)").run();
+    await db.prepare("INSERT INTO set_alt_builds (set_num, moc_num, name, num_parts, moc_img_url) VALUES ('owned-100', 'MOC-1', 'Large collection build', 500, 'https://cdn.rebrickable.com/media/mocs/m.jpg')").run();
   });
 
   it('does not exceed D1\'s 100-bound-parameter query limit', async () => {
@@ -64,5 +64,7 @@ describe('build routes with large collections', () => {
     expect(body.indexing).toBe(0);
     expect(body.total).toBe(1);
     expect(body.builds[0].moc_num).toBe('MOC-1');
+    // Rebrickable Terms 5.2: MOC images are never served, even if cached.
+    expect(body.builds[0]).not.toHaveProperty('moc_img_url');
   });
 });

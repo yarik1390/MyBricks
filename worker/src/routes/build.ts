@@ -58,7 +58,7 @@ app.get('/', async (c) => {
 
   const rows = await c.env.DB.prepare(
     `SELECT ab.moc_num, ab.name, ab.num_parts, ab.year, ab.designer,
-            ab.moc_img_url, ab.moc_url, ab.set_num AS from_set_num,
+            ab.moc_url, ab.set_num AS from_set_num,
             s.name AS from_set_name, s.image_url AS from_set_img
      FROM set_alt_builds ab
      JOIN lego_sets s ON s.set_num = ab.set_num

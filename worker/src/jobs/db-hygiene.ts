@@ -62,6 +62,16 @@ export async function runDbHygiene(env: Env): Promise<{ deleted: Record<string, 
   const deleted: Record<string, number> = {};
   results.forEach((r, i) => { deleted[tables[i]] = r.meta?.changes ?? 0; });
 
+  // Rebrickable Terms 5.2: MOC images may not be used for any purpose. New
+  // alternates are stored without them; this clears rows cached before that.
+  // Separate and non-fatal so a missing table never sinks the purge above.
+  try {
+    const moc = await env.DB.prepare(
+      `UPDATE set_alt_builds SET moc_img_url = NULL WHERE moc_img_url IS NOT NULL`,
+    ).run();
+    if (moc.meta?.changes) deleted.moc_images = moc.meta.changes;
+  } catch { /* table absent (tests / fresh DB) */ }
+
   // Backfill the canonical ROI field (retail_price) from MSRP / retail data we
   // already have but never copied into it — the brickset-enrich cron historically
   // wrote brickset_msrp only, leaving retail_price null so ROI/discount math fell
