@@ -265,4 +265,18 @@ describe('runBricksetEnrich Brickset API lane', () => {
     expect(r.reason).toContain('Brickset API: timed out');
     expect(r.reason).not.toMatch(/credits/i);
   });
+  it('reports a few failures next to real updates as partial, not a failed run', async () => {
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('brickset.com/api/v3.asmx/getSets')) {
+        if (n++ === 0) throw new Error('The operation was aborted');
+        return Response.json(apiBody);
+      }
+      return new Response('blocked', { status: 403 });
+    }));
+    await db.prepare(`INSERT INTO lego_sets (set_num, name, year) VALUES ('10305-1','A',2022), ('10306-1','B',2022)`).run();
+    const r = await runBricksetEnrich(apiEnv);
+    expect(r).toMatchObject({ updated: 1, partial: 1, failed: 0 });
+  });
 });
