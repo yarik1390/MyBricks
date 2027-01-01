@@ -18,12 +18,16 @@
 /* Five equal tabs that fit a 360px phone without sideways scrolling. */
 .admin-dashboard-page .admin-segments-sticky { gap: 4px; }
 .admin-dashboard-page .admin-segments-sticky button {
-  flex: 1 1 0; min-width: 0; padding: 0 6px; font-size: 13.5px; position: relative; border-color: transparent; background: transparent;
+  flex: 1 1 auto; min-width: 0; padding: 0 8px; font-size: 13.5px; position: relative; border-color: transparent; background: transparent;
 }
 .admin-dashboard-page .admin-segments-sticky button.active { border-color: var(--bv-ink); }
+/* The count sits on the tab's corner so it never widens the tab: inline, it
+   pushed "Services" past its fifth of a 360px row and the centred label lost
+   its first letter under the active pill. */
 .adm-tab-count {
-  display: inline-block; margin-left: 4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
-  background: var(--adm-bad); color: #fff; font: 700 10.5px/17px var(--bv-sans, sans-serif); text-align: center;
+  position: absolute; top: -3px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--adm-bad); color: #fff; font: 700 10px/16px var(--bv-sans, sans-serif); text-align: center;
+  box-shadow: 0 0 0 2px var(--bv-bg, #f7f4ea); pointer-events: none;
 }
 
 /* Status banner */

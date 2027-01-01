@@ -66,6 +66,7 @@ notes in this file.
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
 | Claude | claude/project-thread-12uiww | Rebrickable download files replace per-set API calls: `jobs/import-inventories.ts` (new), `lib/rebrickable.ts`, `routes/sets.ts` (parts/minifigs/search/lookup), `routes/collection.ts` import, `routes/minifigs.ts`, schema rb_* tables, cron `55 * * * *` | 2027-01-01 | working |
+| Claude | claude/project-thread-bzvfvb | Pre-launch UI polish (CSS + small view fixes): admin tab badge, set bar, Insights themes, Sales buttons, scan tiles, dark-mode yellow links, Wrapped year, search placeholder | 2027-01-01 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public

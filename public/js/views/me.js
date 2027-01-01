@@ -21,6 +21,7 @@ import { openFeedbackSheet } from '../components/feedback.js';
 import { canRateApp, rateApp, shareApp } from '../lib/rate-share.js';
 import { openByokSheet, aiTrialLabel, aiTrialChip } from '../components/byok-sheet.js';
 import { SWAPS_ENABLED } from '../lib/swaps-feature.js';
+import { wrappedYear } from '../lib/pure.js';
 import { topbar, iconBtn, icon, row, group, sheetBody, btn, toggle, seg, banner, pill } from '../ui/kit.js';
 
 // The picker shows each language in its OWN language — "German" is no help to
@@ -99,7 +100,7 @@ function pageHTML(me) {
   const collection = [
     row({ icon: 'globe', title: t('bvAccount.publicProfile'), sub: guest ? t('bvAccount.publicGuest') : !me.handle ? t('bvAccount.publicNoHandle') : me.is_public ? t('bvAccount.publicOn') : t('bvAccount.publicOff'), id: 'publicProfileRow' }),
     row({ icon: 'trophy', title: t('bvAccount.leaderboard'), href: '#/leaderboard' }),
-    guest ? '' : row({ icon: 'star', title: t('share.wrappedTitle', { year: new Date().getFullYear() }), id: 'wrappedRow' }),
+    guest ? '' : row({ icon: 'star', title: t('share.wrappedTitle', { year: wrappedYear() }), id: 'wrappedRow' }),
     guest ? '' : row({ icon: 'check', title: t('bvAccount.contributions'), sub: contributions ? tPlural('bvAccount.approvedCount', contributions, { count: contributions }) : t('bvAccount.contributionsSub'), href: '#/me/contributions' }),
     // "What can I build?" lives in the Vault's Build tab (and on each set page).
   ].join('');

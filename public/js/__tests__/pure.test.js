@@ -12,7 +12,7 @@ import {
   displayValueOf, withDisplayValue, shouldUseKeyboardShell, classifyScanFailure, isCredentialAuthFailure, flipEconomics,
   cleanTagLabel, pluralize, manualScanTarget, cleanFacetList,
   computeStoreVerdict, computeSellSignal, scanResultHeading, adminJobStartFeedback,
-  priceMovementSummary, isRepeatedSignup,
+  priceMovementSummary, isRepeatedSignup, wrappedYear,
 } from '../lib/pure.js';
 import { catalogFilterSummaryText, figFilterSummaryText } from '../lib/filter-summary.js';
 import { biometricAvailable, verifyBiometricResult } from '../lib/native-biometric.js';
@@ -2614,5 +2614,16 @@ describe('priceDataAge', () => {
   });
   it('never reports a negative age for a clock ahead of the device', () => {
     assert.equal(priceDataAge('2027-01-02T00:00:00Z', now).days, 0);
+  });
+});
+
+describe('wrappedYear', () => {
+  it('recaps the year that just ended through January', () => {
+    assert.equal(wrappedYear(new Date(2027, 0, 1)), 2026);
+    assert.equal(wrappedYear(new Date(2027, 0, 31, 23, 59)), 2026);
+  });
+  it('tells the current year from February on', () => {
+    assert.equal(wrappedYear(new Date(2027, 1, 1)), 2027);
+    assert.equal(wrappedYear(new Date(2026, 11, 31)), 2026);
   });
 });

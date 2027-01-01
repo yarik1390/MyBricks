@@ -1606,3 +1606,13 @@ export function priceDataAge(evidenceAt, now = Date.now()) {
   const days = Math.max(0, Math.floor((now - at) / 86_400_000));
   return { days, recent: days <= 14, wider: days > 30 };
 }
+
+/**
+ * Which year Brick Wrapped tells. It recaps a year, so through January it
+ * keeps showing the one that just ended: on 1 January a "Wrapped 2027" has no
+ * sets added and no sales yet. From February it is the current year so far.
+ */
+export function wrappedYear(now = new Date()) {
+  const y = now.getFullYear();
+  return now.getMonth() === 0 ? y - 1 : y;
+}

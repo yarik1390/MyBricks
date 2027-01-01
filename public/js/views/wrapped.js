@@ -13,7 +13,7 @@ import { api, isGuestMode } from '../api.js';
 import { t, tPlural, intlLocale } from '../lib/i18n.js';
 import { icon, brickSvg } from '../ui/kit.js';
 import { money0, moneySigned } from '../ui/set-ui.js';
-import { displayValueOf } from '../lib/pure.js';
+import { displayValueOf, wrappedYear } from '../lib/pure.js';
 import { shareImage, canvasBlob, cssVar, wrapLines } from '../lib/share-image.js';
 import { loadMe } from './me-shared.js';
 
@@ -25,7 +25,7 @@ let index = 0;
 let keyHandler = null;
 
 /** Build the story from collection rows (pure: exported for tests). */
-export function buildStory(items, summary, year = new Date().getFullYear()) {
+export function buildStory(items, summary, year = wrappedYear()) {
   const rows = (items || []).filter((s) => !s.sold_at);
   const qty = (s) => Number(s.quantity) || 1;
   const sets = rows.reduce((n, s) => n + qty(s), 0);
@@ -75,7 +75,7 @@ async function loadStory() {
   const [coll, summary] = await Promise.all([
     // The Vault's _loadFailed placeholder is not a collection — fetch instead.
     state.portfolio?.items && !state.portfolio._loadFailed ? Promise.resolve(state.portfolio) : api('/api/collection'),
-    isGuestMode() || state.me?.is_guest ? Promise.resolve(null) : api('/api/me/wrapped').catch(() => null),
+    isGuestMode() || state.me?.is_guest ? Promise.resolve(null) : api(`/api/me/wrapped?year=${wrappedYear()}`).catch(() => null),
   ]);
   if (!Array.isArray(coll?.items)) throw new Error('collection unavailable');
   const built = buildStory(coll.items, summary);

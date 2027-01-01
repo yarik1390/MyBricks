@@ -1457,7 +1457,11 @@ function fitSetBar() {
   if (!copy) return;
   bar.classList.remove("bv-setbar--compact");
   const w = copy.getBoundingClientRect().width;
-  if (w > 0 && w < 120) bar.classList.add("bv-setbar--compact");
+  // Also when "Your copy · paid $650" itself no longer fits (360px phones cut
+  // it to "paid $6…", which reads as a different price).
+  const label = copy.querySelector(".bv-label");
+  const cut = label && label.scrollWidth > label.clientWidth + 1;
+  if (w > 0 && (w < 120 || cut)) bar.classList.add("bv-setbar--compact");
 }
 let _fitSetBarWired = false;
 
