@@ -323,6 +323,32 @@ function supportingConflict(supporting: ValuationBasis[]): boolean {
   return false;
 }
 
+/**
+ * Headline from two or more independent sold families: their geometric mean,
+ * each family counted once (a stale one at half weight, as everywhere else,
+ * and scaled by its Source Tuning trust).
+ * It used to be a weighted median, and with two families a weighted median is
+ * simply the heavier one, so PriceCharting (weighted by its sales volume)
+ * decided 92% of these sets and Brick Owl only widened the range. Backtest
+ * 2027-01-01, 2,918 sets with both and a stored BrickLink new sold guide as
+ * the hidden truth: within -20%/+25% of it 57.5% -> 71.4%, mean |log error|
+ * 0.239 -> 0.177, spread (sd) 0.261 -> 0.191; where the families disagree by
+ * more than 1.25x, 36.6% -> 61.1%. Also weighting by sales volume scored
+ * worse (67.1%).
+ */
+function soldFamiliesBlend(families: ValuationBasis[]): number {
+  let logSum = 0;
+  let weightSum = 0;
+  for (const family of families) {
+    // Admin source tuning (trust_multiplier) still scales a family's say.
+    const weight = (family.fresh ? 1 : STALE_FAMILY_WEIGHT) * family.trust_multiplier;
+    logSum += weight * Math.log(family.value);
+    weightSum += weight;
+  }
+  if (!(weightSum > 0)) return weightedMedian(families.map(family => ({ value: family.value, weight: 1 })));
+  return Math.exp(logSum / weightSum);
+}
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -497,7 +523,9 @@ export function valueSignalsV3(
     };
   }
 
-  const fairValue = roundMoney(weightedMedian(headlineFamilies.map(family => ({
+  const fairValue = headlineFamilies === sold && sold.length >= 2
+    ? roundMoney(soldFamiliesBlend(sold))
+    : roundMoney(weightedMedian(headlineFamilies.map(family => ({
     value: family.value,
     weight: (family.signal_type === 'sold' ? 1 : family.signal_type === 'modeled' ? 0.65 : 0.25)
       * (0.7 + Math.min(family.sample_count, 20) / 50)
@@ -735,6 +763,9 @@ export function reconcileConditions(
 }
 
 /** Convert the existing columns into normalized inputs during the dual-write period. */
+/** Merchandise themes that get no estimate of any kind (jobs/train-value-model.ts). */
+export const NO_ESTIMATE_THEMES = ['Gear', 'Books'];
+
 export function legacySignalsFor(row: Record<string, unknown>): PricingSignal[] {
   const out: PricingSignal[] = [];
   const add = (signal: Omit<PricingSignal, 'currency' | 'match_status' | 'value'> & { value: number | null; match_status?: PricingMatchStatus }) => {
@@ -794,8 +825,14 @@ export function legacySignalsFor(row: Record<string, unknown>): PricingSignal[] 
     const year = Number(row.year);
     const recent = year > 1900 && new Date().getUTCFullYear() - year <= 3;
     add({ source: 'value_model', provider_family: 'value_model', condition: 'new_sealed', signal_type: 'estimate', value: model, checked_at: iso(row.model_cached_at), weak_anchor: weakAnchor, model_check: recent && !weakAnchor && !positive(row.bundle_value) });
-  } else if (method === 'formula_bulk' || method === 'local' || method === 'ai') {
-    add({ source: method === 'ai' ? 'ai_estimate' : 'formula', provider_family: method === 'ai' ? 'ai' : 'formula', condition: 'new_sealed', signal_type: 'estimate', value: positive(row.current_value), checked_at: cached, weak_anchor: weakAnchor });
+  } else if ((method === 'formula_bulk' || method === 'local') && !NO_ESTIMATE_THEMES.includes(String(row.theme ?? ''))) {
+    // Keyrings, apparel, video games and books get no estimate (PR #110); the
+    // model already skips them, and the old piece-count formula must not step
+    // in for it: it still priced ~1,800 of them (a key chain at $55).
+    // The retired AI price guess (PR #109) no longer counts at all: its last
+    // stored guesses (~120 items, mostly video games and backpacks at a flat
+    // $40-$50) are not evidence of anything.
+    add({ source: 'formula', provider_family: 'formula', condition: 'new_sealed', signal_type: 'estimate', value: positive(row.current_value), checked_at: cached, weak_anchor: weakAnchor });
   }
   return out;
 }

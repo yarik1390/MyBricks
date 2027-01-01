@@ -8,6 +8,7 @@ const DEAL_RECHECK_LIMIT = 100;
 const SUSPECT_CURSOR_KEY = 'suspect_recheck_cursor_v1';
 const SUSPECT_RECHECK_LIMIT = 100;
 const SUSPECT_MIN_VALUE = 500;
+const RETIRED_ESTIMATE_LIMIT = 400;
 
 // One page of a priority lane walked on its own cursor. A short page means the
 // end of the list: the lane restarts from the top next run.
@@ -118,7 +119,21 @@ export async function runBlendRecomputeBackfill(
        AND set_num > ? ORDER BY set_num LIMIT ?`,
     SUSPECT_RECHECK_LIMIT);
 
-  const recomputed = await recomputeBlendedValues(db, [...new Set([...setNums, ...deal.setNums, ...suspect.setNums])]);
+  // Stored values that rest on an estimate the engine no longer makes: the
+  // retired AI price guess, or the piece-count formula on merchandise (Gear,
+  // Books), 2027-01-01. A recompute clears them, so the lane drains itself
+  // (about 2,000 rows, a day or so); after that it is one cheap scan per run.
+  const { results: retiredEstimates } = await db.prepare(`
+    SELECT s.set_num FROM set_valuation_state s JOIN lego_sets ls ON ls.set_num = s.set_num
+    WHERE s.condition = 'new_sealed' AND s.fair_value > 0
+      AND (s.basis_json LIKE '%"provider_family":"ai"%'
+        OR (s.basis_json LIKE '%"provider_family":"formula"%' AND ls.theme IN ('Gear', 'Books')))
+      AND s.basis_json NOT LIKE '%"signal_type":"sold"%'
+    LIMIT ?`).bind(RETIRED_ESTIMATE_LIMIT).all<{ set_num: string }>();
+
+  const recomputed = await recomputeBlendedValues(db, [...new Set([
+    ...setNums, ...deal.setNums, ...suspect.setNums, ...retiredEstimates.map(row => row.set_num),
+  ])]);
   observed.assertSuccess();
   // Partial writes are idempotent: any failure retries this page next time.
   // CAS prevents an overlapping run from overwriting a newer checkpoint.

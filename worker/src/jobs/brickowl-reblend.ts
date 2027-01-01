@@ -14,9 +14,13 @@ import { BRICKOWL_SOURCE } from './brickowl-prices';
 // A pass records the time it started; once it reaches the end, that start time
 // becomes the watermark, so rows the 20:30 import touches mid-pass are picked
 // up by the next pass rather than skipped.
-export const BO_REBLEND_SINCE_KEY = 'brickowl_reblend_since_v1';
-export const BO_REBLEND_CURSOR_KEY = 'brickowl_reblend_cursor_v1';
-export const BO_REBLEND_PASS_KEY = 'brickowl_reblend_pass_started_v1';
+//
+// v2 (2027-01-01): a fresh full pass, because sets with both Brick Owl and
+// PriceCharting sales now take the geometric mean of the two instead of the
+// heavier one (lib/valuation-v3.ts soldFamiliesBlend).
+export const BO_REBLEND_SINCE_KEY = 'brickowl_reblend_since_v2';
+export const BO_REBLEND_CURSOR_KEY = 'brickowl_reblend_cursor_v2';
+export const BO_REBLEND_PASS_KEY = 'brickowl_reblend_pass_started_v2';
 const MAX_LIMIT = 800;
 
 const sqliteNow = () => new Date().toISOString().replace('T', ' ').slice(0, 19);

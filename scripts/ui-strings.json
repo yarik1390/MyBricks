@@ -163,7 +163,7 @@
     ]
   },
   {
-    "text": "A price that disagrees with the set's corroborated value by more than 3× is rejected, not averaged in.",
+    "text": "A price that disagrees with the set's corroborated value by more than 2.5× is rejected, not averaged in.",
     "files": [
       "methodology.html"
     ]
@@ -11307,7 +11307,7 @@
     ]
   },
   {
-    "text": "a set's value is a weighted median of",
+    "text": "a set's value is an average of",
     "files": [
       "methodology.html"
     ]
@@ -13043,7 +13043,7 @@
     ]
   },
   {
-    "text": "prices from independent markets — and if we don't have that, we tell you exactly what we have instead.",
+    "text": "prices from independent markets, each market counted once — and if we don't have that, we tell you exactly what we have instead.",
     "files": [
       "methodology.html"
     ]

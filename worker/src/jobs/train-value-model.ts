@@ -1,6 +1,7 @@
 import type { Env } from '../types';
 import { pricingWritesAllowed } from '../lib/pricing-budget';
 import { realRetailSql } from '../lib/valuation';
+import { NO_ESTIMATE_THEMES } from '../lib/valuation-v3';
 
 /**
  * BricksVault value model: our own estimate for sets with no market sales.
@@ -84,7 +85,7 @@ const REAL_RETAIL = `COALESCE(NULLIF(ls.brickset_msrp, 0), NULLIF(ext.bs_retail_
 // (a $149.99 Crocs clog at $1.50, a $69.99 video game at $9.80). The decision
 // from PR #110 (2026-10-21) was "Gear/Books stay no market value"; real sales,
 // where a source has any, still price them.
-export const NO_ESTIMATE_THEMES = ['Gear', 'Books'];
+export { NO_ESTIMATE_THEMES } from '../lib/valuation-v3';
 const ESTIMATABLE = `COALESCE(ls.theme, '') NOT IN (${NO_ESTIMATE_THEMES.map(t => `'${t}'`).join(', ')})`;
 
 // Sets with no independent retail get no model estimate. Until 2026-11-08 the

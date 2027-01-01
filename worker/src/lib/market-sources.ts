@@ -11,7 +11,7 @@ import {
 import { recordPricingWrites } from './pricing-budget';
 import { invalidateSetDetailMany } from './edge-cache';
 import { plausibleAskValue, isSynthesizedRetail } from './valuation';
-import { isValueWithheld, isBaselessEstimate, isTrivialEstimate, isPlaceholderRetail } from './value-withheld';
+import { isValueWithheld, isBaselessEstimate, isRetiredEstimate, isTrivialEstimate, isPlaceholderRetail } from './value-withheld';
 
 export type MarketConfidence = 'high' | 'medium' | 'low' | 'estimated';
 export type MarketFreshness = 'fresh' | 'stale' | 'expired' | 'missing';
@@ -416,6 +416,7 @@ export interface HoldingValuationRow {
   theme?: unknown;
   retail_price?: unknown;
   brickset_msrp?: unknown;
+  valuation_method?: unknown;
 }
 
 /** An OPENED copy (condition 'new': box open, not built) is capped at
@@ -435,7 +436,7 @@ export function holdingValueForRollout(
 ): number {
   // No sales and a swinging estimate: the holding counts as unpriced.
   if (isValueWithheld(row.set_num) || isTrivialEstimate(row)) return 0;
-  const legacyNew = num(row.blended_value) || (isBaselessEstimate(row) ? null : num(row.current_value)) || 0;
+  const legacyNew = num(row.blended_value) || (isBaselessEstimate(row) || isRetiredEstimate(row) ? null : num(row.current_value)) || 0;
   const usedEstimate = (sealed: number) => Math.round(sealed * usedToSealedRatio(row.year) * 100) / 100;
   const legacyUsed = num(row.ebay_used_value) || num(row.used_value) || usedEstimate(legacyNew);
   const isUsed = String(row.condition || '').startsWith('used');
@@ -778,6 +779,11 @@ export function enrichSetRecord<T extends Record<string, unknown>>(row: T, histo
     const used = (enriched as { valuation?: { used?: { fair_value?: unknown } } }).valuation?.used?.fair_value;
     if (!num(used)) return withholdSetValue(enriched, 'No market sales and no real retail price, so no price is shown.');
     // Used copies sell, so that price stays; only the invented sealed one goes.
+    enriched = { ...enriched, current_value: null };
+  }
+  if (isRetiredEstimate(row) && !num((enriched as Record<string, unknown>).market_value)) {
+    const used = (enriched as { valuation?: { used?: { fair_value?: unknown } } }).valuation?.used?.fair_value;
+    if (!num(used)) return withholdSetValue(enriched, 'No market sales found yet, so no price is shown.');
     enriched = { ...enriched, current_value: null };
   }
   if (isTrivialEstimate(row)) {

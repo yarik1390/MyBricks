@@ -1,5 +1,5 @@
 import type { Env } from '../types';
-import { hasNoRealRetail } from './valuation-v3';
+import { hasNoRealRetail, NO_ESTIMATE_THEMES } from './valuation-v3';
 
 // "No market price" for no-sales sets whose estimate swings (Iaroslav's choice,
 // 2026-10-27). Rare promo and exclusive items (LEGO Inside Tour sets, employee
@@ -79,6 +79,19 @@ export function isBaselessEstimate(input: object): boolean {
   const row = input as Record<string, unknown>;
   return ESTIMATE_METHODS.includes(String(row.valuation_method))
     && !(Number(row.pieces) > 0) && hasNoRealRetail(row);
+}
+
+/**
+ * current_value is an estimate the engine no longer makes (2027-01-01): the
+ * retired AI price guess (PR #109), or the piece-count formula on merchandise
+ * (Gear, Books), which gets no estimate at all (PR #110). The engine skips
+ * both, so the stored number must not come back as a fallback either.
+ */
+export function isRetiredEstimate(input: object): boolean {
+  const row = input as Record<string, unknown>;
+  const method = String(row.valuation_method);
+  if (method === 'ai') return true;
+  return ESTIMATE_METHODS.includes(method) && NO_ESTIMATE_THEMES.includes(String(row.theme ?? ''));
 }
 
 /** The piece-count RRP placeholder for those items is just as made up. */

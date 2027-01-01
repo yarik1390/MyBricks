@@ -31,7 +31,7 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v681** (`https://bricksvault.app/sw.js`), Android
+- Live web version: **v682** (`https://bricksvault.app/sw.js`), Android
   versionName follows it (1.0.681). Last merge: #292.
 - Price accuracy (#275): weekly `price-accuracy` report Sun 05:00 UTC in
   Admin > Pricing, table `price_accuracy_reports`, flags to ops Discord.
@@ -79,6 +79,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #293 (v682): sold families blend by geometric mean (PriceCharting no longer decides alone; backtest 57.5% -> 71.4% within band vs stored BrickLink); no formula/AI estimates on Gear/Books; brickowl-reblend keys v2 full pass; Pricing check modes `blend` and `sql` (encrypted).
 - #292 (v681): pre-launch UI polish: admin tab badge, clipped labels at 360px (set bar, Insights, Sales, uk status), dark-mode yellow link buttons, scan tiles, Wrapped shows last year in January.
 - #291 (2027-01-01): Rebrickable sync names a firewall block as an outage (503, token kept). Deploy + Android build switch the app to `https://api.bricksvault.app` (env.js, CSP, preconnect) once that Custom Domain answers `/api/config`; until the owner adds it, nothing changes (`scripts/resolve-api-base.sh`, `scripts/set-api-base.mjs`).
 - #286 (2026-12-31): Brickset jobs. The barcode sweep wraps to page 1 past the last page Brickset serves (~13 of 250; it sat on page 15 for weeks). `brickset-enrich` drops a lane after 2 failures in a run. The single-set API call has no retries. The reason text no longer names retired Firecrawl, which Admin had read as "Brickset out of credits". Diagnose with `pricing-check` mode `brickset`.
