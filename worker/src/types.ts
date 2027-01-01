@@ -44,6 +44,8 @@ export interface Env {
   APP_BASE_URL?: string;
   /** Optional override for this Worker's public origin (email unsubscribe links). */
   API_PUBLIC_URL?: string;
+  /** Origin registered as the Google Sheets OAuth redirect (routes/google-sync.ts). Empty = the request's own origin. */
+  GOOGLE_OAUTH_REDIRECT_ORIGIN?: string;
   BRICKSET_API_KEY: string;
   /** Brick Owl API key (daily whole-catalogue price import, jobs/brickowl-prices.ts). */
   BRICKOWL_API_KEY?: string;

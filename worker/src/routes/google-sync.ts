@@ -8,6 +8,17 @@ import { appLink } from '../lib/app-url';
 import { openSecret, sealSecret } from '../lib/token-crypto';
 import type { Env, Variables } from '../types';
 
+
+// Google only accepts redirect URIs registered on the OAuth client. The API
+// answers on both workers.dev and api.bricksvault.app, so pin the callback to
+// GOOGLE_OAUTH_REDIRECT_ORIGIN (the registered one) instead of whichever host
+// this request used; both /auth and the token exchange must send the same value.
+export function oauthRedirectUri(env: Env, requestUrl: string): string {
+  const pinned = (env.GOOGLE_OAUTH_REDIRECT_ORIGIN ?? '').trim().replace(/\/+$/, '');
+  const origin = /^https:\/\/[^\s/]+$/.test(pinned) ? pinned : new URL(requestUrl).origin;
+  return `${origin}/api/google/oauth`;
+}
+
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 function generateSecureToken(): string {
@@ -62,7 +73,7 @@ app.get('/auth', async (c) => {
 
   const userId = session.user_id;
   const clientId = c.env.GOOGLE_CLIENT_ID || '1047116805178-dummy.apps.googleusercontent.com';
-  const redirectUri = `${new URL(c.req.url).origin}/api/google/oauth`;
+  const redirectUri = oauthRedirectUri(c.env, c.req.url);
 
   const state = generateSecureToken();
   const stateExpiresAt = Math.floor(Date.now() / 1000) + 600;
@@ -137,7 +148,7 @@ app.post('/oauth/complete', requireMember, async (c) => {
   const clientId = c.env.GOOGLE_CLIENT_ID || '1047116805178-dummy.apps.googleusercontent.com';
   const clientSecret = c.env.GOOGLE_CLIENT_SECRET || 'dummy-client-secret';
   // Must equal the redirect_uri sent from /auth, which runs on this same API origin.
-  const redirectUri = `${new URL(c.req.url).origin}/api/google/oauth`;
+  const redirectUri = oauthRedirectUri(c.env, c.req.url);
 
   try {
     const tokenResp = await fetchTracked(c.env, 'google', 'https://oauth2.googleapis.com/token', {
