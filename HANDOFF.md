@@ -65,7 +65,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-12uiww | Rebrickable download files replace per-set API calls: `jobs/import-inventories.ts` (new), `lib/rebrickable.ts`, `routes/sets.ts` (parts/minifigs/search/lookup), `routes/collection.ts` import, `routes/minifigs.ts`, schema rb_* tables, cron `55 * * * *` | 2027-01-01 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
@@ -79,6 +78,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #290 (2027-01-01, worker only): Rebrickable's firewall refuses api/v3 from Workers, so set parts, set minifigs and minifig details come from the download files. `rebrickable-inventories` (hourly :55, 7 HEADs when unchanged) streams `inventory_parts.csv.gz` into `rb_set_inventories` (JSON per set, hash-compared, 6,000 sets/run, resumable) + `rb_parts`/`rb_colors`/`rb_part_images`; `/api/sets/:num/parts` reads it and copies into `set_parts` on first open. Search/lookup/import no longer call the API; catalog imports run daily. Alternates (MOCs) still need the API. Check with `pricing-check` mode `sql`, file `rebrickable-inventories.sql`.
 - #293 (v682): sold families blend by geometric mean (PriceCharting no longer decides alone; backtest 57.5% -> 71.4% within band vs stored BrickLink); no formula/AI estimates on Gear/Books; brickowl-reblend keys v2 full pass; Pricing check modes `blend` and `sql` (encrypted).
 - #292 (v681): pre-launch UI polish: admin tab badge, clipped labels at 360px (set bar, Insights, Sales, uk status), dark-mode yellow link buttons, scan tiles, Wrapped shows last year in January.
 - #291 (2027-01-01): Rebrickable sync names a firewall block as an outage (503, token kept). Deploy + Android build switch the app to `https://api.bricksvault.app` (env.js, CSP, preconnect) once that Custom Domain answers `/api/config`; until the owner adds it, nothing changes (`scripts/resolve-api-base.sh`, `scripts/set-api-base.mjs`).
