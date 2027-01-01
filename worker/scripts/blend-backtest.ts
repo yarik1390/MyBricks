@@ -53,6 +53,17 @@ const RULES: Record<string, Rule> = {
     ? median([...s.map(f => f.value), m]) : cur,
   model_tiebreak_all: (s, cur, m) => (m && spread(Math.max(...s.map(f => f.value)), Math.min(...s.map(f => f.value))) > 1.25)
     ? median([...s.map(f => f.value), m]) : cur,
+  median3: (s, cur, m) => m ? median([...s.map(f => f.value), m]) : geo(s.map(f => ({ v: f.value, w: 1 }))),
+  plain_geo_then_model: (s, _c, m) => {
+    const lo = Math.min(...s.map(f => f.value)); const hi = Math.max(...s.map(f => f.value));
+    if (m && hi / lo > 1.6) return median([...s.map(f => f.value), m]);
+    return geo(s.map(f => ({ v: f.value, w: 1 })));
+  },
+  plain_geo_then_model125: (s, _c, m) => {
+    const lo = Math.min(...s.map(f => f.value)); const hi = Math.max(...s.map(f => f.value));
+    if (m && hi / lo > 1.25) return median([...s.map(f => f.value), m]);
+    return geo(s.map(f => ({ v: f.value, w: 1 })));
+  },
   // Geometric mean, but the model picks the closer family when they disagree a lot (> 1.6x).
   geo_then_model: (s, _c, m, recent) => {
     const lo = Math.min(...s.map(f => f.value)); const hi = Math.max(...s.map(f => f.value));
@@ -112,11 +123,12 @@ async function main() {
   }
 
   const nowYear = new Date().getUTCFullYear();
-  type Acc = { n: number; hit: number; logErr: number; bias: number };
-  const acc = () => ({ n: 0, hit: 0, logErr: 0, bias: 0 });
+  type Acc = { n: number; hit: number; logErr: number; bias: number; sq: number };
+  const acc = () => ({ n: 0, hit: 0, logErr: 0, bias: 0, sq: 0 });
   const segs = ['all', 'disagree>1.25x', 'disagree>1.6x', 'age0-3', 'age4-10', 'age11+'];
   const table: Record<string, Record<string, Acc>> = {};
   for (const r of Object.keys(RULES)) { table[r] = {}; for (const s of segs) table[r][s] = acc(); }
+  const lone: Record<string, Acc> = {};
   let multi = 0; let truthN = 0; let pcWins = 0;
   const live = { multiSold: 0, changed: {} as Record<string, number> };
 
@@ -125,6 +137,16 @@ async function main() {
     const blind = { ...row, bl_new_value: null, used_value: null, bl_thin_value: null, bl_ask_value: null };
     const state = valueMarketSignals('new_sealed', effectiveSignals(blind, signals));
     const sold = state.basis.filter(f => f.signal_type === 'sold' && f.identity_verified);
+    if (sold.length === 1 && state.fair_value) {
+      const t1 = Number(row.bl_new_qty) >= 5 && Number(row.bl_new_value) > 0 ? Number(row.bl_new_value) : null;
+      if (t1) {
+        const key = sold[0].sources.includes('pricecharting') ? 'lone_pricecharting' : sold[0].sources.includes('brickowl_history') ? 'lone_brickowl' : 'lone_other';
+        const a = lone[key] ||= { n: 0, hit: 0, logErr: 0, bias: 0, sq: 0 };
+        const e = Math.log(state.fair_value / t1);
+        a.n++; a.logErr += Math.abs(e); a.bias += e; a.sq += e * e;
+        if (state.fair_value >= t1 * 0.8 && state.fair_value <= t1 * 1.25) a.hit++;
+      }
+    }
     if (sold.length < 2 || !state.fair_value) continue;
     multi++;
     const model = Number(row.model_value) > 0 ? Number(row.model_value) : null;
@@ -148,7 +170,7 @@ async function main() {
       const e = Math.log(v / truth);
       for (const s of segOf) {
         const a = table[name][s];
-        a.n++; a.logErr += Math.abs(e); a.bias += e;
+        a.n++; a.logErr += Math.abs(e); a.bias += e; a.sq += e * e;
         if (v >= truth * 0.8 && v <= truth * 1.25) a.hit++;
       }
     }
@@ -156,12 +178,18 @@ async function main() {
   console.log(`Sets with 2+ sold families (BrickLink hidden): ${multi}; PriceCharting is the headline on ${multi ? (100 * pcWins / multi).toFixed(1) : 0}%`);
   console.log(`Of those, with a stored BrickLink NEW sold guide (>=5 lots) as truth: ${truthN}`);
   console.log('Headlines that would move by >2%:', JSON.stringify(live.changed));
+  console.log('\n== Lone sold family (info): within band | mean |log err| | bias | sd ==');
+  for (const [k, a] of Object.entries(lone)) {
+    const sd = Math.sqrt(Math.max(0, a.sq / a.n - (a.bias / a.n) ** 2));
+    console.log(`${k.padEnd(24)} n=${a.n} ${(100 * a.hit / a.n).toFixed(1)}%  ${(a.logErr / a.n).toFixed(3)}  ${(a.bias / a.n).toFixed(3)}  sd ${sd.toFixed(3)}`);
+  }
   for (const s of segs) {
     console.log(`\n== ${s} (n=${table.current[s].n}) : within -20%/+25% | mean |log err| | median-ish bias (mean log) ==`);
     for (const name of Object.keys(RULES)) {
       const a = table[name][s];
       if (!a.n) continue;
-      console.log(`${name.padEnd(22)} ${(100 * a.hit / a.n).toFixed(1)}%  ${(a.logErr / a.n).toFixed(3)}  ${(a.bias / a.n >= 0 ? '+' : '')}${(a.bias / a.n).toFixed(3)}`);
+      const sd = Math.sqrt(Math.max(0, a.sq / a.n - (a.bias / a.n) ** 2));
+      console.log(`${name.padEnd(24)} ${(100 * a.hit / a.n).toFixed(1)}%  ${(a.logErr / a.n).toFixed(3)}  ${(a.bias / a.n >= 0 ? '+' : '')}${(a.bias / a.n).toFixed(3)}  sd ${sd.toFixed(3)}`);
     }
   }
 }
