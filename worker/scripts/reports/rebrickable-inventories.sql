@@ -1,7 +1,7 @@
 -- Rebrickable download-file import (PR #290), read-only health check.
 
 -- name: runs
-SELECT name, status, started_at, duration_ms, substr(COALESCE(error, summary), 1, 400) AS msg
+SELECT id, name, status, started_at, finished_at, heartbeat_at, duration_ms, substr(COALESCE(error, summary), 1, 400) AS msg
 FROM cron_runs
 WHERE name IN ('rebrickable-inventories', 'weekly-import-sets', 'weekly-import-figs')
   AND started_at >= datetime('now', '-2 days')

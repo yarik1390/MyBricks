@@ -43,7 +43,7 @@ vi.mock('./lib/http', () => ({
   fetchTracked: vi.fn(async (_env: unknown, _svc: string, url: string, init?: RequestInit) => H.serve(url, init)),
   fetchWithRetry: vi.fn(async (url: string, init?: RequestInit) => H.serve(url, init)),
 }));
-import { runImportInventories, readInventoryParts, hashString, compactImg } from './jobs/import-inventories';
+import { runImportInventories, readInventoryParts, hashString, hashNumber, compactImg } from './jobs/import-inventories';
 
 const db = (env as any).DB as D1Database;
 const testEnv = env as any;
@@ -116,6 +116,20 @@ describe('import-inventories', () => {
     expect(n.n).toBe(2);
   });
 
+  it('stops cleanly when out of time and continues next run', async () => {
+    let t = 0;
+    // Each clock read advances 1s; a 1.5s budget runs out after the first set.
+    const first = await runImportInventories(testEnv, { budgetMs: 1500, now: () => (t += 1000) });
+    expect(first.complete).toBe(false);
+    expect(first.stopped_early).toBe(true);
+    const saved = await db.prepare(`SELECT value FROM app_settings WHERE key='rb_inventories_version'`).first();
+    expect(saved).toBeNull();
+    const second = await runImportInventories(testEnv);
+    expect(second).toMatchObject({ complete: true });
+    const n = await db.prepare('SELECT COUNT(*) AS n FROM rb_set_inventories').first<any>();
+    expect(n.n).toBe(2);
+  });
+
   it('rebuilds an existing set_parts cache from the new inventory', async () => {
     await db.prepare(`INSERT INTO set_parts (set_num, part_num, color_id, quantity) VALUES ('10001-1','old',0,5)`).run();
     await runImportInventories(testEnv);
@@ -133,5 +147,7 @@ describe('import-inventories', () => {
     expect(compactImg('https://cdn.rebrickable.com/media/parts/photos/1/x.jpg')).toBe('photos/1/x.jpg');
     expect(compactImg('https://elsewhere/x.jpg')).toBe('https://elsewhere/x.jpg');
     expect(compactImg('None')).toBeNull();
+    expect(hashNumber('a')).toBe(hashNumber('a'));
+    expect(typeof hashNumber('a')).toBe('number');
   });
 });
