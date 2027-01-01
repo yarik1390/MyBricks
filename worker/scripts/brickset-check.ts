@@ -41,6 +41,13 @@ async function main() {
   console.log('\n== source_config');
   for (const r of await d1(dbId, `SELECT key, substr(value,1,600) AS v FROM app_settings WHERE key IN ('source_config','brickset_barcode_cursor')`)) console.log(scrub(JSON.stringify(r)));
 
+  const RB = process.env.REBRICKABLE_API_KEY || '';
+  if (RB) {
+    for (const u of ['https://rebrickable.com/api/v3/lego/sets/10305-1/', 'https://rebrickable.com/api/v3/lego/sets/10305-1/minifigs/?page_size=100']) {
+      const r = await fetch(u, { headers: { Authorization: `key ${RB}`, Accept: 'application/json' } });
+      console.log(`Rebrickable ${u.replace('https://rebrickable.com/api/v3', '')}: HTTP ${r.status} ${(await r.text()).split(RB).join('***').slice(0, 200)}`);
+    }
+  } else console.log('No REBRICKABLE_API_KEY secret');
   if (!KEY) { console.log('\nNo BRICKSET_API_KEY secret'); return; }
   for (const method of ['checkKey', 'getKeyUsageStats']) {
     const r = await fetch(`https://brickset.com/api/v3.asmx/${method}?apiKey=${encodeURIComponent(KEY)}`);
