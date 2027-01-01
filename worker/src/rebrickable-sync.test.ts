@@ -99,4 +99,18 @@ describe('Rebrickable sync', () => {
     expect(exp.body).toMatchObject({ sent: 1, remaining: 0, total_missing: 1 });
     expect(posted).toEqual(['set_num=60000-1&quantity=1']);
   });
+
+  it('names a firewall block as an outage, not a bad password or a dead connection', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html>Request blocked</html>', { status: 403, headers: { 'content-type': 'text/html' } }));
+    const login = await call('POST', '/login', { username: 'me', password: 'right' });
+    expect(login.status).toBe(503);
+    expect(login.body.error).toMatch(/not accepting connections/);
+    await db.prepare("INSERT INTO user_prefs (user_id, rebrickable_user_token) VALUES (?, 'tok123')").bind(user).run();
+    const imp = await call('POST', '/import');
+    expect(imp.status).toBe(503);
+    expect(imp.body.error).not.toMatch(/Connect again/);
+    expect((await call('POST', '/export')).status).toBe(503);
+    // The connection is kept, so it works again once Rebrickable lets us in.
+    expect(await db.prepare('SELECT rebrickable_user_token AS t FROM user_prefs WHERE user_id = ?').bind(user).first()).toEqual({ t: 'tok123' });
+  });
 });

@@ -653,7 +653,7 @@ export const uk = {
     retiringSortLabel: "Сортувати набори, які знімають",
     upsidePill: "{pct}% за 2 роки",
     searchThemes: 'Пошук тем',
-    searchPlaceholder: 'Назва, номер набору чи штрихкод',
+    searchPlaceholder: 'Назва, номер, штрихкод',
     searchLabel: 'Пошук наборів',
     scannerFailed: 'Сканер не запустився. Спробуйте ще раз або введіть штрихкод чи номер набору.',
     scanToSearch: 'Сканувати штрихкод',

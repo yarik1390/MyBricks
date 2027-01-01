@@ -565,7 +565,7 @@ export const de = {
     retiringSortLabel: "Auslaufende Sets sortieren",
     upsidePill: "{pct} % in 2 J.",
     searchThemes: 'Themen suchen',
-    searchPlaceholder: 'Name, Setnummer oder Barcode',
+    searchPlaceholder: 'Name, Nummer oder Barcode',
     searchLabel: 'Sets suchen',
     scannerFailed: 'Der Scanner konnte nicht starten. Versuche es erneut oder gib Barcode oder Setnummer ein.',
     scanToSearch: 'Barcode scannen',
