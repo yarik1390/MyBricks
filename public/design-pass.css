@@ -79,6 +79,8 @@
 .dp-stats > span + span { border-left: 1px solid var(--bv-line); }
 .dp-stats b { font: 600 15px/20px var(--bv-mono); color: var(--bv-ink); letter-spacing: -.02em; text-align: center; }
 .dp-stats__status b { font: 600 13px/20px var(--bv-sans); letter-spacing: 0; }
+/* Long statuses ("Не випускається") wrap onto two lines instead of running out of the cell. */
+.dp-stats__status b { white-space: normal; line-height: 16px; overflow-wrap: anywhere; hyphens: auto; }
 
 /* ---- proposal2.css ---- */
 .dp-sum { margin: 8px var(--bv-gutter) 4px; padding: 14px 16px; border-radius: 20px; background: var(--bv-s); border: 1px solid var(--bv-line); display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -287,8 +289,8 @@
 .bv-seek__mark.is-hot { border-width: 4px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .4); z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .bv-scan.dp-shelf-fit :is(.bv-scan__photo, .bv-seek) { transition: none; } }
 
-/* Start page: three tiles */
-.scan-method-list { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 10px; background: none !important; border: 0 !important; box-shadow: none !important; overflow: visible !important; }
+/* Start page: tiles share the row evenly (two while Shelf Snap is hidden, three with it) */
+.scan-method-list { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; background: none !important; border: 0 !important; box-shadow: none !important; overflow: visible !important; }
 .scan-method { flex-direction: column !important; align-items: flex-start !important; gap: 10px !important; padding: 14px 12px !important; min-height: 132px !important; background: var(--bv-s) !important; border: 1px solid var(--bv-line) !important; border-radius: 20px !important; }
 .scan-method > svg { width: 24px !important; height: 24px !important; padding: 10px; box-sizing: content-box; border-radius: 14px; background: color-mix(in srgb, var(--bv-acc) 32%, transparent); }
 .scan-method .scan-method-arrow { display: none !important; }

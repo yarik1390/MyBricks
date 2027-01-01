@@ -396,7 +396,8 @@
  .vault-aside > div:empty { display: none !important; } .vault-aside .dp-card { margin-top: 0; } .vault-aside { gap: 16px !important; display: flex; flex-direction: column; } 
   .bv-probenefits { grid-template-columns: repeat(3, 1fr); }
   .dp-prohero { margin-inline: 0; }
-  .scan-page { max-width: 760px; }
+  /* Scan start page is full-screen (no sidebar): centre it instead of hugging the left edge. */
+  .scan-page { max-width: 760px; margin-inline: auto; }
   /* Desktop scanner: a camera window with the result beside it, not a stretched phone view */
   #scanOverlay.open { background: rgba(20, 22, 18, .72) !important; display: grid !important; place-items: center; }
   #scanOverlay .bv-scan { width: min(1040px, calc(100vw - 96px)) !important; height: min(680px, calc(100vh - 96px)) !important; border-radius: 28px; overflow: hidden; position: relative !important; inset: auto !important; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }

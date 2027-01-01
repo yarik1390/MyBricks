@@ -93,6 +93,9 @@ body.hero-under-bar:has(.bv-sethero) .status-bar-scrim { opacity: 0; }
 .bv-page.no-nav { --bv-bottom-clear: calc(var(--safe-bottom, 0px) + 24px); }
 .bv-page.has-bar { --bv-bottom-clear: calc(var(--safe-bottom, 0px) + 112px); }
 .bv-page a { color: inherit; text-decoration: none; }
+/* A yellow button that is a link keeps its dark label: the reset above made
+   "Go public" and "Export with Pro" light-on-yellow in dark mode. */
+.bv-page a.bv-btn--primary { color: var(--bv-on-acc); }
 .bv-page :is(h1, h2, h3, p) { font-family: var(--bv-sans); }
 .bv-num { font-family: var(--bv-mono); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .bv-mute { color: var(--bv-mute); }
@@ -777,6 +780,7 @@ body.collector-ui.selection-mode #nav { display: none; }
 .insights-legend__paid::before { content: ""; width: 14px; border-top: 2px dashed var(--bv-mute); }
 .insights-legend__sold::before { content: ""; width: 10px; height: 10px; border-radius: 5px; background: var(--bv-acc); border: 2px solid var(--bv-ink); box-sizing: content-box; width: 6px; height: 6px; }
 .insights-stats { margin: 12px var(--bv-gutter) 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.insights-stat .bv-label { overflow-wrap: anywhere; hyphens: auto; }
 .insights-stat { padding: 12px 14px; border-radius: 16px; background: var(--bv-s2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .insights-stat__value { font-size: 18px; line-height: 24px; overflow-wrap: anywhere; }
 .insights-themes { gap: 2px; padding: 10px 16px; }
@@ -785,7 +789,9 @@ body.collector-ui.selection-mode #nav { display: none; }
 .insights-theme__name { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .insights-theme__pct { font-size: 14px; min-width: 3ch; text-align: right; }
 .insights-theme__bar { width: 120px; flex-shrink: 0; }
-@media (max-width: 359px) { .insights-theme__bar { width: 80px; } }
+/* Narrow phones: a shorter bar leaves the theme name readable ("Star Wars", not "Star …"). */
+@media (max-width: 400px) { .insights-theme__bar { width: 64px; } }
+@media (max-width: 359px) { .insights-theme__bar { width: 48px; } }
 .insights-note { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--bv-mute); }
 .insights-radar { flex-direction: row; align-items: center; gap: 12px; padding: 14px 16px; min-height: 56px; }
 .vault-insights a.insights-radar { color: var(--bv-ink); }
@@ -1964,7 +1970,7 @@ body.bv-nav-off .advisor-fab { bottom: calc(var(--safe-bottom, 0px) + 20px); }
 .bv-pubcard__meta svg { display: inline-block; vertical-align: -2px; margin-right: 4px; color: var(--bv-acct); }
 .bv-pubstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .bv-pubstat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.bv-pubstat__num { font: 600 18px/24px var(--bv-mono); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv-pubstat__num { font: 600 clamp(15px, 4.6vw, 18px)/24px var(--bv-mono); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bv-pubstat__lbl { font-size: 13px; line-height: 18px; color: var(--bv-mute); }
 .bv-trophies { margin: 0 var(--bv-gutter); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .bv-trophy {
@@ -2184,6 +2190,7 @@ body.bv-nav-off .advisor-fab { bottom: calc(var(--safe-bottom, 0px) + 20px); }
   box-shadow: inset 0 -3px 0 rgba(107, 80, 0, .18);
   transition: transform .15s var(--bv-ease);
 }
+.bv-page a.bv-pit-card { color: #252820; } /* the link reset made the title light-on-yellow in dark mode */
 .bv-pit-card:active { transform: scale(.98); }
 .bv-pit-card .bv-dial { background: rgba(255, 255, 255, .5); border-radius: 50%; }
 .bv-pit-card__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
@@ -2532,7 +2539,10 @@ body.collector-ui.offline #app { padding-top: 56px; }
 .bv-sales__meta { font-size: 12px; line-height: 17px; color: var(--bv-mute); overflow-wrap: anywhere; }
 .bv-sales__gain { flex: none; font-weight: 600; }
 .bv-sales__row .bv-btn { flex: none; min-height: 44px; }
-.bv-sales__actions { margin: 12px var(--bv-gutter); }
+.bv-sales__actions { margin: 12px var(--bv-gutter); flex-wrap: wrap; }
+/* Labels never break mid-word ("herunterlade/n"); when both don't fit, the buttons stack. */
+.bv-sales__actions > .bv-btn { flex: 1 1 auto; min-width: fit-content; }
+.bv-sales__actions > .bv-btn > span { white-space: nowrap; }
 .bv-sales__check p { margin: 0 0 8px; }
 
 /* Set page → Compare stores (components/store-prices.js). */

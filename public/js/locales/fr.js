@@ -565,7 +565,7 @@ export const fr = {
     retiringSortLabel: "Trier les sets bientôt retirés",
     upsidePill: "{pct} % en 2 ans",
     searchThemes: 'Rechercher des thèmes',
-    searchPlaceholder: 'Nom, numéro de set ou code-barres',
+    searchPlaceholder: 'Nom, numéro ou code-barres',
     searchLabel: 'Rechercher des sets',
     scannerFailed: 'Le scanner n’a pas pu démarrer. Réessayez ou saisissez le code-barres ou le numéro de set.',
     scanToSearch: 'Scanner un code-barres',

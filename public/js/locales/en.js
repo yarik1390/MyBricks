@@ -574,7 +574,7 @@ export const en = {
     retiringSortLabel: "Sort retiring sets",
     upsidePill: "{pct}% in 2 yrs",
     searchThemes: 'Search themes',
-    searchPlaceholder: 'Name, set number or barcode',
+    searchPlaceholder: 'Name, number or barcode',
     searchLabel: 'Search sets',
     scannerFailed: 'The scanner couldn\'t start. Try again, or type the barcode or set number.',
     scanToSearch: 'Scan a barcode',
