@@ -354,6 +354,10 @@ function isCredentialOrAccessIssue(error?: string | null): boolean {
   return !!error && /(HTTP 401|HTTP 403|invalid[_ -]?client|invalid[_ -]?scope|access denied|insufficient permissions|not authorized|unauthorized|marketplace insights access)/i.test(error);
 }
 
+function isBareForbidden(error?: string | null): boolean {
+  return !!error && /^\s*HTTP 403\s*$/i.test(error);
+}
+
 function isWorkerCapacityIssue(error?: string | null): boolean {
   return !!error && /(Too many subrequests|operation was aborted|AbortError|timed out|timeout)/i.test(error);
 }
@@ -405,13 +409,20 @@ export function classifyHealth(row: IntegrationHealthRow): 'ok' | 'degraded' | '
   const okAt = row.last_ok_at ? Date.parse(row.last_ok_at) : 0;
   const failAt = row.last_fail_at ? Date.parse(row.last_fail_at) : 0;
   if (failAt && failAt >= okAt) {
+    const recentSuccess = !!okAt && failAt - okAt < 24 * 60 * 60 * 1000;
+    // A bare "HTTP 403" right after the same key worked is the site's firewall
+    // refusing one request, not a missing key: a revoked key answers every
+    // call, and APIs name it (Rebrickable: 401 "Invalid token"). One such 403
+    // on a user's set search put "Rebrickable needs access" on Admin with a
+    // key that worked before and after (2027-01-01). Still flagged once the
+    // key has not worked for a day.
+    if (isBareForbidden(row.last_error) && recentSuccess) return 'ok';
     // Credential/access problems always need a human → keep flagged as degraded.
     if (isCredentialOrAccessIssue(row.last_error)) return 'degraded';
     // A 429 or spent quota means the provider is up and refusing for budget
     // reasons. It recovers on its own, so it is never "down" (BrickInsights 429s
     // and exhausted daily caps were showing as "unavailable").
     if (isQuotaIssue(row.last_error) || isCreditExhaustionIssue(row.last_error)) return 'degraded';
-    const recentSuccess = !!okAt && failAt - okAt < 24 * 60 * 60 * 1000;
     if (isPerItemIssue(row.last_error) && recentSuccess) return 'ok';
     if (isModelOutputIssue(row.last_error)) return recentSuccess ? 'ok' : 'degraded';
     // Transient worker-capacity blips (timeouts, aborts, "too many subrequests")
