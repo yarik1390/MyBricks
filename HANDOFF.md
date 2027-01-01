@@ -65,7 +65,6 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-1zfwtl | Pre-launch pricing polish: `worker/src/lib/valuation-v3.ts`, `market-sources.ts`, pricing jobs, methodology text; `pricing-check.yml` mode=sql (encrypted read-only reports) | 2027-01-01 | working |
 | Claude | claude/project-thread-12uiww | Rebrickable download files replace per-set API calls: `jobs/import-inventories.ts` (new), `lib/rebrickable.ts`, `routes/sets.ts` (parts/minifigs/search/lookup), `routes/collection.ts` import, `routes/minifigs.ts`, schema rb_* tables, cron `55 * * * *` | 2027-01-01 | working |
 | Claude | claude/project-thread-bzvfvb | Pre-launch UI polish (CSS + small view fixes): admin tab badge, set bar, Insights themes, Sales buttons, scan tiles, dark-mode yellow links, Wrapped year, search placeholder | 2027-01-01 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
@@ -81,6 +80,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #293 (v682): sold families blend by geometric mean (PriceCharting no longer decides alone; backtest 57.5% -> 71.4% within band vs stored BrickLink); no formula/AI estimates on Gear/Books; brickowl-reblend keys v2 full pass; Pricing check modes `blend` and `sql` (encrypted).
 - #291 (2027-01-01): Rebrickable sync names a firewall block as an outage (503, token kept). Deploy + Android build switch the app to `https://api.bricksvault.app` (env.js, CSP, preconnect) once that Custom Domain answers `/api/config`; until the owner adds it, nothing changes (`scripts/resolve-api-base.sh`, `scripts/set-api-base.mjs`).
 - #286 (2026-12-31): Brickset jobs. The barcode sweep wraps to page 1 past the last page Brickset serves (~13 of 250; it sat on page 15 for weeks). `brickset-enrich` drops a lane after 2 failures in a run. The single-set API call has no retries. The reason text no longer names retired Firecrawl, which Admin had read as "Brickset out of credits". Diagnose with `pricing-check` mode `brickset`.
 - #281 (v678, 2026-12-31): old scraped eBay sold prices deleted (owner decision). `lib/ebay-sold-purge.ts` runs hourly as `ebay-sold-purge` (500 sets/run, ~11 runs), clears ebay_new_*/ebay_used_*/ebay_value, relabels eBay-priced sets and re-blends; idle once `app_settings.ebay_sold_purged_v1` is set. eBay Browse asks kept.
