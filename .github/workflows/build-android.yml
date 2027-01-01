@@ -127,6 +127,10 @@ jobs:
           RC_PLAY_BILLING_KEY: ${{ secrets.RC_PLAY_BILLING_KEY }}
           ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
+          # Same API base as the web deploy: api.bricksvault.app once that
+          # Custom Domain serves the Worker, else the checked-in workers.dev URL.
+          WORKERS_DEV=$(grep -oE 'https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev' public/env.js | head -1)
+          node scripts/set-api-base.mjs "$(scripts/resolve-api-base.sh "$WORKERS_DEV")" "$WORKERS_DEV"
           if [ -n "${RC_PLAY_BILLING_KEY}" ]; then
             printf "\nwindow.RC_PLAY_BILLING_KEY = '%s';\n" "${RC_PLAY_BILLING_KEY}" >> public/env.js
           else

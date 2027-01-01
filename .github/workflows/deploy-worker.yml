@@ -617,21 +617,16 @@ jobs:
           RC_PLAY_BILLING_KEY: ${{ secrets.RC_PLAY_BILLING_KEY }}
         run: |
           set -euo pipefail
-          node -e 'require("fs").writeFileSync("public/env.js", "window.WORKER_BASE = " + JSON.stringify(process.env.WORKER_URL) + ";\n")'
-          # Keep the CSP's connect-src in step with the URL just deployed. The
-          # policy names the API host EXACTLY (it used to allow https://*.workers.dev,
+          # The app calls https://api.bricksvault.app once that Custom Domain
+          # serves this Worker (the workers.dev address carries the account
+          # owner's surname); until then it keeps the workers.dev URL. The CSP
+          # names the API host(s) EXACTLY (it used to allow https://*.workers.dev,
           # which permitted every Cloudflare Workers tenant and so allowed
-          # exfiltration to an attacker's own worker — the same over-broad pattern
-          # the security audit already fixed for *.pages.dev in CORS). Pinning it
-          # means a Worker URL change would otherwise silently break every API
-          # call, so substitute rather than trust the checked-in value to match.
-          for f in public/_headers public/index.html; do
-            sed -i -E "s#https://[a-z0-9-]+\\.[a-z0-9-]+\\.workers\\.dev#${WORKER_URL}#g" "$f"
-          done
-          if ! grep -q "connect-src[^;]*${WORKER_URL}" public/_headers; then
-            echo "::error::CSP connect-src does not name ${WORKER_URL} after substitution."
-            exit 1
-          fi
+          # exfiltration to an attacker's own worker), so rewrite it in step.
+          PUBLIC_API_URL=$(scripts/resolve-api-base.sh "$WORKER_URL")
+          echo "App API base: ${PUBLIC_API_URL}"
+          printf '%s\n' "window.WORKER_BASE = null;" > public/env.js
+          node scripts/set-api-base.mjs "$PUBLIC_API_URL" "$WORKER_URL"
           # RevenueCat Google Play public SDK key (goog_…) for the Capacitor
           # Android build. It's a publishable client key, not a secret, but we
           # source it from a repo secret so it isn't hard-coded. Guarded: absent
