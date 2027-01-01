@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import Stripe from 'stripe';
 import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
+import { appBaseUrl } from '../lib/app-url';
 import { makeStripe } from '../lib/stripe-client';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -54,7 +55,8 @@ app.post('/checkout', requireMember, async (c) => {
 
   const stripe = makeStripe(c.env.STRIPE_SECRET_KEY);
   const customerId = await upsertCustomer(stripe, c.env.DB, userId, userEmail);
-  const origin = new URL(c.req.url).origin;
+  // Back to the app, not the API host (which has no page at /#/me).
+  const origin = appBaseUrl(c.env);
 
   const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = mode === 'subscription'
     ? {

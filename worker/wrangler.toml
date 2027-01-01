@@ -153,6 +153,13 @@ crons = [
 # Early-access free launch: "1" gives every account Pro features and limits
 # (lib/early-access.ts). "0" brings the Pro paywall back; no app release needed.
 EARLY_ACCESS_PRO = "1"
+# Public API origin for links in emails (unsubscribe). The Worker also answers
+# on workers.dev, which installed app versions still call: keep both.
+API_PUBLIC_URL = "https://api.bricksvault.app"
+# Google Sheets sync OAuth callback origin: must be a redirect URI registered on
+# the Google OAuth client. Switch to https://api.bricksvault.app once
+# https://api.bricksvault.app/api/google/oauth is added there.
+GOOGLE_OAUTH_REDIRECT_ORIGIN = "https://brickvault-api.zhydenko.workers.dev"
 # Web OAuth client id of the Google provider in Supabase Auth (public). When set,
 # the Android app signs in with Google's native account sheet instead of a
 # browser tab. Empty = browser sign-in everywhere.
