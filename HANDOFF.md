@@ -65,6 +65,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
+| Claude | claude/project-thread-1zfwtl | Pre-launch pricing polish: `worker/src/lib/valuation-v3.ts`, `market-sources.ts`, pricing jobs, methodology text; `pricing-check.yml` mode=sql (encrypted read-only reports) | 2027-01-01 | working |
 | Claude | claude/project-thread-12uiww | Rebrickable download files replace per-set API calls: `jobs/import-inventories.ts` (new), `lib/rebrickable.ts`, `routes/sets.ts` (parts/minifigs/search/lookup), `routes/collection.ts` import, `routes/minifigs.ts`, schema rb_* tables, cron `55 * * * *` | 2027-01-01 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 

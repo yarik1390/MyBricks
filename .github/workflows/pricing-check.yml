@@ -13,6 +13,14 @@ on:
         description: "ebay-ask (D1 reads only), bricklink (one BrickLink request) brickset (job runs + key status) or rebrickable-edge"
         required: true
         default: ebay-ask
+      sql_file:
+        description: "mode=sql: SELECT file under worker/scripts/reports/ (results are encrypted, never printed)"
+        required: false
+        default: ""
+      pubkey:
+        description: "mode=sql: base64 PEM RSA public key the results are encrypted to"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -70,6 +78,33 @@ jobs:
           for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:8799/ && break; sleep 2; done
           curl -s http://127.0.0.1:8799/ | sed "s/$RB/***/g" | jq . || tail -30 "$RUNNER_TEMP/wr.log"
           rm -f .dev.vars
+
+      - name: Read-only SQL report (encrypted artifact, nothing printed)
+        if: inputs.mode == 'sql'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SQL_FILE: ${{ inputs.sql_file }}
+          PUBKEY: ${{ inputs.pubkey }}
+        run: |
+          case "$SQL_FILE" in *..*|/*|"") echo "bad sql_file"; exit 1;; esac
+          test -n "$PUBKEY" || { echo "pubkey required"; exit 1; }
+          npx esbuild scripts/d1-readonly-report.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/report.mjs" --log-level=warning
+          REPORT_SQL="scripts/reports/$SQL_FILE" REPORT_OUT="$RUNNER_TEMP/r.json" node "$RUNNER_TEMP/report.mjs"
+          mkdir -p "$RUNNER_TEMP/enc"
+          echo "$PUBKEY" | base64 -d > "$RUNNER_TEMP/pub.pem"
+          openssl rand -hex 32 > "$RUNNER_TEMP/k"
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/k" -out "$RUNNER_TEMP/enc/key.bin"
+          gzip -c "$RUNNER_TEMP/r.json" | openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:"$RUNNER_TEMP/k" -out "$RUNNER_TEMP/enc/report.bin"
+          rm -f "$RUNNER_TEMP/r.json" "$RUNNER_TEMP/k"
+
+      - name: Upload encrypted report
+        if: inputs.mode == 'sql'
+        uses: actions/upload-artifact@v4
+        with:
+          name: report
+          path: ${{ runner.temp }}/enc
+          retention-days: 1
 
       - name: BrickLink API, one request (status only)
         if: inputs.mode == 'bricklink'
