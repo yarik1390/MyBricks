@@ -40,7 +40,7 @@ describe('investment-grade valuation v3', () => {
       sold('bricklink_new', 'bricklink', 100, 5),
       sold('ebay_sold_new', 'ebay_market', 108, 3),
     ]);
-    expect(result.fair_value).toBe(100);
+    expect(result.fair_value).toBe(103.92);
     expect(result.confidence).toBe('high');
     expect(result.independent_family_count).toBe(2);
     expect(result.sample_count).toBe(8);
@@ -326,7 +326,8 @@ describe('stale evidence', () => {
       sold('bricklink_new', 'bricklink', 100, 5),
       aged(sold('pricecharting', 'ebay_market', 120, 20), 40),
     ]);
-    expect(result.fair_value).toBe(100);
+    // Geometric mean with the stale family at half weight: nearer the fresh one.
+    expect(result.fair_value).toBe(106.27);
   });
 
   it('drops a half-year-old sold comp when other evidence remains', () => {
@@ -534,11 +535,45 @@ describe('estimates that rest on a placeholder retail', () => {
   });
 
   it('counts such a holding as unpriced, unless used copies of it sell', () => {
-    const mask = { set_num: 'X-1', condition: 'sealed', quantity: 1, valuation_method: 'formula_bulk', pieces: 0, theme: 'Gear', retail_price: 11, brickset_msrp: null, current_value: 220 };
+    const mask = { set_num: 'X-1', condition: 'sealed', quantity: 1, valuation_method: 'formula_bulk', pieces: 0, theme: 'Bionicle', retail_price: 11, brickset_msrp: null, current_value: 220 };
     expect(holdingValueForRollout(mask, 100)).toBe(0);
     expect(holdingValueForRollout({ ...mask, condition: 'used_good' }, 100)).toBe(0);
     expect(holdingValueForRollout({ ...mask, condition: 'used_good', v3_used_fair: 30 }, 100)).toBe(30);
     expect(holdingValueForRollout({ ...mask, brickset_msrp: 15 }, 100)).toBe(220);
+  });
+});
+
+describe('estimates the engine no longer makes (2027-01-01)', () => {
+  const row = { set_num: 'G-1', valuation_method: 'formula_bulk', pieces: 1, retail_price: 4.99, brickset_msrp: 4.99, current_value: 55, cached_at: now };
+  const estimate = (r: Record<string, unknown>) => valueSignalsV3('new_sealed', legacySignalsFor(r));
+
+  it('gives merchandise no formula estimate, but real sales still price it', () => {
+    expect(estimate({ ...row, theme: 'Gear' }).fair_value).toBeNull();
+    expect(estimate({ ...row, theme: 'Books' }).fair_value).toBeNull();
+    expect(estimate({ ...row, theme: 'Town' }).fair_value).toBe(55);
+    const withSale = valueSignalsV3('new_sealed', [...legacySignalsFor({ ...row, theme: 'Gear' }), sold('pricecharting', 'ebay_market', 20, 5)]);
+    expect(withSale.fair_value).toBe(20);
+  });
+
+  it('ignores the retired AI price guess', () => {
+    expect(estimate({ ...row, theme: 'Town', valuation_method: 'ai', current_value: 45 }).fair_value).toBeNull();
+  });
+
+  it('does not fall back to the stored number in a collection total', () => {
+    const holding = { ...row, theme: 'Gear', condition: 'sealed', quantity: 1 };
+    expect(holdingValueForRollout(holding, 100)).toBe(0);
+    expect(holdingValueForRollout({ ...holding, theme: 'Town' }, 100)).toBe(55);
+    expect(holdingValueForRollout({ ...holding, theme: 'Town', valuation_method: 'ai' }, 100)).toBe(0);
+  });
+});
+
+describe('two or more sold families', () => {
+  it('takes their geometric mean, not the heavier family', () => {
+    // PriceCharting's volume used to decide alone; Brick Owl only widened the range.
+    const r = valueSignalsV3('new_sealed', [sold('pricecharting', 'ebay_market', 80, 40), sold('bricklink_new', 'bricklink', 125, 6)]);
+    expect(r.fair_value).toBe(100);
+    expect(r.low).toBeLessThanOrEqual(80);
+    expect(r.high).toBeGreaterThanOrEqual(125);
   });
 });
 

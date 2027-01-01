@@ -134,8 +134,8 @@ describe('Brick Owl in the blend', () => {
   });
 
   it('weighs less than a counted sold family and never makes a set high on its own', () => {
-    // BrickLink (12 sales) vs Brick Owl: the weighted median picks BrickLink.
-    expect(valueMarketSignals('new_sealed', [bl(100), { ...bo, value: 110 }]).fair_value).toBe(100);
+    // Two sold families: their geometric mean, each family counted once.
+    expect(valueMarketSignals('new_sealed', [bl(100), { ...bo, value: 110 }]).fair_value).toBe(104.88);
     // Two agreeing families, one of them Brick Owl: medium, not high.
     expect(valueMarketSignals('new_sealed', [bl(100), { ...bo, value: 105 }]).confidence).toBe('medium');
     // Two counted families agreeing: high (unchanged behaviour).

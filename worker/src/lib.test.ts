@@ -545,9 +545,10 @@ describe('blendMarketValue (valuation v2)', () => {
 
   it('blends two fresh sold sources and rates confidence high', () => {
     const r = blendMarketValue({ valuation_method: 'market', bl_new_value: 100, bl_new_qty: 10, bl_cached_at: now, ebay_new_value: 120, ebay_new_qty: 10, ebay_new_cached_at: now });
-    expect(r.value).toBe(100);
+    // Geometric mean of the two families; the range still spans both.
+    expect(r.value).toBe(109.54);
     expect(r.confidence).toBe('high');
-    expect(r.low).toBe(94);
+    expect(r.low).toBe(100);
     expect(r.high).toBe(120);
   });
 
@@ -686,7 +687,7 @@ describe('blendMarketValue (valuation v2)', () => {
       ebay_new_value: 400, ebay_new_qty: 10, ebay_new_cached_at: now,
     });
     expect(r.confidence).toBe('low');
-    expect(r.value).toBe(100);
+    expect(r.value).toBe(200);
   });
 
   it('rates two fresh sold comps that are moderately apart as medium, not high', () => {

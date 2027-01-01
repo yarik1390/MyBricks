@@ -77,6 +77,18 @@ describe('runBlendRecomputeBackfill', () => {
     expect(await cursor()).toBe('0001');
   });
 
+  it('clears a stored formula estimate on merchandise outside the rotation page', async () => {
+    await db.prepare(`INSERT INTO lego_sets (set_num, name, theme, valuation_method, current_value, pieces, retail_price, brickset_msrp, cached_at)
+      VALUES ('A-1','First','Town','formula_bulk',10,50,9.99,9.99,datetime('now')),
+             ('Z-9','Key chain','Gear','formula_bulk',55,1,4.99,4.99,datetime('now'))`).run();
+    await db.prepare(`INSERT INTO set_valuation_state (set_num, condition, fair_value, confidence, basis_json, model_version)
+      VALUES ('Z-9','new_sealed',55,'estimated','[{"provider_family":"formula","signal_type":"estimate"}]','v3')`).run();
+    // The rotation page (limit 1) only reaches A-1; the lane still finds Z-9.
+    await runBlendRecomputeBackfill(env as any, { limit: 1 });
+    const state = await db.prepare(`SELECT fair_value FROM set_valuation_state WHERE set_num='Z-9' AND condition='new_sealed'`).first<{ fair_value: number | null }>();
+    expect(state!.fair_value).toBeNull();
+  });
+
   it('pauses without advancing the checkpoint when pricing writes are over budget', async () => {
     await db.prepare(`INSERT INTO lego_sets(set_num,name) VALUES ('A','A'),('B','B')`).run();
     await runBlendRecomputeBackfill(env as any, { limit: 1 });

@@ -108,7 +108,8 @@ describe('source-config', () => {
     // BrickLink's 200 now that eBay barely counts, and strictly below the
     // full-weight baseline.
     expect(downweighted).toBeLessThan(base);
-    expect(downweighted).toBeCloseTo(200, 0);
+    // Geometric mean with eBay at 0.1 weight: 200 * 1.5^(0.1/1.1) ~ 207.5.
+    expect(downweighted).toBeCloseTo(207.5, 0);
   });
 
   it('applySourceConfig drives the daily quota cap override', async () => {
