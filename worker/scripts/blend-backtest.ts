@@ -54,6 +54,7 @@ const RULES: Record<string, Rule> = {
   model_tiebreak_all: (s, cur, m) => (m && spread(Math.max(...s.map(f => f.value)), Math.min(...s.map(f => f.value))) > 1.25)
     ? median([...s.map(f => f.value), m]) : cur,
   median3: (s, cur, m) => m ? median([...s.map(f => f.value), m]) : geo(s.map(f => ({ v: f.value, w: 1 }))),
+  geo_stale_half: (s) => geo(s.map(f => ({ v: f.value, w: f.fresh ? 1 : 0.5 }))),
   model_alone: (s, cur, m) => m ?? cur,
   plain_geo_then_model: (s, _c, m) => {
     const lo = Math.min(...s.map(f => f.value)); const hi = Math.max(...s.map(f => f.value));
@@ -130,7 +131,7 @@ async function main() {
   const table: Record<string, Record<string, Acc>> = {};
   for (const r of Object.keys(RULES)) { table[r] = {}; for (const s of segs) table[r][s] = acc(); }
   const lone: Record<string, Acc> = {};
-  let multi = 0; let truthN = 0; let pcWins = 0;
+  let multi = 0; let staleMulti = 0; let truthN = 0; let pcWins = 0;
   const live = { multiSold: 0, changed: {} as Record<string, number> };
 
   for (const row of sets) {
@@ -163,6 +164,7 @@ async function main() {
     }
     if (sold.length < 2 || !state.fair_value) continue;
     multi++;
+    if (sold.some(f => !f.fresh)) staleMulti++;
     const model = Number(row.model_value) > 0 ? Number(row.model_value) : null;
     const year = Number(row.year);
     const recent = year > 1900 && nowYear - year <= 3;
@@ -190,6 +192,7 @@ async function main() {
     }
   }
   console.log(`Sets with 2+ sold families (BrickLink hidden): ${multi}; PriceCharting is the headline on ${multi ? (100 * pcWins / multi).toFixed(1) : 0}%`);
+  console.log(`With a stale family: ${staleMulti}`);
   console.log(`Of those, with a stored BrickLink NEW sold guide (>=5 lots) as truth: ${truthN}`);
   console.log('Headlines that would move by >2%:', JSON.stringify(live.changed));
   console.log('\n== Lone sold family (info): within band | mean |log err| | bias | sd ==');
