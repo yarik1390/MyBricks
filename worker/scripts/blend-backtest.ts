@@ -54,6 +54,7 @@ const RULES: Record<string, Rule> = {
   model_tiebreak_all: (s, cur, m) => (m && spread(Math.max(...s.map(f => f.value)), Math.min(...s.map(f => f.value))) > 1.25)
     ? median([...s.map(f => f.value), m]) : cur,
   median3: (s, cur, m) => m ? median([...s.map(f => f.value), m]) : geo(s.map(f => ({ v: f.value, w: 1 }))),
+  model_alone: (s, cur, m) => m ?? cur,
   plain_geo_then_model: (s, _c, m) => {
     const lo = Math.min(...s.map(f => f.value)); const hi = Math.max(...s.map(f => f.value));
     if (m && hi / lo > 1.6) return median([...s.map(f => f.value), m]);
@@ -140,11 +141,24 @@ async function main() {
     if (sold.length === 1 && state.fair_value) {
       const t1 = Number(row.bl_new_qty) >= 5 && Number(row.bl_new_value) > 0 ? Number(row.bl_new_value) : null;
       if (t1) {
-        const key = sold[0].sources.includes('pricecharting') ? 'lone_pricecharting' : sold[0].sources.includes('brickowl_history') ? 'lone_brickowl' : 'lone_other';
-        const a = lone[key] ||= { n: 0, hit: 0, logErr: 0, bias: 0, sq: 0 };
-        const e = Math.log(state.fair_value / t1);
-        a.n++; a.logErr += Math.abs(e); a.bias += e; a.sq += e * e;
-        if (state.fair_value >= t1 * 0.8 && state.fair_value <= t1 * 1.25) a.hit++;
+        const key = sold[0].sources.includes('pricecharting') ? 'lone_pc' : sold[0].sources.includes('brickowl_history') ? 'lone_bo' : 'lone_other';
+        const m1 = Number(row.model_value) > 0 ? Number(row.model_value) : null;
+        const ag = new Date().getUTCFullYear() - Number(row.year);
+        const agKey = ag <= 3 ? '0-3' : ag <= 10 ? '4-10' : '11+';
+        const v0 = state.fair_value;
+        const variants: Record<string, number> = { as_is: v0 };
+        if (m1) {
+          variants.model = m1;
+          variants.geo_with_model = Math.sqrt(v0 * m1);
+          variants.geo_if_1_6x = spread(v0, m1) > 1.6 ? Math.sqrt(v0 * m1) : v0;
+          variants.geo_if_2x = spread(v0, m1) > 2 ? Math.sqrt(v0 * m1) : v0;
+        }
+        for (const [vn, v] of Object.entries(variants)) for (const k2 of [`${key} ${vn}`, `${key}[${agKey}] ${vn}`]) {
+          const a = lone[k2] ||= { n: 0, hit: 0, logErr: 0, bias: 0, sq: 0 };
+          const e = Math.log(v / t1);
+          a.n++; a.logErr += Math.abs(e); a.bias += e; a.sq += e * e;
+          if (v >= t1 * 0.8 && v <= t1 * 1.25) a.hit++;
+        }
       }
     }
     if (sold.length < 2 || !state.fair_value) continue;
@@ -179,9 +193,9 @@ async function main() {
   console.log(`Of those, with a stored BrickLink NEW sold guide (>=5 lots) as truth: ${truthN}`);
   console.log('Headlines that would move by >2%:', JSON.stringify(live.changed));
   console.log('\n== Lone sold family (info): within band | mean |log err| | bias | sd ==');
-  for (const [k, a] of Object.entries(lone)) {
+  for (const [k, a] of Object.entries(lone).sort(([x], [y]) => x.localeCompare(y))) {
     const sd = Math.sqrt(Math.max(0, a.sq / a.n - (a.bias / a.n) ** 2));
-    console.log(`${k.padEnd(24)} n=${a.n} ${(100 * a.hit / a.n).toFixed(1)}%  ${(a.logErr / a.n).toFixed(3)}  ${(a.bias / a.n).toFixed(3)}  sd ${sd.toFixed(3)}`);
+    console.log(`${k.padEnd(34)} n=${a.n} ${(100 * a.hit / a.n).toFixed(1)}%  ${(a.logErr / a.n).toFixed(3)}  ${(a.bias / a.n).toFixed(3)}  sd ${sd.toFixed(3)}`);
   }
   for (const s of segs) {
     console.log(`\n== ${s} (n=${table.current[s].n}) : within -20%/+25% | mean |log err| | median-ish bias (mean log) ==`);
