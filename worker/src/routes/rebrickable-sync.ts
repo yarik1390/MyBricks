@@ -3,6 +3,7 @@ import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { preserveLegacySale } from '../lib/realized-sales';
 import { syncCopiesToQuantity } from '../lib/holding-copies';
+import { isEdgeRefusal } from '../lib/http';
 
 // Rebrickable collection sync (mounted at /api/rebrickable).
 //
@@ -22,6 +23,12 @@ export const EXPORT_BATCH = 40;
 const keyHeader = (env: Env) => ({ Authorization: `key ${env.REBRICKABLE_API_KEY}`, Accept: 'application/json' });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Rebrickable's firewall answers Worker traffic with an HTML "Request blocked"
+// 403 (2027-01). That is an outage on their side, not a dead connection, so
+// don't tell the user to reconnect or that their password is wrong.
+export const REBRICKABLE_BLOCKED =
+  'Rebrickable is not accepting connections from BricksVault right now. Nothing was changed. Try again later.';
+
 async function userToken(env: Env, userId: string): Promise<string | null> {
   const row = await env.DB.prepare('SELECT rebrickable_user_token FROM user_prefs WHERE user_id = ?')
     .bind(userId).first<{ rebrickable_user_token: string | null }>().catch(() => null);
@@ -34,6 +41,7 @@ export async function fetchRebrickableSets(env: Env, token: string): Promise<Map
   let url: string | null = `${API}/users/${encodeURIComponent(token)}/sets/?page_size=1000`;
   for (let page = 0; url && page < 20; page++) {
     const resp: Response = await fetch(url, { headers: keyHeader(env) });
+    if (isEdgeRefusal(resp)) return { error: REBRICKABLE_BLOCKED, status: 503 };
     if (resp.status === 401 || resp.status === 403 || resp.status === 404) return { error: 'Rebrickable no longer accepts this connection. Connect again.', status: 401 };
     if (!resp.ok) return { error: `Rebrickable error ${resp.status}`, status: 502 };
     const data = await resp.json() as { next?: string | null; results?: Array<{ quantity?: number; set?: { set_num?: string } }> };
@@ -57,6 +65,7 @@ app.post('/login', async (c) => {
       headers: { ...keyHeader(c.env), 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ username, password }).toString(),
     });
+    if (isEdgeRefusal(resp)) return c.json({ error: REBRICKABLE_BLOCKED }, 503);
     const data = await resp.json().catch(() => ({})) as { user_token?: string; detail?: string };
     if (!resp.ok || !data.user_token) {
       return c.json({ error: resp.status === 400 || resp.status === 401 ? 'Login failed. Check your username and password.' : `Rebrickable error ${resp.status}` },
@@ -85,7 +94,7 @@ app.post('/import', async (c) => {
   const token = await userToken(c.env, userId);
   if (!token) return c.json({ error: 'Rebrickable account not connected' }, 400);
   const sets = await fetchRebrickableSets(c.env, token);
-  if (!(sets instanceof Map)) return c.json({ error: sets.error }, sets.status as 401 | 502);
+  if (!(sets instanceof Map)) return c.json({ error: sets.error }, sets.status as 401 | 502 | 503);
 
   const nums = [...sets.keys()];
   const known = new Set<string>();
@@ -126,7 +135,7 @@ app.post('/export', async (c) => {
   const token = await userToken(c.env, userId);
   if (!token) return c.json({ error: 'Rebrickable account not connected' }, 400);
   const theirs = await fetchRebrickableSets(c.env, token);
-  if (!(theirs instanceof Map)) return c.json({ error: theirs.error }, theirs.status as 401 | 502);
+  if (!(theirs instanceof Map)) return c.json({ error: theirs.error }, theirs.status as 401 | 502 | 503);
 
   const { results } = await c.env.DB.prepare(
     'SELECT set_num, COALESCE(quantity, 1) AS quantity FROM user_collection WHERE user_id = ? AND deleted_at IS NULL ORDER BY set_num',
@@ -143,6 +152,7 @@ app.post('/export', async (c) => {
       body: new URLSearchParams({ set_num: r.set_num, quantity: String(Math.max(1, r.quantity)) }).toString(),
     }).catch(() => null);
     if (resp?.status === 429) { limited = true; break; }
+    if (resp && isEdgeRefusal(resp)) return c.json({ error: REBRICKABLE_BLOCKED, sent }, 503);
     if (resp?.ok) sent++; else failed++;
   }
   return c.json({ ok: true, sent, failed, remaining: Math.max(0, missing.length - sent - failed), limited, total_missing: missing.length });
