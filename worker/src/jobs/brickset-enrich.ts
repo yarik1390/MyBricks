@@ -344,6 +344,13 @@ export async function runBricksetEnrich(env: Env, options: { limit?: number; bud
        hasBrightData ? null : 'Bright Data off', lastBricksetApiError ? `Brickset API: ${lastBricksetApiError}` : null]
       .filter(Boolean).join('; ')
     : undefined;
+  // A few sets failing in a run that did update others is retried an hour
+  // later (error cooldown), not a broken job: it is reported as `partial`
+  // so Admin does not stay red (2027-01-01 09:00: updated 19, one API
+  // timeout, marked failed).
+  if (updated > 0 && failed > 0) {
+    return { processed, updated, partial: failed, failed: 0, no_data, deferred, limit: effLimit };
+  }
   return { processed, updated, failed, no_data, deferred, limit: effLimit, ...(reason ? { reason } : {}) };
 }
 
