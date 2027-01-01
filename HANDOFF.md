@@ -31,8 +31,8 @@ notes in this file.
 
 ## Live state (update after each merge)
 
-- Live web version: **v682** (`https://bricksvault.app/sw.js`), Android
-  versionName follows it (1.0.681). Last merge: #292.
+- Live web version: **v683** (`https://bricksvault.app/sw.js`), Android
+  versionName follows it (1.0.683). Last merge: #297.
 - Price accuracy (#275): weekly `price-accuracy` report Sun 05:00 UTC in
   Admin > Pricing, table `price_accuracy_reports`, flags to ops Discord.
 - Price age (#274): v3 states carry `evidence_at` (set_valuation_state column);
@@ -78,6 +78,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #297 (v683): Scan is the raised centre button of the bottom bar (opens the barcode camera); no floating button on Vault/Minifigs.
 - #290 (2027-01-01, worker only): Rebrickable's firewall refuses api/v3 from Workers, so set parts, set minifigs and minifig details come from the download files. `rebrickable-inventories` (hourly :55, 7 HEADs when unchanged) streams `inventory_parts.csv.gz` into `rb_set_inventories` (JSON per set, hash-compared, 6,000 sets/run, resumable) + `rb_parts`/`rb_colors`/`rb_part_images`; `/api/sets/:num/parts` reads it and copies into `set_parts` on first open. Search/lookup/import no longer call the API; catalog imports run daily. Alternates (MOCs) still need the API. Check with `pricing-check` mode `sql`, file `rebrickable-inventories.sql`.
 - #293 (v682): sold families blend by geometric mean (PriceCharting no longer decides alone; backtest 57.5% -> 71.4% within band vs stored BrickLink); no formula/AI estimates on Gear/Books; brickowl-reblend keys v2 full pass; Pricing check modes `blend` and `sql` (encrypted).
 - #292 (v681): pre-launch UI polish: admin tab badge, clipped labels at 360px (set bar, Insights, Sales, uk status), dark-mode yellow link buttons, scan tiles, Wrapped shows last year in January.
