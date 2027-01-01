@@ -3,10 +3,13 @@ import { test, expect } from './fixtures.mjs';
 test.use({ viewport: { width: 390, height: 844 } });
 test('collector navigation, permanent search, one-tap scan, and room entry', async ({ page }) => {
   await page.goto('/#/');
+  // Scan is the raised middle button of the bottom bar; no floating button covers the list.
   const fab = page.locator('#bvFab');
-  await expect(fab).toBeVisible();
-  await expect(fab).toHaveAccessibleName('Scan to add');
-  await expect(page.locator('#nav .nav-tab:visible')).toHaveCount(4);
+  await expect(fab).toBeHidden();
+  const scan = page.locator('#nav .bv-nav-scan');
+  await expect(scan).toBeVisible();
+  await expect(scan).toHaveAccessibleName('Scan');
+  await expect(page.locator('#nav .nav-tab:visible')).toHaveCount(5);
   await expect(page.locator('#nav [aria-current="page"]')).toHaveAttribute('data-route', '/');
   await expect(page.locator('#advisorFab')).toBeHidden();
   // Search lives behind the top-bar icon and filters the list in place.
@@ -18,8 +21,8 @@ test('collector navigation, permanent search, one-tap scan, and room entry', asy
   await page.locator('#clearVaultSearch').click();
   await expect(page.locator('#setList .bv-setrow')).toHaveCount(1);
   await page.locator('#portfolioSearch').blur();
-  // One primary action, one tap: the FAB opens the camera directly.
-  await fab.click();
+  // One primary action, one tap: the bar's Scan button opens the camera directly.
+  await scan.click();
   await expect(page.locator('#scanOverlay')).toHaveClass(/open/);
   await expect(fab).toBeHidden();
   await page.locator('#scanCloseBtn').click();
@@ -45,7 +48,8 @@ test('collector navigation, permanent search, one-tap scan, and room entry', asy
   await expect(fab).toBeHidden();
   await page.locator('#nav [data-route="/"]').click();
   await expect(page.locator('#setList .bv-setrow')).toBeVisible();
-  await expect(fab).toBeVisible();
+  await expect(scan).toBeVisible();
+  await expect(fab).toBeHidden();
   await page.screenshot({ path: 'audit/collector-vault-mobile.png' });
   await page.locator('[data-vault-view="room"]').click();
   await expect(page.locator('#roomStage')).toBeAttached();
@@ -75,10 +79,10 @@ test('pinned collection returns from Vault and filters retain their context', as
 test('dark theme and large text retain usable navigation', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('bv_theme', 'dark'));
   await page.goto('/#/');
-  await expect(page.locator('#bvFab')).toBeVisible();
+  await expect(page.locator('#nav .bv-nav-scan')).toBeVisible();
   await expect(page.locator('#setList .bv-setrow')).toBeVisible();
   await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
-  await expect(page.locator('#nav .nav-tab:visible')).toHaveCount(4);
+  await expect(page.locator('#nav .nav-tab:visible')).toHaveCount(5);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.screenshot({ path: 'audit/collector-dark-mobile.png' });
 });
@@ -86,8 +90,8 @@ test('dark theme and large text retain usable navigation', async ({ page }) => {
 test('the advisor button returns wherever no other floating action is shown', async ({ page }) => {
   await page.goto('/#/');
   const advisor = page.locator('#advisorFab');
-  // Vault has the Scan FAB, so the advisor steps aside…
-  await expect(page.locator('#bvFab')).toBeVisible();
+  // The Vault shows no floating button at all (nothing may cover its prices)…
+  await expect(page.locator('#bvFab')).toBeHidden();
   await expect(advisor).toBeHidden();
   // …and comes back on routes without one.
   for (const route of ['#/leaderboard', '#/build', '#/u/tester']) {

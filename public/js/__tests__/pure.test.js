@@ -1398,12 +1398,14 @@ describe('routeMetaFor', () => {
     assert.equal(routeMetaFor('/pile').nav, '/pile');
   });
 
-  it('shows the Scan FAB on collection roots, not over Discover cards', async () => {
+  it('shows no floating Scan button: Scan lives in the bottom bar', async () => {
     const { routeMetaFor } = await import('../route-meta.js');
-    assert.equal(routeMetaFor('/').scanFab, true);
+    assert.equal(routeMetaFor('/').scanFab, false);
+    assert.equal(routeMetaFor('/').fab, false);
+    assert.equal(routeMetaFor('/minifigs').fab, false);
     assert.equal(routeMetaFor('/add').scanFab, false);
     assert.equal(routeMetaFor('/add').fab, false);
-    assert.equal(routeMetaFor('/minifigs').scanFab, true);
+    assert.equal(routeMetaFor('/minifigs').scanFab, false);
     assert.equal(routeMetaFor('/set/10300-1').scanFab, false);
     assert.equal(routeMetaFor('/me').scanFab, false);
     assert.equal(routeMetaFor('/pile').scanFab, false);
@@ -1416,7 +1418,7 @@ describe('routeMetaFor', () => {
     assert.equal(routeMetaFor('/me/admin').fab, false);
     assert.equal(routeMetaFor('/me/data').fab, false);
     assert.equal(routeMetaFor('/me/integrations').fab, false);
-    assert.equal(routeMetaFor('/').fab, true);
+    assert.equal(routeMetaFor('/').fab, false); // nothing floats over Vault prices
     assert.equal(routeMetaFor('/build').fab, true);
   });
 

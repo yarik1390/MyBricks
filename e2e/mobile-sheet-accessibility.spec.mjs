@@ -28,12 +28,12 @@ test('sheets name and focus each step and return focus to their trigger', async 
 
 test('replacing a sheet preserves scroll and loading content retains focus', async ({ page }) => {
   await page.goto('/#/');
-  await expect(page.locator('#bvFab')).toBeVisible();
+  await expect(page.locator('#nav .bv-nav-scan')).toBeVisible();
   await page.evaluate(async () => {
     document.body.style.minHeight = '2400px';
     window.scrollTo(0, 300);
     const { showSheet } = await import('/js/components/sheet.js');
-    document.querySelector('#bvFab').focus({ preventScroll: true });
+    document.querySelector('#nav .bv-nav-scan').focus({ preventScroll: true });
     showSheet('<h2>First step</h2><button>Next</button>');
     showSheet('<h2>Second step</h2><button>Save</button>');
   });

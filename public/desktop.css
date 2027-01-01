@@ -43,6 +43,9 @@
   body.collector-ui #nav .nav-tab.active .nav-icon { background: none; color: inherit; animation: none; }
   body.collector-ui #nav .nav-tab.active .nav-label { font-weight: 700; }
   body.collector-ui #nav .nav-badge { top: -6px; right: -10px; }
+  /* In the sidebar Scan is an ordinary row with its icon, not a raised button. */
+  body.collector-ui #nav .bv-nav-scan .scan-orb { width: 24px; height: 24px; margin: 0; border-radius: 0; background: none; color: inherit; box-shadow: none; }
+  body.collector-ui #nav .bv-nav-scan:active .scan-orb { transform: none; }
   body.collector-ui #nav .nav-tab.active .nav-badge { display: flex; background: var(--bv-on-acc); color: var(--bv-acc); }
 
   body.collector-ui .bv-side { display: flex; flex-direction: column; gap: 2px; }

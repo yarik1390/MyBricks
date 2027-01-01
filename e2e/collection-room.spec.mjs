@@ -561,21 +561,22 @@ test('a single holding is visible from the entrance and has no more-results butt
   expect(display).toBe('none');
 });
 
-test('Scan FAB floats above the navigation and never covers the last row', async ({ page }) => {
+test('Scan sits in the bottom bar and its raised button never covers the last row', async ({ page }) => {
   await stubRoom(page);
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto('/#/');
-  const fab = page.locator('#bvFab');
-  await expect(fab).toBeVisible();
-  // The extended FAB sits 16dp above the bottom bar, right-aligned.
+  // No floating button over the Vault: Scan is the bar's raised middle button.
+  await expect(page.locator('#bvFab')).toBeHidden();
+  const orb = page.locator('#nav .bv-nav-scan .scan-orb');
+  await expect(orb).toBeVisible();
   const navBox = await page.locator('#nav').boundingBox();
-  const fabBox = await fab.boundingBox();
-  expect(fabBox.y + fabBox.height).toBeLessThanOrEqual(navBox.y - 8);
-  expect(fabBox.height).toBeGreaterThanOrEqual(48);
-  // At the end of the page the last interactive element clears the FAB. The
+  const orbBox = await orb.boundingBox();
+  expect(orbBox.height).toBeGreaterThanOrEqual(48);
+  expect(orbBox.y + orbBox.height).toBeLessThanOrEqual(navBox.y + navBox.height);
+  // At the end of the page the last interactive element clears the button. The
   // Vault mounts rows in frame slices and loads the next page as its sentinel
   // nears the viewport, so keep scrolling until the page stops growing:
-  // measuring earlier checks a mid-list row, which a floating FAB may overlap.
+  // measuring earlier checks a mid-list row.
   let lastHeight = -1;
   await expect.poll(async () => {
     const height = await page.evaluate(() => {
@@ -587,7 +588,7 @@ test('Scan FAB floats above the navigation and never covers the last row', async
     return settled;
   }, { intervals: [250] }).toBe(true);
   const covered = await page.evaluate(() => {
-    const fabRect = document.getElementById('bvFab').getBoundingClientRect();
+    const fabRect = document.querySelector('#nav .bv-nav-scan .scan-orb').getBoundingClientRect();
     const items = [...document.querySelectorAll('#root a, #root button')].filter(el => {
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight;
