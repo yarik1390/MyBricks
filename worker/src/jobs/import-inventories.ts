@@ -27,7 +27,7 @@
 import type { Env } from '../types';
 import { fetchTracked } from '../lib/http';
 import { withD1Retry } from '../lib/d1-retry';
-import { parseCSV, fetchGzip } from './import-catalog';
+import { fetchGzip } from './import-catalog';
 
 const CDN = 'https://cdn.rebrickable.com/media/downloads';
 export const PART_IMG_PREFIX = 'https://cdn.rebrickable.com/media/parts/';
@@ -36,7 +36,11 @@ const FILES = ['inventories', 'inventory_parts', 'inventory_minifigs', 'parts', 
 
 /** Changed sets written per run. Each set is ~4 statements; 100 statements per
  *  batch keeps one run to ~250 D1 round trips. */
-export const DEFAULT_SET_CAP = 6000;
+export const DEFAULT_SET_CAP = 3000;
+/** Stop writing after this long and let the next run continue. The first
+ *  production run (2027-01-01 11:55) died after ~2,800 sets without recording
+ *  why; a time budget ends a pass cleanly whatever D1's write speed is. */
+export const DEFAULT_BUDGET_MS = 7 * 60_000;
 
 export interface InventoryImportResult {
   skipped?: 'unchanged';
@@ -48,6 +52,7 @@ export interface InventoryImportResult {
   colors: number;
   figs_updated: number;
   complete: boolean;
+  stopped_early?: boolean;
 }
 
 /** 53-bit string hash (cyrb53). Only compares our own blobs run to run. */
@@ -61,6 +66,70 @@ export function hashString(str: string): string {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/** One CSV line into fields. Slices instead of building each field a
+ *  character at a time (import-catalog's parser): those per-character string
+ *  pieces took tens of MB for parts.csv and, with the rest, pushed the first
+ *  production run past the Worker's 128 MB. */
+export function splitCsvLine(line: string): string[] {
+  if (line.indexOf('"') === -1) return line.split(',').map((v) => v.trim());
+  const out: string[] = [];
+  let i = 0;
+  const n = line.length;
+  while (i <= n) {
+    if (line[i] === '"') {
+      let val = '';
+      let j = i + 1;
+      while (j < n) {
+        const q = line.indexOf('"', j);
+        if (q === -1) { val += line.slice(j); j = n; break; }
+        val += line.slice(j, q);
+        if (line[q + 1] === '"') { val += '"'; j = q + 2; continue; }
+        j = q + 1;
+        break;
+      }
+      const comma = line.indexOf(',', j);
+      out.push(val.trim());
+      if (comma === -1) break;
+      i = comma + 1;
+    } else {
+      const comma = line.indexOf(',', i);
+      if (comma === -1) { out.push(line.slice(i).trim()); break; }
+      out.push(line.slice(i, comma).trim());
+      i = comma + 1;
+    }
+  }
+  return out;
+}
+
+/** Rows of a small CSV file as objects keyed by the header. */
+export function parseCsvRows(text: string): Record<string, string | null>[] {
+  const lines = text.split('\n');
+  const headers = splitCsvLine(lines[0].replace(/\r$/, ''));
+  const rows: Record<string, string | null>[] = [];
+  for (let k = 1; k < lines.length; k++) {
+    const line = lines[k].replace(/\r$/, '');
+    if (!line) continue;
+    const vals = splitCsvLine(line);
+    const row: Record<string, string | null> = {};
+    for (let h = 0; h < headers.length; h++) row[headers[h]] = vals[h] ?? null;
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Numeric form of hashString, for compact in-memory key sets. */
+export function hashNumber(str: string): number {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 }
 
 /** Store the part photo as a path after the CDN prefix (halves the table). */
@@ -190,30 +259,29 @@ export async function readInventoryParts(db: D1Database, setNum: string) {
 }
 
 async function loadSmallFiles(env: Env, db: D1Database) {
-  const [colorsText, partsText, figsText, setsText, invText, invFigsText] = await Promise.all([
-    fetchGzip(`${CDN}/colors.csv.gz`, env),
-    fetchGzip(`${CDN}/parts.csv.gz`, env),
-    fetchGzip(`${CDN}/minifigs.csv.gz`, env),
-    fetchGzip(`${CDN}/sets.csv.gz`, env),
-    fetchGzip(`${CDN}/inventories.csv.gz`, env),
-    fetchGzip(`${CDN}/inventory_minifigs.csv.gz`, env),
-  ]);
+  // One file at a time, so only one file's text is held at once.
+  const load = async (name: string) => parseCsvRows(await fetchGzip(`${CDN}/${name}.csv.gz`, env));
 
-  const colors = parseCSV(colorsText).filter((c) => c.id != null && c.name);
+  const colors = (await load('colors')).filter((c) => c.id != null && c.name);
   await runInBatches(db, upsertChanged(db, 'rb_colors', ['id', 'name', 'rgb', 'is_trans'], ['id'],
     colors.map((c) => [Number(c.id), c.name, c.rgb || null, c.is_trans === 'True' || c.is_trans === 't' ? 1 : 0])));
 
-  const parts = parseCSV(partsText).filter((p) => p.part_num && p.name);
-  await runInBatches(db, upsertChanged(db, 'rb_parts', ['part_num', 'name'], ['part_num'],
-    parts.map((p) => [p.part_num, p.name])));
+  let partCount = 0;
+  {
+    const partRows = (await load('parts')).filter((p) => p.part_num && p.name).map((p) => [p.part_num, p.name]);
+    partCount = partRows.length;
+    for (let i = 0; i < partRows.length; i += 4500) {
+      await runInBatches(db, upsertChanged(db, 'rb_parts', ['part_num', 'name'], ['part_num'], partRows.slice(i, i + 4500)));
+    }
+  }
 
   const setYear = new Map<string, number>();
-  for (const s of parseCSV(setsText)) {
+  for (const s of await load('sets')) {
     const y = parseInt(s.year || '', 10);
     if (s.set_num && Number.isFinite(y)) setYear.set(s.set_num, y);
   }
   const figInfo = new Map<string, { name: string; num_parts: number | null; img: string | null }>();
-  for (const f of parseCSV(figsText)) {
+  for (const f of await load('minifigs')) {
     if (!f.fig_num) continue;
     const np = parseInt(f.num_parts || '', 10);
     figInfo.set(f.fig_num, {
@@ -225,7 +293,7 @@ async function loadSmallFiles(env: Env, db: D1Database) {
 
   // --- Newest inventory version of every set ---------------------------------
   const latest = new Map<string, { version: number; id: string }>();
-  for (const r of parseCSV(invText)) {
+  for (const r of await load('inventories')) {
     if (!r.id || !r.set_num || r.set_num.startsWith('fig-')) continue;
     const v = parseInt(r.version || '1', 10) || 1;
     const cur = latest.get(r.set_num);
@@ -237,7 +305,7 @@ async function loadSmallFiles(env: Env, db: D1Database) {
   // Minifigs per set inventory, plus per-figure set counts and first year.
   const figsByInv = new Map<string, Array<[string, number]>>();
   const figSets = new Map<string, { sets: Set<string>; year: number | null }>();
-  for (const r of parseCSV(invFigsText)) {
+  for (const r of await load('inventory_minifigs')) {
     const setNum = r.inventory_id ? setByInv.get(r.inventory_id) : undefined;
     if (!setNum || !r.fig_num) continue;
     const qty = parseInt(r.quantity || '1', 10) || 1;
@@ -277,12 +345,12 @@ async function loadSmallFiles(env: Env, db: D1Database) {
     for (const r of res) figsUpdated += Number(r.meta?.changes ?? 0);
   }
 
-  return { setByInv, figsByInv, figInfo, parts: parts.length, colors: colors.length, figsUpdated };
+  return { setByInv, figsByInv, figInfo, parts: partCount, colors: colors.length, figsUpdated };
 }
 
 export async function runImportInventories(
   env: Env,
-  opts: { force?: boolean; setCap?: number } = {},
+  opts: { force?: boolean; setCap?: number; budgetMs?: number; now?: () => number } = {},
 ): Promise<InventoryImportResult> {
   const db = env.DB;
   const empty: InventoryImportResult = {
@@ -292,6 +360,9 @@ export async function runImportInventories(
   if (!version) throw new Error('Rebrickable download files unavailable');
   if (!opts.force && version === await readSetting(db, VERSION_KEY)) return { ...empty, skipped: 'unchanged' };
   const setCap = opts.setCap ?? DEFAULT_SET_CAP;
+  const now = opts.now ?? Date.now;
+  const deadline = now() + (opts.budgetMs ?? DEFAULT_BUDGET_MS);
+  let stoppedEarly = false;
 
   // --- Small files, parsed in a helper so their text can be collected -------
   // before the big stream starts (a Worker has 128 MB).
@@ -328,7 +399,8 @@ export async function runImportInventories(
     const figsJson = JSON.stringify(figs);
     const hash = hashString(`${partsJson}|${figsJson}`);
     if (storedHash.get(setNum) === hash) return;
-    if (setsWritten >= setCap) { remaining++; return; }
+    if (!stoppedEarly && now() > deadline) stoppedEarly = true;
+    if (stoppedEarly || setsWritten >= setCap) { remaining++; return; }
     setsWritten++;
     pending.push(db.prepare(`INSERT INTO rb_set_inventories (set_num, parts, figs, hash, updated_at)
         VALUES (?, ?, ?, ?, datetime('now'))
@@ -352,7 +424,7 @@ export async function runImportInventories(
   // --- Stream inventory_parts (sorted by inventory_id) -----------------------
   // Part photos are written as they are found (one per part + color); only
   // the keys stay in memory.
-  const imageKeys = new Set<string>();
+  const imageKeys = new Set<number>();
   let imageBuf: unknown[][] = [];
   let imageCount = 0;
   const flushImages = async (force = false) => {
@@ -386,13 +458,14 @@ export async function runImportInventories(
       if (curInv !== null) { doneInv.add(curInv); await handleSet(curInv, cur); }
       curInv = inv;
       cur = [];
+      if (stoppedEarly) break; // out of time: the next run continues
     }
     if (!setByInv.has(inv)) continue;
     const part = f[idx.part];
     const color = parseInt(f[idx.color], 10) || 0;
     const spare = f[idx.spare] === 'True' || f[idx.spare] === 't' ? 1 : 0;
     cur.push([part, color, parseInt(f[idx.qty], 10) || 1, spare]);
-    const key = `${part}\u0000${color}`;
+    const key = hashNumber(`${part}\u0000${color}`);
     if (idx.img >= 0 && !imageKeys.has(key)) {
       const img = compactImg(f[idx.img]);
       if (img) {
@@ -405,10 +478,14 @@ export async function runImportInventories(
       }
     }
   }
-  if (curInv !== null) { doneInv.add(curInv); await handleSet(curInv, cur); }
-  // Sets with minifigures but no parts rows (e.g. a figure pack).
-  for (const invId of setByInv.keys()) {
-    if (!doneInv.has(invId) && figsByInv.has(invId)) await handleSet(invId, []);
+  if (stoppedEarly) {
+    await partsResp.body?.cancel().catch(() => {});
+  } else {
+    if (curInv !== null) { doneInv.add(curInv); await handleSet(curInv, cur); }
+    // Sets with minifigures but no parts rows (e.g. a figure pack).
+    for (const invId of setByInv.keys()) {
+      if (!doneInv.has(invId) && figsByInv.has(invId)) await handleSet(invId, []);
+    }
   }
   await flush(true);
 
@@ -418,10 +495,11 @@ export async function runImportInventories(
   // (after names and photos are in place).
   await runInBatches(db, toMaterialize.flatMap((setNum) => materializeSetPartsStmts(db, setNum)));
 
-  const complete = remaining === 0;
+  const complete = remaining === 0 && !stoppedEarly;
   if (complete) await writeSetting(db, VERSION_KEY, version);
   return {
     sets_seen: setsSeen, sets_written: setsWritten, remaining, parts: small.parts,
     images: imageCount, colors: small.colors, figs_updated: small.figsUpdated, complete,
+    ...(stoppedEarly ? { stopped_early: true } : {}),
   };
 }
