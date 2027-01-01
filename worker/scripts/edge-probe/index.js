@@ -20,7 +20,7 @@ export default {
           const title = (text.match(/<title[^>]*>([^<]*)/i) || [])[1] || '';
           out.push({ url: u.replace('https://', ''), ua: ua ? 'set' : 'none', status: r.status, ms: Date.now() - t,
             server: r.headers.get('server'), cfMitigated: r.headers.get('cf-mitigated'), title: title.trim(),
-            body: title ? text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400) : text.slice(0, 80) });
+            body: title ? '' : text.slice(0, 80) });
         } catch (e) { out.push({ url: u, error: String(e) }); }
       }
     }
