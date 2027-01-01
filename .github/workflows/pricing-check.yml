@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "ebay-ask (D1 reads only), blend (D1 reads only), sql (encrypted report), bricklink (one BrickLink request) brickset (job runs + key status) or rebrickable-edge"
+        description: "ebay-ask (D1 reads only), blend (D1 reads only), sql (encrypted report), bricklink (one BrickLink request) brickset (job runs + key status), rebrickable-edge or cron-outcomes (how recent scheduled runs of the API Worker ended)"
         required: true
         default: ebay-ask
       sql_file:
@@ -78,6 +78,18 @@ jobs:
           for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:8799/ && break; sleep 2; done
           curl -s http://127.0.0.1:8799/ | sed "s/$RB/***/g" | jq . || tail -30 "$RUNNER_TEMP/wr.log"
           rm -f .dev.vars
+
+      - name: Scheduled-run outcomes of the API Worker (Cloudflare analytics, read-only)
+        if: inputs.mode == 'cron-outcomes'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          SINCE=$(date -u -d '-6 hours' +%Y-%m-%dT%H:%M:%SZ)
+          Q='query($a:String!,$s:Time!){viewer{accounts(filter:{accountTag:$a}){workersInvocationsScheduled(limit:200,filter:{scriptName:"brickvault-api",datetime_geq:$s},orderBy:[datetime_DESC]){cron status datetime cpuTimeUs}}}}'
+          jq -n --arg q "$Q" --arg a "$CLOUDFLARE_ACCOUNT_ID" --arg s "$SINCE" '{query:$q,variables:{a:$a,s:$s}}' > "$RUNNER_TEMP/q.json"
+          curl -s https://api.cloudflare.com/client/v4/graphql -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/q.json" \
+            | jq '.errors // (.data.viewer.accounts[0].workersInvocationsScheduled | map({cron, status, datetime, cpu_ms: ((.cpuTimeUs // 0) / 1000 | floor)}))'
 
       - name: Sold-family blend backtest vs stored BrickLink (aggregates only)
         if: inputs.mode == 'blend'
