@@ -122,7 +122,7 @@ test.describe('anniversary', () => {
   });
 
   test('no banner on other days', async ({ page }) => {
-    await page.route('**/api/sets/75192-1*', route => route.fulfill({ json: { set: SET, entry: { id: 1, set_num: SET.set_num, quantity: 1, condition: 'sealed', purchase_price: 640, purchased_at: '2001-01-01' === new Date().toISOString().slice(0, 10) ? '2001-01-02' : '2001-01-01' } } }));
+    await page.route('**/api/sets/75192-1*', route => route.fulfill({ json: { set: SET, entry: { id: 1, set_num: SET.set_num, quantity: 1, condition: 'sealed', purchase_price: 640, purchased_at: new Date().toISOString().slice(5, 10) === '01-01' ? '2001-01-02' : '2001-01-01' } } }));
     await page.goto('/#/set/75192-1');
     await expect(page.locator('#addBtn, #sellBtn').first()).toBeAttached();
     await expect(page.locator('#annivBanner')).toHaveCount(0);
