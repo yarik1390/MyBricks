@@ -49,6 +49,15 @@ describe('provider edge refusal (BrickLink offline)', () => {
     expect(resp.status).toBe(403);
     expect((await health('exa')).last_error).toBe('HTTP 403');
   });
+
+  it('records a firewall "blocked" web page as a firewall block, not a key problem', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<!doctype html><title>Request blocked | Rebrickable</title>', {
+      status: 403, headers: { 'content-type': 'text/html; charset=utf-8' },
+    })));
+    const resp = await fetchTracked(env, 'rebrickable', 'https://rebrickable.com/api/v3/lego/sets/', {}, { retries: 0 });
+    expect(resp.status).toBe(403);
+    expect((await health('rebrickable')).last_error).toMatch(/^Firewall block: rebrickable\.com/);
+  });
 });
 
 describe('AI Gateway refusal falls back to the provider', () => {

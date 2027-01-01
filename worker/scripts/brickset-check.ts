@@ -37,7 +37,7 @@ async function main() {
   console.log('\n== api_quota brickset (last 10 days)');
   for (const r of await d1(dbId, `SELECT day, used, cap FROM api_quota WHERE service='brickset' ORDER BY day DESC LIMIT 10`)) console.log(JSON.stringify(r));
   console.log('\n== integration_health');
-  for (const r of await d1(dbId, `SELECT * FROM integration_health WHERE service LIKE '%brickset%' OR service LIKE '%rebrickable%' OR service IN ('firecrawl','brightdata','zenrows','decodo')`)) console.log(scrub(JSON.stringify(r)));
+  for (const r of await d1(dbId, `SELECT * FROM integration_health WHERE service LIKE '%brickset%' OR service LIKE '%rebrickable%' OR service='brickinsights' OR service IN ('firecrawl','brightdata','zenrows','decodo')`)) console.log(scrub(JSON.stringify(r)));
   console.log('\n== source_config');
   for (const r of await d1(dbId, `SELECT key, substr(value,1,600) AS v FROM app_settings WHERE key IN ('source_config','brickset_barcode_cursor')`)) console.log(scrub(JSON.stringify(r)));
 

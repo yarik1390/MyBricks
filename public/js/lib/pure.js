@@ -834,6 +834,21 @@ export function classifyProviderHealth(row = {}) {
       action: row.recommended_action || row.recommendedAction || "Wait for the daily quota to reset or reduce batch size.",
     };
   }
+  // The provider's firewall refuses our server (a "blocked" web page): a block
+  // on their side, not missing access (Rebrickable, 2027-01-01).
+  if (latestFail && /firewall block/i.test(error)) {
+    return {
+      tone: "danger",
+      label: "Blocked by provider",
+      priority: 1,
+      actionable: true,
+      optional,
+      quotaLimited: false,
+      blocked: true,
+      ready: false,
+      action: row.recommended_action || row.recommendedAction || "The provider's firewall refuses our server. Contact the provider; the key is not the problem.",
+    };
+  }
   if (blocked) {
     return {
       tone: "danger",

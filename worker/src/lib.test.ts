@@ -33,7 +33,7 @@ describe('classifyHealth', () => {
     expect(classifyHealth({ ...row, last_ok_at: null })).toBe('down');
   });
 
-  it('reads one bare 403 after the key worked that day as ok, a named key error as degraded', () => {
+  it('keeps a 403 flagged and reads a site firewall block as down, not a key problem', () => {
     const row = {
       service: 'rebrickable',
       last_ok_at: '2026-12-31 13:00:28',
@@ -41,9 +41,8 @@ describe('classifyHealth', () => {
       last_error: 'HTTP 403',
       ok_count: 659, fail_count: 74, updated_at: '2027-01-01 01:58:16',
     };
-    expect(classifyHealth(row)).toBe('ok');
-    expect(classifyHealth({ ...row, last_ok_at: '2026-12-30 13:00:28' })).toBe('degraded');
-    expect(classifyHealth({ ...row, last_error: 'HTTP 401' })).toBe('degraded');
+    expect(classifyHealth(row)).toBe('degraded');
+    expect(classifyHealth({ ...row, last_error: 'Firewall block: rebrickable.com refuses requests from our server with a web page, not a key error' })).toBe('down');
   });
 
   it('treats a newer successful check as recovered even with old failures', () => {

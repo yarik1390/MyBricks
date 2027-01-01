@@ -354,8 +354,8 @@ function isCredentialOrAccessIssue(error?: string | null): boolean {
   return !!error && /(HTTP 401|HTTP 403|invalid[_ -]?client|invalid[_ -]?scope|access denied|insufficient permissions|not authorized|unauthorized|marketplace insights access)/i.test(error);
 }
 
-function isBareForbidden(error?: string | null): boolean {
-  return !!error && /^\s*HTTP 403\s*$/i.test(error);
+export function isFirewallBlock(error?: string | null): boolean {
+  return !!error && /firewall block/i.test(error);
 }
 
 function isWorkerCapacityIssue(error?: string | null): boolean {
@@ -410,13 +410,9 @@ export function classifyHealth(row: IntegrationHealthRow): 'ok' | 'degraded' | '
   const failAt = row.last_fail_at ? Date.parse(row.last_fail_at) : 0;
   if (failAt && failAt >= okAt) {
     const recentSuccess = !!okAt && failAt - okAt < 24 * 60 * 60 * 1000;
-    // A bare "HTTP 403" right after the same key worked is the site's firewall
-    // refusing one request, not a missing key: a revoked key answers every
-    // call, and APIs name it (Rebrickable: 401 "Invalid token"). One such 403
-    // on a user's set search put "Rebrickable needs access" on Admin with a
-    // key that worked before and after (2027-01-01). Still flagged once the
-    // key has not worked for a day.
-    if (isBareForbidden(row.last_error) && recentSuccess) return 'ok';
+    // A site firewall refusing our server: down until it answers again, and
+    // never read as a key problem (checked before the credential rule).
+    if (isFirewallBlock(row.last_error)) return 'down';
     // Credential/access problems always need a human → keep flagged as degraded.
     if (isCredentialOrAccessIssue(row.last_error)) return 'degraded';
     // A 429 or spent quota means the provider is up and refusing for budget
@@ -633,6 +629,8 @@ export async function getIntegrationDiagnostics(env: Env): Promise<IntegrationDi
       // Check quota BEFORE the generic "down" advice: telling someone to refresh
       // credentials over a rate limit sends them to rotate a working key and
       // discard whatever balance is left on it.
+      : (configured && row && status !== 'ok' && isFirewallBlock(row.last_error))
+        ? `${def.label}'s firewall refuses requests from our server (it answers with a "blocked" web page). The key is not the problem, so do not replace it. Only ${def.label} can allow our traffic again: contact their support. Features that need it fall back or wait meanwhile.`
       : (configured && row && status !== 'ok' && isCreditExhaustionIssue(row.last_error))
         ? 'Every key is out of paid credits. Top up the account (the daily health probe re-enables a topped-up key by itself) or turn this source off under Pricing sources. Other sources keep running meanwhile.'
       : (configured && row && status !== 'ok' && isCredentialOrAccessIssue(row.last_error) && AI_ROUTED_SERVICES.has(service))

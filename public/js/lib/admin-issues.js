@@ -30,9 +30,16 @@ function remedyFor(service) {
   return { href: '#/me/admin?hub=services', label: 'Open in Services' };
 }
 
+// The provider's firewall refusing our server (a "blocked" web page, not the
+// API): nothing to fix on our side and never a key problem (Rebrickable,
+// 2027-01-01).
+function isFirewallBlock(row) {
+  return /firewall block/i.test(typeof row.last_error === 'string' ? row.last_error : '');
+}
+
 function isAccessFailure(row) {
   if (row.configured === false || row.status === 'unconfigured') return true;
-  if (isProviderOffline(row)) return false;
+  if (isProviderOffline(row) || isFirewallBlock(row)) return false;
   const message = typeof row.last_error === 'string' ? row.last_error : '';
   return /\b(?:401|403)\b|unauthori[sz]ed|forbidden|invalid[_ -]?(?:client|key|token)|access denied|credential|permission/i.test(message);
 }
@@ -65,6 +72,9 @@ function isProviderOffline(row) {
 }
 
 function issueCopy(kind, label, row) {
+  if (kind === 'error' && isFirewallBlock(row)) {
+    return { title: `${label} is blocking our server`, detail: `Its firewall refuses every request from our server. The key is fine; only ${label} can allow us again, so contact their support.` };
+  }
   if ((kind === 'error' || kind === 'access' || kind === 'degraded') && isProviderOffline(row)) {
     return { title: `${label} is offline`, detail: 'The provider took its own service down. Nothing to fix here: jobs that need it pause and resume on their own when it is back.' };
   }

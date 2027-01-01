@@ -26,6 +26,7 @@ export const PROBED: Array<{ test: string; service: IntegrationName }> = [
   { test: 'opencodex', service: 'opencodex' },
   { test: 'firebase', service: 'firebase' },
   { test: 'resend', service: 'email' },
+  { test: 'rebrickable', service: 'rebrickable' },
 ];
 
 /**
