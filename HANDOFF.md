@@ -65,6 +65,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
+| Claude | claude/project-thread-ufadq0 | Pre-launch functions check: `routes/rebrickable-sync.ts` block message, API base switch to api.bricksvault.app (`scripts/set-api-base.mjs`, `scripts/resolve-api-base.sh`, deploy + Android workflow steps) | 2027-01-01 | working |
 | Claude | claude/project-thread-12uiww | Rebrickable download files replace per-set API calls: `jobs/import-inventories.ts` (new), `lib/rebrickable.ts`, `routes/sets.ts` (parts/minifigs/search/lookup), `routes/collection.ts` import, `routes/minifigs.ts`, schema rb_* tables, cron `55 * * * *` | 2027-01-01 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
