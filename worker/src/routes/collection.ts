@@ -1,7 +1,5 @@
 import { Hono, type Context } from 'hono';
 import { requireMember } from '../auth';
-import { formulaValuation } from '../lib/valuation';
-import { fetchTracked } from '../lib/http';
 import { enrichSetRecord, holdingValueForRollout, type HoldingValuationRow } from '../lib/market-sources';
 import { holdingBasisColumns } from '../lib/holding-basis';
 import { logEvent } from '../lib/analytics';
@@ -490,14 +488,9 @@ app.post('/import', async (c) => {
   const stmts: D1PreparedStatement[] = [];
   const validConds = ['new', 'used_good', 'used_acceptable', 'sealed'];
 
-  // Unknown sets fall back to a Rebrickable lookup, but that's an external
-  // subrequest PER ROW: a 500-row import of unknown sets used to fire 500
-  // serial fetches — blowing the Workers subrequest cap / 30s limit and
-  // failing the whole import opaquely. Cap the lookups per request and dedupe
-  // misses so duplicate rows of the same unknown set don't refetch.
-  const EXTERNAL_LOOKUP_CAP = 25;
-  let externalLookups = 0;
-  const externalMisses = new Set<string>();
+  // Unknown sets are reported, not looked up: the catalog is Rebrickable's
+  // whole daily sets file, so its API would not know them either (and its
+  // firewall refuses Workers since 2026-12-31).
 
   // One IN (...) query per 100 distinct set numbers instead of one per row.
   const known = new Set<string>();
@@ -515,39 +508,7 @@ app.post('/import', async (c) => {
     const set_num = String(row.set_num || '').trim();
     if (!set_num) { errors.push({ row, reason: 'missing set_num' }); continue; }
 
-    let catalog = known.has(set_num);
-    if (!catalog && externalMisses.has(set_num)) {
-      errors.push({ set_num, reason: 'set not in catalog' }); skipped++; continue;
-    }
-    if (!catalog && c.env.REBRICKABLE_API_KEY && externalLookups >= EXTERNAL_LOOKUP_CAP) {
-      errors.push({ set_num, reason: `unknown set — catalog lookup limit (${EXTERNAL_LOOKUP_CAP}) reached for this import; re-import the remaining rows to continue` });
-      skipped++; continue;
-    }
-    if (!catalog && c.env.REBRICKABLE_API_KEY) {
-      externalLookups++;
-      try {
-        const url = `https://rebrickable.com/api/v3/lego/sets/${encodeURIComponent(set_num)}/`;
-        const rb = await fetchTracked(c.env, 'rebrickable', url, { headers: { 'Authorization': `key ${c.env.REBRICKABLE_API_KEY}` } });
-        if (rb.ok) {
-          const s = await rb.json() as { set_num: string; name: string; year: number; num_parts: number; num_minifigs: number; set_img_url: string };
-          const vals = formulaValuation({ pieces: s.num_parts, year: s.year, retired: false, minifigs: s.num_minifigs || 0 });
-          await c.env.DB.prepare(`
-            INSERT INTO lego_sets (set_num,name,year,pieces,minifigs,image_url,retail_price,current_value,forecast_2y,forecast_5y,valuation_method,cached_at,source)
-            VALUES (?,?,?,?,?,?,?,?,?,?,'formula_bulk',datetime('now'),'rebrickable')
-            ON CONFLICT (set_num) DO UPDATE SET cached_at=datetime('now')
-          `).bind(s.set_num, s.name, s.year, s.num_parts, s.num_minifigs || 0, s.set_img_url,
-                  vals.retail_price, vals.current_value, vals.forecast_2y, vals.forecast_5y).run();
-          catalog = true;
-          known.add(set_num);
-        } else {
-          externalMisses.add(set_num);
-        }
-      } catch (e) {
-        externalMisses.add(set_num);
-        console.warn(`[import] Rebrickable fallback failed for ${set_num}:`, (e as Error).message);
-      }
-    }
-
+    const catalog = known.has(set_num);
     if (!catalog) { errors.push({ set_num, reason: 'set not in catalog' }); skipped++; continue; }
 
     const key = setKey(set_num);

@@ -64,8 +64,9 @@ export const PROCESS_REGISTRY: Record<string, ProcessInfo> = {
   'wishlist-alerts': { label: 'Alerts', description: 'Sends price-drop, value-spike, retiring-soon, buy-window and pre-order alerts.', schedule: 'Daily 08:00 UTC', group: 'Snapshots & Alerts' },
 
   // --- Catalog ---
-  'weekly-import-sets': { label: 'Import sets', description: 'Weekly Rebrickable catalog import for LEGO sets.', schedule: 'Weekly Sun 04:00 UTC', group: 'Catalog' },
-  'weekly-import-figs': { label: 'Import minifigs', description: 'Weekly Rebrickable catalog import for minifigures.', schedule: 'Weekly Sun 04:00 UTC', group: 'Catalog' },
+  'weekly-import-sets': { label: 'Import sets', description: 'Daily Rebrickable catalog import for LEGO sets (download file; only new or changed sets are written).', schedule: 'Daily 04:00 UTC', group: 'Catalog' },
+  'weekly-import-figs': { label: 'Import minifigs', description: 'Daily Rebrickable catalog import for minifigures (download file).', schedule: 'Daily 04:00 UTC', group: 'Catalog' },
+  'rebrickable-inventories': { label: 'Parts and minifig lists', description: 'Each set’s parts and minifigures from Rebrickable’s download files (their API refuses our server). Does nothing until a file changes; a big first fill continues over several runs.', schedule: 'Hourly :55 UTC', group: 'Catalog' },
   'upcoming-refresh': { label: 'Upcoming sets', description: 'Scrapes upcoming / coming-soon LEGO sets for the release feed.', schedule: 'Daily 15:00 UTC', group: 'Catalog' },
 
   // --- Maintenance ---

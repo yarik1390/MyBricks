@@ -55,7 +55,7 @@ function parseLine(line: string): string[] {
   return cols;
 }
 
-function parseCSV(text: string): Record<string, string | null>[] {
+export function parseCSV(text: string): Record<string, string | null>[] {
   const lines = text.split('\n');
   const headers = parseLine(lines[0]).map(h => h.trim());
   return lines.slice(1).filter(Boolean).map(line => {
@@ -203,7 +203,10 @@ export async function importSets(db: D1Database, env?: Env, options: CatalogImpo
       name = s.name, year = s.year, theme = s.theme,
       -- Rebrickable lists a new set with 0 parts until it is inventoried;
       -- keep a piece count Brickset already filled in (brickset-enrich.ts).
-      pieces = CASE WHEN COALESCE(s.pieces, 0) = 0 AND COALESCE(ls.pieces, 0) > 0 THEN ls.pieces ELSE s.pieces END, minifigs = s.minifigs,
+      pieces = CASE WHEN COALESCE(s.pieces, 0) = 0 AND COALESCE(ls.pieces, 0) > 0 THEN ls.pieces ELSE s.pieces END,
+      -- sets.csv has no minifigure column (num_minifigs only ever came from the
+      -- API), so a 0 here must not wipe the count the inventory job or Brickset set.
+      minifigs = CASE WHEN COALESCE(s.minifigs, 0) = 0 AND COALESCE(ls.minifigs, 0) > 0 THEN ls.minifigs ELSE s.minifigs END,
       image_url = COALESCE(s.image_url, ls.image_url),
       -- A real retail (Brickset MSRP, LEGO.com) is never replaced by the
       -- piece-count placeholder: that put "$11.00" on a $169.99 set.
@@ -216,7 +219,7 @@ export async function importSets(db: D1Database, env?: Env, options: CatalogImpo
     FROM _rb_sets_stage AS s
     WHERE s.set_num = ls.set_num AND (
       s.name IS NOT ls.name OR s.year IS NOT ls.year OR s.theme IS NOT ls.theme
-      OR (s.pieces IS NOT ls.pieces AND COALESCE(s.pieces, 0) > 0) OR s.minifigs IS NOT ls.minifigs
+      OR (s.pieces IS NOT ls.pieces AND COALESCE(s.pieces, 0) > 0) OR (s.minifigs IS NOT ls.minifigs AND COALESCE(s.minifigs, 0) > 0)
       OR COALESCE(s.image_url, ls.image_url) IS NOT ls.image_url
       OR (ls.valuation_method NOT IN ${PROTECTED} AND (
         ${RETAIL_EXPR} IS NOT ls.retail_price
