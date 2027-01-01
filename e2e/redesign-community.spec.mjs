@@ -189,7 +189,8 @@ test('Brick Wrapped steps through the story and shares a real PNG', async ({ pag
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#wrShareStory').click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('brick-wrapped-2026.png');
+  // Wrapped covers the current calendar year (it read 2026 until 2027-01-01).
+  expect(download.suggestedFilename()).toBe(`brick-wrapped-${new Date().getFullYear()}.png`);
   const { readFileSync } = await import('node:fs');
   const bytes = readFileSync(await download.path());
   expect(bytes.subarray(1, 4).toString('latin1')).toBe('PNG');
