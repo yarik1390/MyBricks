@@ -362,7 +362,6 @@ export async function runImportInventories(
   const setCap = opts.setCap ?? DEFAULT_SET_CAP;
   const now = opts.now ?? Date.now;
   const deadline = now() + (opts.budgetMs ?? DEFAULT_BUDGET_MS);
-  let stoppedEarly = false;
 
   // --- Small files, parsed in a helper so their text can be collected -------
   // before the big stream starts (a Worker has 128 MB).
@@ -377,19 +376,16 @@ export async function runImportInventories(
   const { results: cachedRows } = await db.prepare('SELECT DISTINCT set_num FROM set_parts').all<{ set_num: string }>();
   const hasCachedParts = new Set(cachedRows.map((r) => r.set_num));
 
+  // Two phases. Cloudflare ended all three first production runs with
+  // "internalError" (2-4.5 s CPU, no exception) while the 135 MB stream stayed
+  // open across hundreds of D1 writes. Now the stream is read to the end with
+  // no I/O in between, keeping only what the writes need (changed sets up to
+  // the cap, one photo per part + color); the writes follow once it is closed.
   let setsSeen = 0;
-  let setsWritten = 0;
   let remaining = 0;
-  const pending: D1PreparedStatement[] = [];
-  const toMaterialize: string[] = [];
-  const flush = async (force = false) => {
-    if (pending.length >= 100 || (force && pending.length)) {
-      const chunk = pending.splice(0, pending.length);
-      await runInBatches(db, chunk, 100);
-    }
-  };
+  const changed: Array<{ setNum: string; partsJson: string; figsJson: string; hash: string; figs: Array<[string, number]> }> = [];
 
-  const handleSet = async (invId: string, entries: Array<[string, number, number, number]>) => {
+  const handleSet = (invId: string, entries: Array<[string, number, number, number]>) => {
     const setNum = setByInv.get(invId);
     if (!setNum || !catalog.has(setNum)) return;
     setsSeen++;
@@ -399,41 +395,13 @@ export async function runImportInventories(
     const figsJson = JSON.stringify(figs);
     const hash = hashString(`${partsJson}|${figsJson}`);
     if (storedHash.get(setNum) === hash) return;
-    if (!stoppedEarly && now() > deadline) stoppedEarly = true;
-    if (stoppedEarly || setsWritten >= setCap) { remaining++; return; }
-    setsWritten++;
-    pending.push(db.prepare(`INSERT INTO rb_set_inventories (set_num, parts, figs, hash, updated_at)
-        VALUES (?, ?, ?, ?, datetime('now'))
-        ON CONFLICT(set_num) DO UPDATE SET parts=excluded.parts, figs=excluded.figs, hash=excluded.hash, updated_at=excluded.updated_at`)
-      .bind(setNum, partsJson, figsJson, hash));
-    pending.push(db.prepare('DELETE FROM set_minifigs WHERE set_num=?').bind(setNum));
-    for (let i = 0; i < figs.length; i += 18) {
-      const slice = figs.slice(i, i + 18);
-      pending.push(db.prepare(
-        `INSERT OR REPLACE INTO set_minifigs (set_num, fig_num, quantity, fig_name, fig_img_url) VALUES ${slice.map(() => '(?,?,?,?,?)').join(',')}`,
-      ).bind(...slice.flatMap(([fig, qty]) => [setNum, fig, qty, figInfo.get(fig)?.name ?? fig, figInfo.get(fig)?.img ?? null])));
-    }
-    const figCount = figs.reduce((s, [, q]) => s + q, 0);
-    if (figCount > 0) {
-      pending.push(db.prepare('UPDATE lego_sets SET minifigs=? WHERE set_num=? AND minifigs IS NOT ?').bind(figCount, setNum, figCount));
-    }
-    if (hasCachedParts.has(setNum)) toMaterialize.push(setNum);
-    await flush();
+    if (changed.length >= setCap) { remaining++; return; }
+    changed.push({ setNum, partsJson, figsJson, hash, figs });
   };
 
-  // --- Stream inventory_parts (sorted by inventory_id) -----------------------
-  // Part photos are written as they are found (one per part + color); only
-  // the keys stay in memory.
+  // --- Phase 1: read inventory_parts (sorted by inventory_id) ----------------
   const imageKeys = new Set<number>();
-  let imageBuf: unknown[][] = [];
-  let imageCount = 0;
-  const flushImages = async (force = false) => {
-    if (imageBuf.length >= 900 || (force && imageBuf.length)) {
-      const rows = imageBuf;
-      imageBuf = [];
-      await runInBatches(db, upsertChanged(db, 'rb_part_images', ['part_num', 'color_id', 'img'], ['part_num', 'color_id'], rows));
-    }
-  };
+  const imageRows: unknown[][] = [];
   const partsResp = await fetchTracked(env, 'rebrickable', `${CDN}/inventory_parts.csv.gz`,
     { headers: { 'User-Agent': 'Brickvault-Import/1.0' } });
   if (!partsResp.ok) throw new Error(`HTTP ${partsResp.status} from inventory_parts.csv.gz`);
@@ -455,10 +423,9 @@ export async function runImportInventories(
     const f = line.split(',');
     const inv = f[idx.inv];
     if (inv !== curInv) {
-      if (curInv !== null) { doneInv.add(curInv); await handleSet(curInv, cur); }
+      if (curInv !== null) { doneInv.add(curInv); handleSet(curInv, cur); }
       curInv = inv;
       cur = [];
-      if (stoppedEarly) break; // out of time: the next run continues
     }
     if (!setByInv.has(inv)) continue;
     const part = f[idx.part];
@@ -472,24 +439,53 @@ export async function runImportInventories(
         imageKeys.add(key);
         // (x + ' ').trimEnd() copies the text, so the stored value does not
         // keep the whole decoded chunk it was sliced from alive.
-        imageBuf.push([(part + ' ').trimEnd(), color, (img + ' ').trimEnd()]);
-        imageCount++;
-        await flushImages();
+        imageRows.push([(part + ' ').trimEnd(), color, (img + ' ').trimEnd()]);
       }
     }
   }
-  if (stoppedEarly) {
-    await partsResp.body?.cancel().catch(() => {});
-  } else {
-    if (curInv !== null) { doneInv.add(curInv); await handleSet(curInv, cur); }
-    // Sets with minifigures but no parts rows (e.g. a figure pack).
-    for (const invId of setByInv.keys()) {
-      if (!doneInv.has(invId) && figsByInv.has(invId)) await handleSet(invId, []);
-    }
+  if (curInv !== null) { doneInv.add(curInv); handleSet(curInv, cur); }
+  // Sets with minifigures but no parts rows (e.g. a figure pack).
+  for (const invId of setByInv.keys()) {
+    if (!doneInv.has(invId) && figsByInv.has(invId)) handleSet(invId, []);
   }
-  await flush(true);
 
-  await flushImages(true);
+  // --- Phase 2: writes --------------------------------------------------------
+  for (let i = 0; i < imageRows.length; i += 2700) {
+    await runInBatches(db, upsertChanged(db, 'rb_part_images', ['part_num', 'color_id', 'img'], ['part_num', 'color_id'], imageRows.slice(i, i + 2700)));
+  }
+
+  let setsWritten = 0;
+  let stoppedEarly = false;
+  const toMaterialize: string[] = [];
+  const SETS_PER_FLUSH = 25;
+  for (let i = 0; i < changed.length; i += SETS_PER_FLUSH) {
+    if (now() > deadline) {
+      stoppedEarly = true;
+      remaining += changed.length - i;
+      break;
+    }
+    const stmts: D1PreparedStatement[] = [];
+    for (const { setNum, partsJson, figsJson, hash, figs } of changed.slice(i, i + SETS_PER_FLUSH)) {
+      stmts.push(db.prepare(`INSERT INTO rb_set_inventories (set_num, parts, figs, hash, updated_at)
+          VALUES (?, ?, ?, ?, datetime('now'))
+          ON CONFLICT(set_num) DO UPDATE SET parts=excluded.parts, figs=excluded.figs, hash=excluded.hash, updated_at=excluded.updated_at`)
+        .bind(setNum, partsJson, figsJson, hash));
+      stmts.push(db.prepare('DELETE FROM set_minifigs WHERE set_num=?').bind(setNum));
+      for (let k = 0; k < figs.length; k += 18) {
+        const slice = figs.slice(k, k + 18);
+        stmts.push(db.prepare(
+          `INSERT OR REPLACE INTO set_minifigs (set_num, fig_num, quantity, fig_name, fig_img_url) VALUES ${slice.map(() => '(?,?,?,?,?)').join(',')}`,
+        ).bind(...slice.flatMap(([fig, qty]) => [setNum, fig, qty, figInfo.get(fig)?.name ?? fig, figInfo.get(fig)?.img ?? null])));
+      }
+      const figCount = figs.reduce((sum, [, q]) => sum + q, 0);
+      if (figCount > 0) {
+        stmts.push(db.prepare('UPDATE lego_sets SET minifigs=? WHERE set_num=? AND minifigs IS NOT ?').bind(figCount, setNum, figCount));
+      }
+      if (hasCachedParts.has(setNum)) toMaterialize.push(setNum);
+      setsWritten++;
+    }
+    await runInBatches(db, stmts, 100);
+  }
 
   // Sets whose per-part cache exists get it rebuilt from the new inventory
   // (after names and photos are in place).
@@ -499,7 +495,7 @@ export async function runImportInventories(
   if (complete) await writeSetting(db, VERSION_KEY, version);
   return {
     sets_seen: setsSeen, sets_written: setsWritten, remaining, parts: small.parts,
-    images: imageCount, colors: small.colors, figs_updated: small.figsUpdated, complete,
+    images: imageRows.length, colors: small.colors, figs_updated: small.figsUpdated, complete,
     ...(stoppedEarly ? { stopped_early: true } : {}),
   };
 }

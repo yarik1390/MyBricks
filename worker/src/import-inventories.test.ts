@@ -118,8 +118,8 @@ describe('import-inventories', () => {
 
   it('stops cleanly when out of time and continues next run', async () => {
     let t = 0;
-    // Each clock read advances 1s; a 1.5s budget runs out after the first set.
-    const first = await runImportInventories(testEnv, { budgetMs: 1500, now: () => (t += 1000) });
+    // Each clock read advances 1s; a 0.5s budget is spent before the first write.
+    const first = await runImportInventories(testEnv, { budgetMs: 500, now: () => (t += 1000) });
     expect(first.complete).toBe(false);
     expect(first.stopped_early).toBe(true);
     const saved = await db.prepare(`SELECT value FROM app_settings WHERE key='rb_inventories_version'`).first();
