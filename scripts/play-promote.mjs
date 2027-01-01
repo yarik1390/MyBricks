@@ -90,6 +90,14 @@ async function main() {
     }
   }
   if (MODE === 'status') {
+    // Countries the production track is available in (set in Play Console).
+    try {
+      const ca = await call('GET', `${e}/countryAvailability/production`);
+      const codes = (ca.countries || []).map((c) => c.countryCode).sort();
+      console.log(`production countries=${codes.length} restOfWorld=${!!ca.restOfWorld}${['BY', 'RU'].map((c) => ` ${c}=${codes.includes(c) ? 'yes' : 'no'}`).join('')}`);
+    } catch (err) {
+      console.log(`production countries: unavailable (${String(err.message).slice(0, 200)})`);
+    }
     await call('DELETE', e);
     return;
   }
