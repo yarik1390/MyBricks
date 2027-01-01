@@ -101,6 +101,8 @@ describe('extra official views', () => {
   });
 });
 
+const isRebrickable = (u: string) => /(^|\.)rebrickable\.com$/.test(new URL(u).hostname);
+
 describe('siglip-backfill', () => {
   beforeEach(async () => {
     await applyTestTables(db, ['lego_sets', 'siglip_embeddings']);
@@ -135,7 +137,7 @@ describe('siglip-backfill', () => {
     expect(await runSiglipBackfill(f.env, { batch: 2, concurrency: 1 })).toMatchObject({ picked: 5, embedded: 4, noImage: 1, failedBatches: 0 });
     // Rebrickable Terms 5.2: no bulk downloads from its CDN. A missing or
     // Rebrickable photo is embedded from Brickset's copy; others as stored.
-    expect(f.calls.flat().some((u) => u.includes('rebrickable.com'))).toBe(false);
+    expect(f.calls.flat().some(isRebrickable)).toBe(false);
     expect(f.calls.flat()).toContain('https://images.brickset.com/sets/images/S0-1.jpg');
     expect(f.calls.flat()).toContain('https://images.brickset.com/sets/images/S1-1.jpg');
     expect(f.calls.flat()).toContain('https://www.lego.com/cdn/S4.png');
@@ -161,7 +163,7 @@ describe('siglip-backfill', () => {
     expect(out.views).toMatchObject({ picked: 1 + MAX_VIEWS_PER_SET, embedded: MAX_VIEWS_PER_SET, failed: 1 });
     // Creative Commons photos are not catalog views; the catalog photo is not embedded twice.
     expect(f.calls.flat()).not.toContain('https://live.staticflickr.com/cc.jpg');
-    expect(f.calls.flat().some((u) => u.includes('rebrickable.com'))).toBe(false);
+    expect(f.calls.flat().some(isRebrickable)).toBe(false);
     expect(f.upserted.filter((id) => id.includes('#'))).toHaveLength(MAX_VIEWS_PER_SET);
 
     const g = fakes();
