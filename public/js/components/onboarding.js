@@ -22,7 +22,7 @@ const STEPS = [
   { kind: 'intro', title: 'Welcome to BricksVault', body: 'Take a one-minute look around your new vault.', chips: ['Track value', 'Scan boxes', 'Price alerts'] },
   { route: '/', target: '#vaultHero', icon: 'trend', eyebrow: 'Vault', title: 'What your collection is worth', body: 'Every set is valued from market prices and updated daily. Open Insights for top movers and retirement risk.' },
   { route: '/', target: '.vault-layout', icon: 'grid', eyebrow: 'Vault', title: 'List, grid or 3D room', body: 'Switch views anytime, or walk through your shelves in the 3D collection room.' },
-  { route: '/', target: '#bvFab:not([hidden])', icon: 'scan', eyebrow: 'Vault', title: 'Scan to add', body: 'Scan a box barcode or photograph a set, and it lands in your vault.' },
+  { route: '/', target: '#nav .bv-nav-scan', icon: 'scan', eyebrow: 'Vault', title: 'Scan to add', body: 'Scan a box barcode or photograph a set, and it lands in your vault.' },
   { route: '/add', target: '#discoverPage .bv-search', icon: 'search', eyebrow: 'Discover', title: 'Find any set', body: 'Search 27,000+ sets by name, set number or barcode.' },
   { route: '/add', target: '.bv-discover__shortcuts', icon: 'bell', eyebrow: 'Discover', title: 'Retiring soon and Coming soon', body: 'Catch sets before they leave the shelves, and see what launches next.' },
   { route: '/wishlist', target: '#nav .nav-tab[data-route="/wishlist"]', icon: 'heart', eyebrow: 'Wishlist', title: 'Price alerts', body: 'Add the sets you want and set a target price. We alert you when a deal drops below it.' },

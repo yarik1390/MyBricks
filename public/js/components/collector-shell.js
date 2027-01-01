@@ -57,6 +57,10 @@ export function installCollectorShell() {
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('[data-collector-add]')) { haptic('light'); openCollectorAdd(); }
     if (target?.closest('[data-collector-advisor]')) { haptic('light'); toggleAdvisor(); }
+    // The bottom bar's Scan button opens the barcode camera straight away,
+    // like the Vault's old floating button did. Its href (#/pile, the scan
+    // start page) stays as the no-JS fallback.
+    if (target?.closest('#nav [data-scan-now]')) { event.preventDefault(); openScan('barcode', { pick: true }); }
     const view = target?.closest('[data-vault-view]')?.dataset.vaultView;
     if (view) writeCollectorPreferences(getSessionUserId(), { view });
     const home = target?.closest('#nav [data-route="/"]');

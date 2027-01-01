@@ -18,11 +18,11 @@ const ROUTES = [
   { match: (hash) => hash === "/welcome" || hash.startsWith("/welcome/"), key: "welcome", nav: null, title: "Welcome", fullscreen: true, fab: false },
   { match: (hash) => hash === "/room", key: "collection-room", nav: "/", title: "Collection room", fullscreen: true, fab: false },
   { match: (hash) => hash === "/collections", key: "collections", nav: "/", title: "Collections", fab: false },
-  { match: (hash) => hash === "/" || hash === "", key: "vault", nav: "/", title: "Vault", fab: true, scanFab: true },
+  { match: (hash) => hash === "/" || hash === "", key: "vault", nav: "/", title: "Vault", fab: false },
   // Discover already has an inline scan action; no floating buttons over prices or add controls.
   { match: (hash) => hash === "/add", key: "catalog", nav: "/add", title: "Catalog", fab: false, scanFab: false },
   { match: (hash) => hash === "/pile", key: "scan", nav: "/pile", title: "Scan a set", fullscreen: true, fab: false },
-  { match: (hash) => hash === "/minifigs", key: "minifigs", nav: "/", title: "Minifigs", fab: true, scanFab: true },
+  { match: (hash) => hash === "/minifigs", key: "minifigs", nav: "/", title: "Minifigs", fab: false },
   // "What can I build" is a Vault section (Sets · Minifigs · Lists · Build).
   { match: (hash) => hash === "/build", key: "build", nav: "/", title: "Build", fab: true },
   { match: (hash) => hash === "/wishlist", key: "wishlist", nav: "/wishlist", title: "Wishlist", fab: true },

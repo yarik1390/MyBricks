@@ -85,7 +85,7 @@ test('on the Android app the Scan button opens the barcode scanner at once; back
     };
   });
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   const overlay = page.locator('#scanOverlay.open');
   await expect(overlay).toBeVisible();
   // No "How would you like to identify it?" step first: the scanner starts.
@@ -120,7 +120,7 @@ test('switching to Photo while the native scanner check runs never launches ML K
     };
   });
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   const overlay = page.locator('#scanOverlay.open');
   await overlay.locator('.bv-scan__seg [data-mode="image"]').click();
   await expect(overlay.locator('.bv-scan')).toHaveAttribute('data-mode', 'image');
@@ -199,7 +199,7 @@ test('the native scan switcher (after backing out of ML Kit) keeps its hint clea
     };
   });
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   const cta = page.locator('#scanOverlay.open #nativeRescanBtn');
   await expect(cta).toBeVisible();
   const hint = await page.locator('#scanHint').boundingBox();
@@ -265,7 +265,7 @@ test('the Android app scans live: our brackets lock onto the barcode over the ca
   await page.addInitScript(liveScannerStub, { failStart: false, startDelay: 0 });
   await page.route('**/api/scan/identify', (route) => route.fulfill({ json: { identified: false, reasoning: 'Barcode not in catalog.' } }));
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   const overlay = page.locator('#scanOverlay.open');
   await expect(page.locator('html')).toHaveClass(/bv-scan-native-live/);
   expect(await page.evaluate(() => window.__bs.starts)).toEqual([expect.objectContaining({ lensFacing: 'BACK' })]);
@@ -308,7 +308,7 @@ test('the Android app scans live: our brackets lock onto the barcode over the ca
 test('when the live camera cannot start, Scan opens ML Kit straight away', async ({ page }) => {
   await page.addInitScript(liveScannerStub, { failStart: true, startDelay: 0 });
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   const overlay = page.locator('#scanOverlay.open');
   // No extra tap: the full-screen scanner launches by itself.
   await expect.poll(() => page.evaluate(() => window.__bs.scans)).toBe(1);
@@ -324,7 +324,7 @@ test('when the live camera cannot start, Scan opens ML Kit straight away', async
 test('switching to Photo while the live camera starts stops it again', async ({ page }) => {
   await page.addInitScript(liveScannerStub, { failStart: false, startDelay: 400 });
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   const overlay = page.locator('#scanOverlay.open');
   await expect.poll(() => page.evaluate(() => window.__bs.starts.length)).toBe(1);
   await overlay.locator('.bv-scan__seg [data-mode="image"]').click();
@@ -340,7 +340,7 @@ test('the live scanner offers the system scanner when nothing locks on', async (
   await page.clock.install();
   await page.addInitScript(liveScannerStub, { failStart: false, startDelay: 0 });
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   await expect(page.locator('html')).toHaveClass(/bv-scan-native-live/);
   const offer = page.locator('#scanSystemBtn');
   await expect(offer).toHaveCount(0);
@@ -400,7 +400,7 @@ test('the Android app scans barcodes in its own camera view, with Photo and Type
   await page.addInitScript(barcodeCameraStub, { code: '5702017421384' });
   await page.route('**/api/scan/identify', (route) => route.fulfill({ json: { identified: false, reasoning: 'Barcode not in catalog.' } }));
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   const overlay = page.locator('#scanOverlay.open');
   await expect(overlay.locator('.bv-scan')).toHaveAttribute('data-mode', 'barcode');
   await expect(overlay.locator('.bv-scan')).not.toHaveClass(/is-native/);
@@ -421,7 +421,7 @@ test('after a scan in our own camera view, the next box is scanned there too, no
     set: { set_num: '75192-1', name: 'Millennium Falcon', theme: 'Star Wars', year: 2017, current_value: 850 },
   } }));
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   const overlay = page.locator('#scanOverlay.open');
   const dismiss = overlay.locator('#scanDismiss');
   await expect(dismiss).toBeVisible({ timeout: 15000 });
@@ -437,7 +437,7 @@ test('when our camera view cannot start on Android, Google\'s scanner opens by i
   await page.addInitScript(barcodeCameraStub, {});
   await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })); });
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   await expect.poll(() => page.evaluate(() => window.__cam.scans)).toBe(1);
   await expect(page.locator('#scanOverlay.open #nativeRescanBtn')).toBeVisible();
 });
@@ -446,6 +446,6 @@ test('browsers without BarcodeDetector get a live barcode scanner too', async ({
   await page.addInitScript(barcodeCameraStub, { capacitor: false });
   await page.route('**/api/scan/identify', (route) => route.fulfill({ json: { identified: false, reasoning: 'Barcode not in catalog.' } }));
   await page.goto('/#/');
-  await page.locator('#bvFab').click();
+  await page.locator('#nav .bv-nav-scan').click();
   await expect(page.locator('#scanOverlay.open #scanResult')).toContainText('5 702017 42138 4', { timeout: 15000 });
 });
