@@ -26,7 +26,7 @@ const scrub = (s: unknown) => String(s ?? '').split(KEY || '\u0000').join('***')
 async function main() {
   const dbs = await (await fetch(`${API}?name=brickvault`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json() as { result: Array<{ uuid: string }> };
   const dbId = dbs.result[0].uuid;
-  for (const name of ['brickset-enrich', 'catalog-maintenance']) {
+  for (const name of ['brickset-enrich', 'catalog-maintenance', 'weekly-import-sets', 'weekly-import-figs', 'bundle-values']) {
     console.log(`\n== ${name} (last 8 runs)`);
     for (const r of await d1(dbId, `SELECT started_at, status, duration_ms, summary, error FROM cron_runs WHERE name='${name}' ORDER BY id DESC LIMIT 8`)) {
       console.log(`${r.started_at} ${r.status} ${r.duration_ms}ms\n  summary: ${scrub(r.summary)}\n  error: ${scrub(r.error)}`);
@@ -37,7 +37,7 @@ async function main() {
   console.log('\n== api_quota brickset (last 10 days)');
   for (const r of await d1(dbId, `SELECT day, used, cap FROM api_quota WHERE service='brickset' ORDER BY day DESC LIMIT 10`)) console.log(JSON.stringify(r));
   console.log('\n== integration_health');
-  for (const r of await d1(dbId, `SELECT * FROM integration_health WHERE service LIKE '%brickset%' OR service IN ('firecrawl','brightdata','zenrows','decodo')`)) console.log(scrub(JSON.stringify(r)));
+  for (const r of await d1(dbId, `SELECT * FROM integration_health WHERE service LIKE '%brickset%' OR service LIKE '%rebrickable%' OR service IN ('firecrawl','brightdata','zenrows','decodo')`)) console.log(scrub(JSON.stringify(r)));
   console.log('\n== source_config');
   for (const r of await d1(dbId, `SELECT key, substr(value,1,600) AS v FROM app_settings WHERE key IN ('source_config','brickset_barcode_cursor')`)) console.log(scrub(JSON.stringify(r)));
 
@@ -48,7 +48,7 @@ async function main() {
   }
   // Three getSets calls (counted by Brickset): does the bulk sweep's query
   // still page? The barcode cursor sat at page 15 with "matches=0".
-  for (const n of ['1', '14', '15']) {
+  for (const n of (process.env.PROBE_PAGES ? ['1', '14', '15'] : [])) {
     const params = new URLSearchParams({ apiKey: KEY, userHash: '', params: JSON.stringify({ updatedSince: '1900-01-01', orderBy: 'YearFromDESC', pageSize: '250', pageNumber: n, extendedData: '1' }) });
     const r = await fetch(`https://brickset.com/api/v3.asmx/getSets?${params}`);
     const j = await r.json().catch(() => ({})) as { status?: string; message?: string; matches?: number; sets?: Array<{ number?: string; year?: number }> };
