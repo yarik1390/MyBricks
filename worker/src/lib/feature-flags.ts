@@ -1,4 +1,5 @@
 import type { Env } from '../types';
+import { writeSetting } from './app-settings';
 
 // ---------------------------------------------------------------------------
 // Runtime feature flags. Stored as one DB row (app_settings['feature_flags'], a
@@ -70,10 +71,7 @@ export async function applyFeatureFlags(env: Env): Promise<void> {
 /** Admin write: validate + persist + refresh caches. Returns the saved map. */
 export async function saveFeatureFlags(env: Env, incoming: unknown): Promise<Partial<Record<FeatureFlag, boolean>>> {
   const clean = sanitize(incoming);
-  await env.DB.prepare(
-    `INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
-     ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=datetime('now')`,
-  ).bind(FLAGS_KEY, JSON.stringify(clean)).run();
+  await writeSetting(env.DB, FLAGS_KEY, JSON.stringify(clean));
   memo = clean;
   memoAt = Date.now();
   overrides = clean;

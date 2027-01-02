@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { optionalMember } from '../auth';
 import type { Env, Variables } from '../types';
+import { countHit, windowStart } from '../lib/rate-limit';
 
 // "Price It!" — the daily price game. Five real sets a day, everyone gets the
 // same five (deterministic from the UTC date), guess the market value, learn
@@ -159,19 +160,9 @@ app.post('/guess', async (c) => {
   const round = rounds.find(r => r.set_num === setNum);
   if (!round) return c.json({ error: "That set isn't in today's game" }, 404);
 
-  {
-    const throttleId = userId || `game-guest:${c.req.header('CF-Connecting-IP') || 'unknown'}`;
-    const windowStart = new Date();
-    windowStart.setUTCHours(0, 0, 0, 0);
-    const rl = await c.env.DB.prepare(`
-      INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-      VALUES (?, 'game_guess', ?, 1)
-      ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-      RETURNING hit_count
-    `).bind(throttleId, windowStart.toISOString()).first<{ hit_count: number }>();
-    if (!rl || rl.hit_count > GUESS_DAILY_LIMIT) {
-      return c.json({ error: `Daily guess limit (${GUESS_DAILY_LIMIT}) reached. Come back tomorrow!` }, 429);
-    }
+  const throttleId = userId || `game-guest:${c.req.header('CF-Connecting-IP') || 'unknown'}`;
+  if ((await countHit(c.env.DB, throttleId, 'game_guess', windowStart('day'))) > GUESS_DAILY_LIMIT) {
+    return c.json({ error: `Daily guess limit (${GUESS_DAILY_LIMIT}) reached. Come back tomorrow!` }, 429);
   }
 
   const actual = Number(round.value);

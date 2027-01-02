@@ -70,9 +70,6 @@ async function blFetch(env: Env, url: string, init: RequestInit, opts: FetchTrac
   return resp;
 }
 
-/** Tests only. */
-export function __resetBrickLinkPauseMemo(): void { pausedMemo = null; }
-
 export interface BrickLinkPricing {
   current_value: number;
   lot_count: number;

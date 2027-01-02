@@ -7,6 +7,8 @@ import { recordIntegrationAttempt } from '../lib/integration-health';
 import { appLink } from '../lib/app-url';
 import { openSecret, sealSecret } from '../lib/token-crypto';
 import type { Env, Variables } from '../types';
+import { countHit, windowStart } from '../lib/rate-limit';
+import { writeSetting } from '../lib/app-settings';
 
 
 // Google only accepts redirect URIs registered on the OAuth client. The API
@@ -224,19 +226,9 @@ app.post('/sync', requireMember, async (c) => {
   // Real per-user throttle: the in-flight Set above is per-ISOLATE only —
   // Cloudflare runs many isolates, so concurrent /sync calls elsewhere all
   // proceeded, each burning multiple Google API calls on the shared OAuth
-  // quota. Same atomic RETURNING pattern as scan/advisor/revalue.
-  {
-    const windowStart = new Date();
-    windowStart.setMinutes(0, 0, 0);
-    const rl = await c.env.DB.prepare(`
-      INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-      VALUES (?, 'google_sync', ?, 1)
-      ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-      RETURNING hit_count
-    `).bind(userId, windowStart.toISOString()).first<{ hit_count: number }>();
-    if ((rl?.hit_count || 0) > 4) {
-      return c.json({ error: 'Sync limit: 4 per hour. Your sheet updates automatically after vault changes.' }, 429);
-    }
+  // quota.
+  if ((await countHit(c.env.DB, userId, 'google_sync', windowStart('hour'))) > 4) {
+    return c.json({ error: 'Sync limit: 4 per hour. Your sheet updates automatically after vault changes.' }, 429);
   }
 
   _syncInProgress.add(userId);
@@ -445,10 +437,7 @@ export async function runSyncProcess(userId: string, storedRefreshToken: string,
 async function persistSyncStatus(env: Env, userId: string, ok: boolean, error?: string) {
   try {
     const value = JSON.stringify({ ok, error: error ? error.slice(0, 300) : null, finished_at: new Date().toISOString() });
-    await env.DB.prepare(
-      `INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
-       ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=datetime('now')`
-    ).bind(`gsync_status:${userId}`, value).run();
+    await writeSetting(env.DB, `gsync_status:${userId}`, value);
   } catch { /* non-fatal */ }
 }
 

@@ -19,7 +19,7 @@ import { matchSetsToCatalog, matchMinifigsToCatalog, type DescribedSet, type Des
 import { hydrateScanSet, hydrateScanSets } from '../lib/scan-hydrate';
 import { findSetByBarcodeLocal, findSetByBarcodeRemote } from '../lib/barcodes';
 import type { Env, Variables } from '../types';
-import { hasProAccess } from '../lib/early-access';
+import { userHasProAccess } from '../lib/early-access';
 import { aiAccess, readAiTrial, freeOnlySteps } from '../lib/ai-access';
 import { spendQuotaFailClosed } from '../lib/api-quota';
 
@@ -78,15 +78,6 @@ function scanQuotaBuckets(shelf: boolean, pro: boolean, now = new Date()): ScanQ
     { endpoint: 'scan_shelf', windowStart: day, limit: FREE_SHELF_DAILY_ATTEMPTS, label: `${FREE_SHELF_DAILY_ATTEMPTS} shelf scans per day`, reason: 'shelf_daily_limit' },
     { endpoint: SHELF_MONTH_ENDPOINT, windowStart: month, limit: FREE_SHELF_MONTHLY_LIMIT, label: `${FREE_SHELF_MONTHLY_LIMIT} free shelf scans per month`, reason: 'shelf_pro' },
   ];
-}
-
-async function isProMember(env: Env, userId: string): Promise<boolean> {
-  const db = env.DB;
-  if (!userId) return false;
-  if (hasProAccess(env, false)) return true;
-  const pref = await db.prepare('SELECT is_supporter FROM user_prefs WHERE user_id=?')
-    .bind(userId).first<{ is_supporter: number }>().catch(() => null);
-  return !!pref?.is_supporter;
 }
 
 async function bucketUsed(db: D1Database, userId: string, endpoint: string, windowStart: string): Promise<number> {
@@ -590,7 +581,7 @@ app.post('/siglip-check', requireAdmin, async (c) => {
 app.get('/quota', async (c) => {
   const userId = c.get('userId') || '';
   if (!userId) return c.json({ error: 'Sign in to see your scan allowance.' }, 401);
-  const pro = await isProMember(c.env, userId);
+  const pro = await userHasProAccess(c.env, userId);
   const trial = await readAiTrial(c.env, userId);
   return c.json({
     ...(await scanAllowance(c.env.DB, userId, pro)),
@@ -938,7 +929,7 @@ app.post('/identify', async (c) => {
     // models only (same limits); the paid Gemini step is skipped.
     const access = await aiAccess(c.env, userId, shelfMode ? 'shelf' : 'scan', false);
     sharedFreeOnly = access.mode === 'free';
-    sharedPro = await isProMember(c.env, userId);
+    sharedPro = await userHasProAccess(c.env, userId);
     sharedBuckets = scanQuotaBuckets(shelfMode, sharedPro, new Date());
     const quota = await consumeSharedScanQuota(c.env.DB, userId, quotaRequestKey, units, sharedBuckets);
     if (!quota.allowed) {

@@ -1,5 +1,6 @@
 import type { Context, Next } from 'hono';
 import type { Env, Variables } from './types';
+import { base64UrlDecode } from './lib/encoding';
 
 type C = Context<{ Bindings: Env; Variables: Variables }>;
 
@@ -22,12 +23,8 @@ const JWKS_KV_KEY = 'auth:jwks:v1';
 // publishes (a handful).
 const _cryptoKeys = new Map<string, CryptoKey>();
 
-function b64urlDecode(s: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-}
-
 function b64urlJson(s: string): any {
-  return JSON.parse(new TextDecoder().decode(b64urlDecode(s)));
+  return JSON.parse(new TextDecoder().decode(base64UrlDecode(s)));
 }
 
 async function getJWKS(env: Env): Promise<any[]> {
@@ -130,7 +127,7 @@ async function verifyJWT(token: string, env: Env): Promise<{ sub?: string; email
   }
 
   const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
-  const sig = b64urlDecode(parts[2]);
+  const sig = base64UrlDecode(parts[2]);
 
   try {
     if (header.alg === 'HS256') {

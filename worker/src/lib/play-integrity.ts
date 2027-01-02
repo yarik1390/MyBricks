@@ -14,6 +14,8 @@
 // only matters once enforcement is on.
 
 import type { Env } from '../types';
+import { base64UrlEncode, timingSafeEqual } from './encoding';
+import { googleAccessToken, parseServiceAccount } from './google-oauth';
 
 export const PACKAGE_NAME = 'app.bricksvault';
 const NONCE_TTL_S = 10 * 60;
@@ -21,38 +23,13 @@ export const ATTESTATION_TTL_S = 24 * 60 * 60;
 
 const encoder = new TextEncoder();
 
-function base64Url(bytes: Uint8Array): string {
-  let raw = '';
-  for (const byte of bytes) raw += String.fromCharCode(byte);
-  return btoa(raw).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-}
-
 function secretOf(env: Env): string {
   return env.ATTESTATION_SECRET || env.SUPABASE_JWT_SECRET || '';
 }
 
 async function hmac(env: Env, message: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', encoder.encode(`attest:${secretOf(env)}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return base64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(message))));
-}
-
-function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-interface ServiceAccount { client_email: string; private_key: string; project_id?: string }
-
-function parseServiceAccount(raw?: string): ServiceAccount | null {
-  if (!raw) return null;
-  try {
-    const p = JSON.parse(raw) as Partial<ServiceAccount>;
-    return p.client_email && p.private_key ? (p as ServiceAccount) : null;
-  } catch {
-    return null;
-  }
+  return base64UrlEncode(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(message))));
 }
 
 export function playIntegrityConfigured(env: Env): boolean {
@@ -69,7 +46,7 @@ export function playIntegrityEnforced(env: Env): boolean {
 
 export async function issueNonce(env: Env, userId: string, now = Date.now()): Promise<string> {
   const ts = Math.floor(now / 1000);
-  const rand = base64Url(crypto.getRandomValues(new Uint8Array(12)));
+  const rand = base64UrlEncode(crypto.getRandomValues(new Uint8Array(12)));
   return `${ts}.${rand}.${await hmac(env, `nonce|${userId}|${ts}|${rand}`)}`;
 }
 
@@ -79,7 +56,7 @@ export async function nonceValid(env: Env, userId: string, nonce: unknown, now =
   if (!ts || !rand || !sig || !/^\d+$/.test(ts)) return false;
   const age = Math.floor(now / 1000) - Number(ts);
   if (age < -60 || age > NONCE_TTL_S) return false;
-  return safeEqual(sig, await hmac(env, `nonce|${userId}|${ts}|${rand}`));
+  return timingSafeEqual(sig, await hmac(env, `nonce|${userId}|${ts}|${rand}`));
 }
 
 // ── attestation token ────────────────────────────────────────────────────────
@@ -93,43 +70,10 @@ export async function attestationValid(env: Env, userId: string | undefined, tok
   if (!userId || !token || token.length > 200 || !secretOf(env)) return false;
   const [exp, sig] = token.split('.');
   if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Math.floor(now / 1000)) return false;
-  return safeEqual(sig, await hmac(env, `att|${userId}|${exp}`));
+  return timingSafeEqual(sig, await hmac(env, `att|${userId}|${exp}`));
 }
 
 // ── Google decode ────────────────────────────────────────────────────────────
-
-let cachedAccess: { token: string; expiresAt: number; email: string } | null = null;
-
-function privateKeyBytes(pem: string): Uint8Array<ArrayBuffer> {
-  const body = pem.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, '').replace(/\s/g, '');
-  return Uint8Array.from(atob(body), (ch) => ch.charCodeAt(0));
-}
-
-async function accessToken(account: ServiceAccount): Promise<string> {
-  if (cachedAccess && cachedAccess.email === account.client_email && cachedAccess.expiresAt > Date.now() + 60_000) return cachedAccess.token;
-  const now = Math.floor(Date.now() / 1000);
-  const enc = (v: unknown) => base64Url(encoder.encode(JSON.stringify(v)));
-  const unsigned = `${enc({ alg: 'RS256', typ: 'JWT' })}.${enc({
-    iss: account.client_email,
-    scope: 'https://www.googleapis.com/auth/playintegrity',
-    aud: 'https://oauth2.googleapis.com/token',
-    iat: now,
-    exp: now + 3600,
-  })}`;
-  const key = await crypto.subtle.importKey('pkcs8', privateKeyBytes(account.private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
-  const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(unsigned)));
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${base64Url(sig)}` }),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) throw new Error(`Play Integrity OAuth failed (${res.status})`);
-  const out = await res.json<{ access_token?: string; expires_in?: number }>();
-  if (!out.access_token) throw new Error('Play Integrity OAuth returned no token');
-  cachedAccess = { token: out.access_token, expiresAt: Date.now() + Math.max(60, out.expires_in || 3600) * 1000, email: account.client_email };
-  return out.access_token;
-}
 
 export interface IntegrityPayload {
   requestDetails?: { requestPackageName?: string; nonce?: string; timestampMillis?: string };
@@ -154,7 +98,7 @@ export async function decodeIntegrityToken(env: Env, integrityToken: string): Pr
   try {
     const res = await fetch(`https://playintegrity.googleapis.com/v1/${PACKAGE_NAME}:decodeIntegrityToken`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${await accessToken(account)}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${await googleAccessToken(account, 'https://www.googleapis.com/auth/playintegrity', 'Play Integrity')}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ integrity_token: integrityToken }),
       signal: AbortSignal.timeout(8000),
     });

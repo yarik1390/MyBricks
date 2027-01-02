@@ -1,4 +1,5 @@
 import type { Env } from '../types';
+import { fnv32 } from './encoding';
 
 export type AnalyticsEvent =
   | 'set_viewed'
@@ -12,12 +13,6 @@ export type AnalyticsEvent =
   | 'scan_used'
   | 'minifig_owned'
   | 'wishlist_added';
-
-function fnv32(s: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
-  return h;
-}
 
 export function logEvent(
   env: Env,

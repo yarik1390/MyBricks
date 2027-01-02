@@ -3,8 +3,9 @@ import { saveBarcodeStatements } from '../lib/barcodes';
 import type { Context } from 'hono';
 import { optionalMember, requireMember } from '../auth';
 import type { Env, Variables } from '../types';
-import { hasProAccess } from '../lib/early-access';
+import { userHasProAccess } from '../lib/early-access';
 import { stripImageMetadata } from '../lib/strip-metadata';
+import { countHit, windowStart } from '../lib/rate-limit';
 
 type Ctx = Context<{ Bindings: Env; Variables: Variables }>;
 
@@ -18,22 +19,11 @@ const SUPPORTER_MULTIPLIER = 5;
 const DATA_KINDS = new Set(['barcode', 'price', 'image', 'partlist', 'metadata']);
 const ALLOWED_IMG = ['image/jpeg', 'image/png', 'image/webp'];
 
-// Atomic per-day throttle (copy of the scan.ts pattern). Returns the JSON
-// 429 response when the caller is over their cap, otherwise null.
+// Per-day throttle. Returns the 429 response when the caller is over their
+// cap, otherwise null.
 async function overLimit(c: Ctx, userId: string): Promise<Response | null> {
-  const pref = await c.env.DB.prepare(
-    'SELECT is_supporter FROM user_prefs WHERE user_id=?'
-  ).bind(userId).first<{ is_supporter: number }>();
-  const limit = hasProAccess(c.env, pref?.is_supporter) ? DAILY_LIMIT * SUPPORTER_MULTIPLIER : DAILY_LIMIT;
-  const windowStart = new Date();
-  windowStart.setHours(0, 0, 0, 0);
-  const rl = await c.env.DB.prepare(`
-    INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-    VALUES (?, 'contributions', ?, 1)
-    ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-    RETURNING hit_count
-  `).bind(userId, windowStart.toISOString()).first<{ hit_count: number }>();
-  if ((rl?.hit_count || 0) > limit) {
+  const limit = (await userHasProAccess(c.env, userId)) ? DAILY_LIMIT * SUPPORTER_MULTIPLIER : DAILY_LIMIT;
+  if ((await countHit(c.env.DB, userId, 'contributions', windowStart('day'))) > limit) {
     return c.json({ error: `Daily contribution limit reached (${limit}/day). Try again tomorrow.` }, 429);
   }
   return null;

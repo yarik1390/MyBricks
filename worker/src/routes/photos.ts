@@ -1,7 +1,8 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
-import { hasProAccess } from '../lib/early-access';
+import { userHasProAccess } from '../lib/early-access';
+import { countHit, windowStart } from '../lib/rate-limit';
 import { stripImageMetadata } from '../lib/strip-metadata';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -11,6 +12,13 @@ app.use('*', requireMember);
 // Daily cap on 4 MB R2 writes — every other upload endpoint has one; this was
 // the only unthrottled write path. Supporters get the usual 5× headroom.
 const PHOTO_DAILY_LIMIT = 20;
+
+/** Counts one upload against the daily cap; the 429 response when over it. */
+async function photoLimitResponse(c: Context<{ Bindings: Env; Variables: Variables }>, userId: string): Promise<Response | null> {
+  const limit = (await userHasProAccess(c.env, userId)) ? PHOTO_DAILY_LIMIT * 5 : PHOTO_DAILY_LIMIT;
+  const used = await countHit(c.env.DB, userId, 'photo_upload', windowStart('day'));
+  return used > limit ? c.json({ error: `Photo upload limit: ${limit} per day.` }, 429) : null;
+}
 
 // POST /api/collection/:id/photo — upload a custom photo for a collection entry.
 // Accepts multipart/form-data with a "photo" file field (JPEG/PNG/WebP, max 4 MB).
@@ -26,22 +34,8 @@ app.post('/:id/photo', async (c) => {
 
   if (!c.env.PHOTO_BUCKET) return c.json({ error: 'Photo storage not configured' }, 503);
 
-  {
-    const pref = await c.env.DB.prepare('SELECT is_supporter FROM user_prefs WHERE user_id=?')
-      .bind(userId).first<{ is_supporter: number }>();
-    const limit = hasProAccess(c.env, pref?.is_supporter) ? PHOTO_DAILY_LIMIT * 5 : PHOTO_DAILY_LIMIT;
-    const windowStart = new Date();
-    windowStart.setUTCHours(0, 0, 0, 0);
-    const rl = await c.env.DB.prepare(`
-      INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-      VALUES (?, 'photo_upload', ?, 1)
-      ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-      RETURNING hit_count
-    `).bind(userId, windowStart.toISOString()).first<{ hit_count: number }>();
-    if ((rl?.hit_count || 0) > limit) {
-      return c.json({ error: `Photo upload limit: ${limit} per day.` }, 429);
-    }
-  }
+  const overCap = await photoLimitResponse(c, userId);
+  if (overCap) return overCap;
 
   const form = await c.req.formData();
   const raw = form.get('photo');
@@ -187,22 +181,8 @@ app.post('/:id/story', async (c) => {
 
   // Photo story — same guards + daily ledger as the custom-photo upload.
   if (!c.env.PHOTO_BUCKET) return c.json({ error: 'Photo storage not configured' }, 503);
-  {
-    const pref = await c.env.DB.prepare('SELECT is_supporter FROM user_prefs WHERE user_id=?')
-      .bind(userId).first<{ is_supporter: number }>();
-    const limit = hasProAccess(c.env, pref?.is_supporter) ? PHOTO_DAILY_LIMIT * 5 : PHOTO_DAILY_LIMIT;
-    const windowStart = new Date();
-    windowStart.setUTCHours(0, 0, 0, 0);
-    const rl = await c.env.DB.prepare(`
-      INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-      VALUES (?, 'photo_upload', ?, 1)
-      ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-      RETURNING hit_count
-    `).bind(userId, windowStart.toISOString()).first<{ hit_count: number }>();
-    if ((rl?.hit_count || 0) > limit) {
-      return c.json({ error: `Photo upload limit: ${limit} per day.` }, 429);
-    }
-  }
+  const overCap = await photoLimitResponse(c, userId);
+  if (overCap) return overCap;
   const form = await c.req.formData();
   const raw = form.get('photo');
   if (!raw || typeof raw === 'string') return c.json({ error: 'photo field required' }, 400);

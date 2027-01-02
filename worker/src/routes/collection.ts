@@ -13,7 +13,7 @@ import { awardXpForAdd } from '../lib/kids-xp';
 import { scheduleBuildCacheRecompute } from '../lib/build-matcher';
 import { activeCopies, applyHoldingFieldsToCopies, closeCopies, syncCopiesToQuantity, syncHoldingFromCopies, syncTrackedCopies } from '../lib/holding-copies';
 import { parseSaleBody, recordSale, preserveLegacySale } from '../lib/realized-sales';
-import { hasProAccess } from '../lib/early-access';
+import { userHasProAccess } from '../lib/early-access';
 import { purchasePriceError, isFuturePurchaseDate } from '../lib/purchase-validate';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -337,21 +337,13 @@ app.post('/', async (c) => {
 // Pro (is_supporter) gates the investor toolkit: CSV export and full portfolio
 // history depth. The flag comes from Play/Apple/Stripe purchase events and is
 // the authoritative entitlement source (same check as scan/revalue limits).
-async function isSupporter(c: { env: { DB: D1Database; EARLY_ACCESS_PRO?: string } }, userId: string): Promise<boolean> {
-  if (hasProAccess(c.env, false)) return true;
-  const pref = await c.env.DB.prepare(
-    'SELECT is_supporter FROM user_prefs WHERE user_id=?'
-  ).bind(userId).first<{ is_supporter: number }>().catch(() => null);
-  return !!pref?.is_supporter;
-}
-
 // Export is tiered, never blocked: your own entered data (sets, qty, condition,
 // purchase price/date, notes) always exports — data portability is a right, not
 // a perk. Pro adds the computed market-intelligence columns (current value,
 // retail, ROI), which are the product's derived work.
 app.get('/export', async (c) => {
   const userId = c.get('userId');
-  const pro = await isSupporter(c, userId);
+  const pro = await userHasProAccess(c.env, userId);
   const { results } = await c.env.DB.prepare(`
     SELECT
       uc.id, uc.set_num, uc.quantity, uc.condition, uc.purchase_price,
@@ -419,7 +411,7 @@ app.get('/export', async (c) => {
 app.get('/history', async (c) => {
   const userId = c.get('userId');
   const requested = Math.min(parseInt(c.req.query('days') || '90', 10), 365);
-  const pro = await isSupporter(c, userId);
+  const pro = await userHasProAccess(c.env, userId);
   const days = pro ? requested : Math.min(requested, 90);
   const { results } = await c.env.DB.prepare(`
     SELECT snapshot_date, total_value, total_paid, set_count

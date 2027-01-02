@@ -1,5 +1,6 @@
 import type { Env } from '../types';
 import { appBaseUrl } from './app-url';
+import { base64UrlEncode, timingSafeEqual } from './encoding';
 
 // ---------------------------------------------------------------------------
 // One-click unsubscribe for alert and digest emails (RFC 8058 + a footer link).
@@ -25,28 +26,19 @@ function apiOrigin(env: Env): string {
   return /^https:\/\/[^\s/]+$/.test(raw) ? raw : DEFAULT_API_ORIGIN;
 }
 
-function b64url(bytes: ArrayBuffer): string {
-  let s = '';
-  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 export async function unsubscribeToken(env: Env, userId: string): Promise<string | null> {
   const secret = env.SUPABASE_JWT_SECRET;
   if (!secret || !userId) return null;
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(PURPOSE + userId));
-  return b64url(sig).slice(0, 32);
+  return base64UrlEncode(sig).slice(0, 32);
 }
 
 export async function verifyUnsubscribeToken(env: Env, userId: string, token: string): Promise<boolean> {
   if (!userId || !token || userId.length > 128 || token.length !== 32) return false;
   const expected = await unsubscribeToken(env, userId);
   if (!expected) return false;
-  // Constant-time compare.
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ token.charCodeAt(i);
-  return diff === 0;
+  return timingSafeEqual(expected, token);
 }
 
 export interface UnsubscribeLinks {

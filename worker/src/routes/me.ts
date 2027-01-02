@@ -10,17 +10,13 @@ import { holdingBasisColumns } from '../lib/holding-basis';
 import { leaveHousehold } from './family';
 import { hasProAccess } from '../lib/early-access';
 import { touchAiTrial } from '../lib/ai-access';
+import { fnv32 } from '../lib/encoding';
+import { countHit } from '../lib/rate-limit';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 const ADJECTIVES = ['Cosmic','Neon','Golden','Stellar','Atomic','Crystal','Lunar','Solar','Turbo','Hyper','Electric','Phantom','Vivid','Arctic','Blazing'];
 const NOUNS = ['Builder','Architect','Vault','Collector','Master','Ranger','Knight','Scout','Pilot','Explorer','Curator','Engineer','Maker','Wizard','Legend'];
-
-function fnv32(str: string) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
-  return h;
-}
 
 function seedName(userId: string) {
   const h1 = fnv32(userId);
@@ -475,14 +471,7 @@ app.post('/kids-pin/verify', async (c) => {
   // gate or turn PBKDF2 verification into an unbounded CPU endpoint.
   const windowMs = 15 * 60 * 1000;
   const windowStart = new Date(Math.floor(Date.now() / windowMs) * windowMs).toISOString();
-  const rate = await c.env.DB.prepare(`
-    INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-    VALUES (?, 'kids_pin_verify', ?, 1)
-    ON CONFLICT (user_id, endpoint, window_start)
-    DO UPDATE SET hit_count = rate_limits.hit_count + 1
-    RETURNING hit_count
-  `).bind(userId, windowStart).first<{ hit_count: number }>();
-  if ((rate?.hit_count || 0) > 10) {
+  if ((await countHit(c.env.DB, userId, 'kids_pin_verify', windowStart)) > 10) {
     // Say exactly how long the lock lasts: the window is fixed, so it can be
     // one minute or fifteen (deep-testing BUG-014: parents thought the PIN broke).
     const retryAfter = Math.max(1, Math.ceil((Date.parse(windowStart) + windowMs - Date.now()) / 1000));

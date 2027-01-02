@@ -2,8 +2,9 @@ import { Hono } from 'hono';
 import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { GRADE_PRICE_SHARE, gradeBox } from '../lib/box-grade';
-import { hasProAccess } from '../lib/early-access';
+import { userHasProAccess } from '../lib/early-access';
 import { aiAccess, byokSuggested, type AiAccess } from '../lib/ai-access';
+import { countHit, windowStart } from '../lib/rate-limit';
 
 // Box condition grading (mounted at /api/grade).
 //
@@ -28,17 +29,8 @@ app.post('/box', async (c) => {
   if (!geminiKey && !openaiKey) {
     // BYOK-first: past the AI trial, grading runs on the free vision models.
     access = await aiAccess(c.env, userId, 'grade', false);
-    const pref = await c.env.DB.prepare('SELECT is_supporter FROM user_prefs WHERE user_id = ?')
-      .bind(userId).first<{ is_supporter: number }>().catch(() => null);
-    if (!hasProAccess(c.env, pref?.is_supporter)) return c.json({ error: 'Box grading comes with Pro.', code: 'pro_required' }, 402);
-    const day = new Date();
-    day.setUTCHours(0, 0, 0, 0);
-    const rl = await c.env.DB.prepare(
-      `INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count) VALUES (?, 'box_grade', ?, 1)
-       ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-       RETURNING hit_count`,
-    ).bind(userId, day.toISOString()).first<{ hit_count: number }>();
-    if ((rl?.hit_count ?? 0) > BOX_GRADE_DAILY_LIMIT) {
+    if (!(await userHasProAccess(c.env, userId))) return c.json({ error: 'Box grading comes with Pro.', code: 'pro_required' }, 402);
+    if ((await countHit(c.env.DB, userId, 'box_grade', windowStart('day'))) > BOX_GRADE_DAILY_LIMIT) {
       return c.json({ error: `You've used today's ${BOX_GRADE_DAILY_LIMIT} box grades. Add your own Gemini key in Settings for more.`, ...byokSuggested('grade', access) }, 429);
     }
   }

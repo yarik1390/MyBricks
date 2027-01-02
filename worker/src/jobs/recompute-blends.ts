@@ -1,6 +1,7 @@
 import type { Env } from '../types';
 import { recomputeBlendedValues } from '../lib/market-sources';
 import { pricingWritesAllowed } from '../lib/pricing-budget';
+import { writeSetting } from '../lib/app-settings';
 
 const CURSOR_KEY = 'blend_recompute_cursor_v1';
 const DEAL_CURSOR_KEY = 'deal_recheck_cursor_v1';
@@ -20,10 +21,7 @@ async function lanePage(db: D1Database, key: string, sql: string, limit: number)
   const next = setNums.length < limit ? '' : setNums[setNums.length - 1];
   return {
     setNums,
-    commit: () => db.prepare(`INSERT INTO app_settings (key, value, updated_at)
-      VALUES (?, ?, datetime('now'))
-      ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`)
-      .bind(key, next).run(),
+    commit: () => writeSetting(db, key, next),
   };
 }
 

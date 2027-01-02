@@ -3,7 +3,7 @@ import { requireMember } from '../auth';
 import type { Env, Variables } from '../types';
 import { holdingValueForRollout } from '../lib/market-sources';
 import { holdingBasisColumns } from '../lib/holding-basis';
-import { hasProAccess } from '../lib/early-access';
+import { userHasProAccess } from '../lib/early-access';
 
 // Lot checker (mounted at /api/lot): is a bundle of sets (a garage-sale box, a
 // marketplace listing) worth its asking price?
@@ -79,9 +79,7 @@ app.post('/value', async (c) => {
   if (!items.length) return c.json({ error: 'Add at least one set' }, 400);
   if (items.length > MAX_LOT_ITEMS) return c.json({ error: `Up to ${MAX_LOT_ITEMS} items per lot` }, 400);
   if (items.length > FREE_LOT_ITEMS) {
-    const pref = await c.env.DB.prepare('SELECT is_supporter FROM user_prefs WHERE user_id = ?')
-      .bind(userId).first<{ is_supporter: number }>().catch(() => null);
-    if (!hasProAccess(c.env, pref?.is_supporter)) return c.json({ error: `Lots over ${FREE_LOT_ITEMS} sets come with Pro.`, code: 'pro_required' }, 402);
+    if (!(await userHasProAccess(c.env, userId))) return c.json({ error: `Lots over ${FREE_LOT_ITEMS} sets come with Pro.`, code: 'pro_required' }, 402);
   }
 
   const nums = [...new Set(items.map((i) => i.set_num))];

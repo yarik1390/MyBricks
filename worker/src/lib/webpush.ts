@@ -5,16 +5,7 @@
  * Web Crypto API — no Node.js dependencies.
  */
 
-function b64url(buf: ArrayBuffer | Uint8Array): string {
-  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function b64urlDecode(s: string): Uint8Array<ArrayBuffer> {
-  const padded = s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=');
-  return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
-}
+import { base64UrlDecode, base64UrlEncode } from './encoding';
 
 function concat(...arrays: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(arrays.reduce((n, a) => n + a.length, 0));
@@ -28,7 +19,6 @@ async function hkdfExpand(
   info: Uint8Array,
   length: number,
 ): Promise<Uint8Array> {
-  const _enc = new TextEncoder();
   const okm = await crypto.subtle.sign('HMAC', prk, concat(info, new Uint8Array([1])));
   return new Uint8Array(okm).slice(0, length);
 }
@@ -70,14 +60,14 @@ export interface PushSubscription {
 // 32-byte EC scalar (the format `npx web-push generate-vapid-keys` produces).
 // For raw keys the x/y coordinates come from the uncompressed public key point.
 async function importVapidPrivateKey(privB64: string, pubB64: string): Promise<CryptoKey> {
-  const priv = b64urlDecode(privB64);
+  const priv = base64UrlDecode(privB64);
   if (priv.length === 32) {
-    const pub = b64urlDecode(pubB64); // 65 bytes: 0x04 || x(32) || y(32)
+    const pub = base64UrlDecode(pubB64); // 65 bytes: 0x04 || x(32) || y(32)
     const jwk = {
       kty: 'EC', crv: 'P-256',
       d: privB64.replace(/=+$/, ''),
-      x: b64url(pub.slice(1, 33)),
-      y: b64url(pub.slice(33, 65)),
+      x: base64UrlEncode(pub.slice(1, 33)),
+      y: base64UrlEncode(pub.slice(33, 65)),
     };
     return crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   }
@@ -101,9 +91,9 @@ export async function sendWebPush(
   const endpointOrigin = new URL(sub.endpoint).origin;
 
   // --- VAPID JWT ---
-  const header = b64url(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const header = base64UrlEncode(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const now = Math.floor(Date.now() / 1000);
-  const claims = b64url(enc.encode(JSON.stringify({ aud: endpointOrigin, exp: now + 43200, sub: subject })));
+  const claims = base64UrlEncode(enc.encode(JSON.stringify({ aud: endpointOrigin, exp: now + 43200, sub: subject })));
   const sigInput = `${header}.${claims}`;
 
   const vapidKey = await importVapidPrivateKey(vapidPrivateKeyB64, vapidPublicKeyB64);
@@ -112,12 +102,12 @@ export async function sendWebPush(
     vapidKey,
     enc.encode(sigInput),
   );
-  const jwt = `${sigInput}.${b64url(sigBuf)}`;
+  const jwt = `${sigInput}.${base64UrlEncode(sigBuf)}`;
   const vapidPublicKeyHeader = vapidPublicKeyB64.replace(/[+/]/g, c => c === '+' ? '-' : '_').replace(/=+$/, '');
 
   // --- RFC 8291 content encryption ---
-  const recipientPublicKey = b64urlDecode(sub.p256dh);
-  const authSecret = b64urlDecode(sub.auth);
+  const recipientPublicKey = base64UrlDecode(sub.p256dh);
+  const authSecret = base64UrlDecode(sub.auth);
 
   const senderKeyPair = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' },
@@ -202,7 +192,7 @@ export async function generateVapidKeys(): Promise<{ publicKey: string; privateK
     true,
     ['sign'],
   ) as CryptoKeyPair;
-  const pub = b64url(await crypto.subtle.exportKey('raw', pair.publicKey) as ArrayBuffer);
-  const priv = b64url(await crypto.subtle.exportKey('pkcs8', pair.privateKey) as ArrayBuffer);
+  const pub = base64UrlEncode(await crypto.subtle.exportKey('raw', pair.publicKey) as ArrayBuffer);
+  const priv = base64UrlEncode(await crypto.subtle.exportKey('pkcs8', pair.privateKey) as ArrayBuffer);
   return { publicKey: pub, privateKey: priv };
 }
