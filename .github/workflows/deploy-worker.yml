@@ -527,6 +527,8 @@ jobs:
           ADMIN_USER_ID: ${{ secrets.ADMIN_USER_ID }}
           BRICKSET_API_KEY: ${{ secrets.BRICKSET_API_KEY }}
           BRICKOWL_API_KEY: ${{ secrets.BRICKOWL_API_KEY }}
+          BOL_CLIENT_ID: ${{ secrets.BOL_CLIENT_ID }}
+          BOL_CLIENT_SECRET: ${{ secrets.BOL_CLIENT_SECRET }}
           BRICKLINK_CONSUMER_KEY: ${{ secrets.BRICKLINK_CONSUMER_KEY }}
           BRICKLINK_CONSUMER_SECRET: ${{ secrets.BRICKLINK_CONSUMER_SECRET }}
           BRICKLINK_TOKEN: ${{ secrets.BRICKLINK_TOKEN }}
@@ -569,6 +571,8 @@ jobs:
           put ADMIN_USER_ID             "${ADMIN_USER_ID}"
           put_optional BRICKSET_API_KEY "${BRICKSET_API_KEY}"
           put_optional BRICKOWL_API_KEY "${BRICKOWL_API_KEY}"
+          put_optional BOL_CLIENT_ID "${BOL_CLIENT_ID}"
+          put_optional BOL_CLIENT_SECRET "${BOL_CLIENT_SECRET}"
           put_optional BRICKLINK_CONSUMER_KEY "${BRICKLINK_CONSUMER_KEY}"
           put_optional BRICKLINK_CONSUMER_SECRET "${BRICKLINK_CONSUMER_SECRET}"
           put_optional BRICKLINK_TOKEN "${BRICKLINK_TOKEN}"

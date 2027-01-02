@@ -207,3 +207,9 @@ EPN_CAMPAIGN_ID = ""
 AFFILIATE_LINK_TEMPLATES = "{}"
 AFFILIATE_WEB_ENABLED = "1"
 AFFILIATE_ANDROID_ENABLED = "0"
+# bol.com prices in Compare stores for NL/BE shoppers (worker/src/lib/bol.ts).
+# Stays off until the affiliate account is approved and the Worker secrets
+# BOL_CLIENT_ID / BOL_CLIENT_SECRET exist. BOL_LINK_TEMPLATE = deep-link format
+# from the bol portal with {url}; empty = untagged links.
+BOL_ENABLED = "0"
+BOL_LINK_TEMPLATE = ""

@@ -19,7 +19,12 @@ import { affiliateStoreUrl, localizeStoreUrl, localStoreOffers } from '../lib/pu
 // `affiliate`, worker/src/lib/affiliate-links.ts). `renderTagged` records
 // whether the card being drawn holds a tagged link, for the disclosure line.
 let renderTagged = false;
-function linkAttrs(url) {
+function linkAttrs(url, sponsored = false) {
+  // A link the server already tagged (bol.com) goes out as it is.
+  if (sponsored) {
+    renderTagged = true;
+    return `href="${escapeHtml(url)}" target="_blank" rel="sponsored nofollow noopener"`;
+  }
   const market = state.me?.retail_market || 'FR';
   const local = localizeStoreUrl(url, market);
   const { url: href, tagged } = affiliateStoreUrl(local, market, state.config?.affiliate, brickvaultPlatform());
@@ -48,7 +53,7 @@ function offerRowHTML(o, best, value) {
     : below != null && below <= -5 ? t('stores.aboveValue', { pct: -below })
     : '';
   return `<li class="bv-stores__row${out ? ' is-out' : ''}">
-    <a class="bv-stores__link" ${linkAttrs(o.url)}>
+    <a class="bv-stores__link" ${linkAttrs(o.url, o.sponsored === true)}>
       <span class="bv-stores__name">${escapeHtml(o.label)}${best ? ` ${pill(t('stores.best'), 'acc')}` : ''}</span>
       ${note ? `<span class="bv-stores__note">${escapeHtml(note)}</span>` : ''}
       <span class="bv-num bv-stores__price">${escapeHtml(offerPriceText(o))}</span>
