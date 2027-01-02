@@ -6,7 +6,7 @@ import { icon as kitIcon, iconBtn as kitIconBtn, row as kitRow, seg as kitSeg, f
 import { localMoneyToUsd, usdMoneyInputValue } from '../lib/money-input.js';
 import { derivePartOutDecision } from '../lib/part-out-decision.js';
 import { priceStripHTML, marketConfidenceHTML, marketSpreadHTML, marketDepthHTML, dealSignalHTML, partOutHTML, investmentPricingHTML, investmentPricingDetailHTML, soldEvidenceHTML } from './portfolio-detail-market.js';
-import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, isEstimatedValue, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl, priceDataAge } from '../lib/pure.js';
+import { computeDealScore, computeSellSignal, ebaySoldSummary, marketValueForCondition, holdingValue, openedCopyValue, estMark, isEstimatedValue, estimateAccuracyClass, displayValueOf, purchaseInputIssue, dropHistorySpikes, flipEconomics, cleanTagLabel, priceMovementSummary, valuationConfidencePresentation, localizeStoreUrl, priceDataAge, sizedImageUrl } from '../lib/pure.js';
 import { t, tPlural, getLocale, kidsXpMessage, kidsBadgeLabel } from '../lib/i18n.js';
 import { evidenceLabel } from '../lib/sold-evidence.js';
 import { pricechartingAttributionHTML } from '../lib/partner-attribution.js';
@@ -277,9 +277,14 @@ function realForecast(set) {
 
 const paidOf = (entry) => (Number(entry?.purchase_price) > 0 ? Number(entry.purchase_price) : null);
 
+// The hero is at most ~430 CSS px wide on a phone (desktop ~600), so a 1024 px
+// copy is sharp at 2-3x and ~66 KB instead of the ~520 KB original. The
+// lightbox keeps the full-size photo for zooming.
+const HERO_IMG_WIDTH = 1024;
+
 function heroHTML(set, isWish) {
   const hue = setHue(set);
-  const img = proxyImg(set.image_url);
+  const img = sizedImageUrl(proxyImg(set.image_url), HERO_IMG_WIDTH, window.WORKER_BASE || "");
   const hasImg = img && !img.startsWith("data:");
   return `<div class="bv-sethero${hasImg ? " has-photo" : ""}" style="--hue:${Number(hue) || 0}">
     <div class="bv-sethero__media">${kitBrick(`hsl(${Number(hue) || 0} 62% 64%)`)}${hasImg ? `<img class="set-photo" fetchpriority="high" src="${escapeHtml(img)}" alt="${escapeHtml(set.name || set.set_num)}">` : ""}</div>

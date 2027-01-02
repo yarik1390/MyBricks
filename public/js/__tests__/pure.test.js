@@ -2629,3 +2629,37 @@ describe('wrappedYear', () => {
     assert.equal(wrappedYear(new Date(2026, 11, 31)), 2026);
   });
 });
+
+import { newerD1Bookmark, sizedImageUrl } from '../lib/pure.js';
+
+describe('newerD1Bookmark', () => {
+  const a = '00007eab-00002bb5-00005154-b6441b49f5cff3d40d9534797f80e5ed';
+  const b = '00007eab-00002bb6-00000001-00000000000000000000000000000000';
+  it('keeps the newest valid bookmark', () => {
+    assert.equal(newerD1Bookmark('', a), a);
+    assert.equal(newerD1Bookmark(a, b), b);
+    assert.equal(newerD1Bookmark(b, a), b);
+  });
+  it('ignores missing or junk values', () => {
+    assert.equal(newerD1Bookmark(a, null), a);
+    assert.equal(newerD1Bookmark(a, 'DROP TABLE x'), a);
+    assert.equal(newerD1Bookmark('junk', null), '');
+  });
+});
+
+describe('sizedImageUrl', () => {
+  const cdn = 'https://cdn.rebrickable.com/media/sets/10195-1/16026.jpg';
+  const base = 'https://api.bricksvault.app';
+  const want = `${base}/api/img?u=${encodeURIComponent(cdn)}&w=1024`;
+  it('resizes raw and already-proxied photos on the given host', () => {
+    assert.equal(sizedImageUrl(cdn, 1024, base), want);
+    assert.equal(sizedImageUrl(`https://brickvault-api.zhydenko.workers.dev/api/img?u=${encodeURIComponent(cdn)}`, 1024, base), want);
+    assert.equal(sizedImageUrl(`https://img.bricksvault.app/api/img?u=${encodeURIComponent(cdn)}&w=400`, 1024, base), want);
+  });
+  it('leaves other images alone', () => {
+    const lego = 'https://www.lego.com/cdn/cs/set/assets/x.png';
+    assert.equal(sizedImageUrl(lego, 1024, base), lego);
+    assert.equal(sizedImageUrl('data:image/png;base64,AAAA', 1024, base), 'data:image/png;base64,AAAA');
+    assert.equal(sizedImageUrl(null, 1024, base), null);
+  });
+});
