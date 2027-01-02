@@ -22,8 +22,6 @@ const LANGS: Record<string, string> = {
   uk: 'Ukrainian', zh: 'Simplified Chinese', hi: 'Hindi', ja: 'Japanese',
 };
 
-export const TRANSLATABLE_LANGS = Object.keys(LANGS);
-
 function translationPrompt(language: string, source: string): string {
   return `Translate the following LEGO set description into ${language}.\n\n`
     + `Rules:\n`
@@ -61,49 +59,6 @@ export function acceptableTranslation(english: string, out: string, lang: string
   const minRatio = lang === 'zh' || lang === 'ja' ? 0.12 : 0.4;
   const ratio = t.length / Math.max(1, Math.min(src.length, 4000));
   return ratio >= minRatio && ratio <= 3;
-}
-
-export const WORKERS_AI_TRANSLATE_MODEL = '@cf/google/gemma-4-26b-a4b-it';
-
-/**
- * Same translation on Workers AI. It ran the one-off catalog batch (done and
- * removed 2026-11-28); kept for a re-run. Not used on the request path.
- */
-export async function translateDescriptionWorkersAi(
-  env: Env, english: string, lang: string,
-  opts: { timeoutMs?: number; onFail?: (reason: string, threw: boolean) => void } = {},
-): Promise<string | null> {
-  const language = LANGS[lang];
-  const ai = env.AI as unknown as { run: (m: string, i: unknown, o?: unknown) => Promise<unknown> } | undefined;
-  if (!language || !ai || !english.trim()) return null;
-  const input = {
-    messages: [{ role: 'user', content: translationPrompt(language, clampSource(english)) }],
-    max_tokens: 2500,
-    temperature: 0.2,
-    chat_template_kwargs: { enable_thinking: false },
-  };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const raw = await Promise.race([
-      ai.run(WORKERS_AI_TRANSLATE_MODEL, input),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Workers AI timed out')), opts.timeoutMs ?? 60_000);
-      }),
-    ]) as Record<string, any>;
-    const out = String(
-      raw?.choices?.[0]?.message?.content ?? (typeof raw?.response === 'string' ? raw.response : ''),
-    ).trim();
-    if (acceptableTranslation(english, out, lang)) return out;
-    opts.onFail?.(out ? `refused reply (${out.length} chars): ${out.slice(0, 60)}` : `empty reply: ${JSON.stringify(raw).slice(0, 120)}`, false);
-    return null;
-  } catch (e) {
-    const msg = (e as Error)?.message || String(e);
-    console.warn('[describe-i18n] workers ai failed:', msg);
-    opts.onFail?.(msg.slice(0, 160), true);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export function isTranslatableLang(lang: string | undefined | null): boolean {

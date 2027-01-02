@@ -11,9 +11,10 @@ import { resolveRoute, type LlmProvider } from '../lib/llm-routing';
 import { openAiCompatibleStep } from '../lib/llm-clients';
 import { recordAiUsage } from '../lib/ai-usage';
 import type { Env, Variables } from '../types';
-import { hasProAccess } from '../lib/early-access';
+import { userHasProAccess } from '../lib/early-access';
 import { aiAccess, byokSuggested, freeOnlySteps } from '../lib/ai-access';
 import { spendQuotaFailClosed } from '../lib/api-quota';
+import { countHit, windowStart } from '../lib/rate-limit';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -136,22 +137,9 @@ app.post('/', async (c) => {
 
   // Rate limit for server-key path only (BYOK bypasses it).
   if (!geminiKey && !openaiKey) {
-    const windowStart = new Date();
-    windowStart.setHours(0, 0, 0, 0);
-    const ws = windowStart.toISOString();
-    // Atomic increment+read: RETURNING the new count in one statement closes the
-    // read-after-write race where two concurrent requests both pass the limit.
-    const rl = await c.env.DB.prepare(`
-      INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-      VALUES (?, 'advisor', ?, 1)
-      ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-      RETURNING hit_count
-    `).bind(userId, ws).first<{ hit_count: number }>();
-    const used = rl?.hit_count ?? 0;
+    const used = await countHit(c.env.DB, userId, 'advisor', windowStart('day'));
     if (used > ADVISOR_DAILY_LIMIT) {
-      const pref = await c.env.DB.prepare('SELECT is_supporter FROM user_prefs WHERE user_id=?')
-        .bind(userId).first<{ is_supporter: number }>().catch(() => null);
-      const limit = hasProAccess(c.env, pref?.is_supporter) ? ADVISOR_PRO_DAILY_LIMIT : ADVISOR_DAILY_LIMIT;
+      const limit = (await userHasProAccess(c.env, userId)) ? ADVISOR_PRO_DAILY_LIMIT : ADVISOR_DAILY_LIMIT;
       if (used > limit) {
         return c.json({ error: `Rate limit: ${limit} advisor queries per day. Add your Gemini key in Settings for unlimited access.`, ...byokSuggested('advisor', access) }, 429);
       }

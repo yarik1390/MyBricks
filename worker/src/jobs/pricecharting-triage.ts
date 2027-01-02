@@ -3,6 +3,7 @@ import {
   decideQuarantinedMatch, parseTitleToken,
   type CatalogSet, type QuarantinedMatch, type TriageDecision,
 } from '../lib/pricecharting-identity';
+import { writeSetting } from '../lib/app-settings';
 
 /**
  * Settle the PriceCharting "Quarantined source matches" queue automatically.
@@ -161,9 +162,7 @@ export async function runPriceChartingTriage(
   for (let i = 0; i < stmts.length; i += BATCH) await env.DB.batch(stmts.slice(i, i + BATCH));
 
   if (!options.dryRun && !options.all) {
-    await env.DB.prepare(`INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
-      ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`)
-      .bind(CURSOR_KEY, last).run();
+    await writeSetting(env.DB, CURSOR_KEY, last);
   }
   if (options.dryRun) {
     result.decisions = decided.map(({ row, decision }) => ({

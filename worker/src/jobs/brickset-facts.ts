@@ -1,6 +1,7 @@
 import type { Env } from '../types';
 import { fetchTracked } from '../lib/http';
 import { spendQuotaFailClosed } from '../lib/api-quota';
+import { settingUpsert } from '../lib/app-settings';
 
 /**
  * Year, theme, subtheme and piece count for every set, from Brickset's API,
@@ -54,11 +55,6 @@ async function readCursor(env: Env): Promise<Cursor> {
   } catch { /* fresh start */ }
   return { year: FIRST_YEAR, page: 1 };
 }
-
-const saveSetting = (env: Env, key: string, value: string) => env.DB.prepare(
-  `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
-   ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-).bind(key, value);
 
 async function fetchYearPage(env: Env, year: number, page: number): Promise<Record<string, unknown>[] | null> {
   const params = new URLSearchParams({
@@ -115,9 +111,9 @@ export async function runBricksetFacts(
     else { year++; page = 1; }
     if (year > lastYear) {
       year = FIRST_YEAR; page = 1; passComplete = true;
-      stmts.push(saveSetting(env, PASS_KEY, new Date(now()).toISOString()));
+      stmts.push(settingUpsert(env.DB, PASS_KEY, new Date(now()).toISOString()));
     }
-    stmts.push(saveSetting(env, CURSOR_KEY, JSON.stringify({ year, page })));
+    stmts.push(settingUpsert(env.DB, CURSOR_KEY, JSON.stringify({ year, page })));
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
     if (passComplete) break; // one pass per run at most
   }

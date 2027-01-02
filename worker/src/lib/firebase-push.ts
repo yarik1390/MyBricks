@@ -1,10 +1,13 @@
 import type { Env } from '../types';
 import { recordIntegrationHealth } from './integration-health';
+import { googleAccessToken, parseServiceAccount, type GoogleServiceAccount } from './google-oauth';
 
-interface FirebaseServiceAccount {
-  project_id: string;
-  client_email: string;
-  private_key: string;
+const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
+
+type FcmAccount = GoogleServiceAccount & { project_id: string };
+
+function fcmAccount(env: Env): FcmAccount | null {
+  return parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON, true) as FcmAccount | null;
 }
 
 export interface NativePushAction {
@@ -21,107 +24,15 @@ export interface NativePushPayload {
   actions?: NativePushAction[];
 }
 
-interface CachedAccessToken {
-  token: string;
-  expiresAt: number;
-  projectId: string;
-}
-
-let cachedAccessToken: CachedAccessToken | null = null;
-
-const encoder = new TextEncoder();
-
-function base64Url(bytes: Uint8Array): string {
-  let raw = '';
-  for (const byte of bytes) raw += String.fromCharCode(byte);
-  return btoa(raw).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-}
-
-function encodeJson(value: unknown): string {
-  return base64Url(encoder.encode(JSON.stringify(value)));
-}
-
-function parseServiceAccount(raw?: string): FirebaseServiceAccount | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as Partial<FirebaseServiceAccount>;
-    if (!parsed.project_id || !parsed.client_email || !parsed.private_key) return null;
-    return parsed as FirebaseServiceAccount;
-  } catch {
-    return null;
-  }
-}
-
 export function firebasePushConfigured(env: Env): boolean {
-  return parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON) !== null;
-}
-
-function privateKeyBytes(pem: string): Uint8Array<ArrayBuffer> {
-  const body = pem
-    .replace(/-----BEGIN PRIVATE KEY-----/g, '')
-    .replace(/-----END PRIVATE KEY-----/g, '')
-    .replace(/\s/g, '');
-  const raw = atob(body);
-  return Uint8Array.from(raw, char => char.charCodeAt(0));
-}
-
-async function createAssertion(account: FirebaseServiceAccount): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  const header = encodeJson({ alg: 'RS256', typ: 'JWT' });
-  const claims = encodeJson({
-    iss: account.client_email,
-    scope: 'https://www.googleapis.com/auth/firebase.messaging',
-    aud: 'https://oauth2.googleapis.com/token',
-    iat: now,
-    exp: now + 3600,
-  });
-  const unsigned = `${header}.${claims}`;
-  const key = await crypto.subtle.importKey(
-    'pkcs8',
-    privateKeyBytes(account.private_key),
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(unsigned));
-  return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
-}
-
-async function getAccessToken(account: FirebaseServiceAccount): Promise<string> {
-  if (cachedAccessToken
-    && cachedAccessToken.projectId === account.project_id
-    && cachedAccessToken.expiresAt > Date.now() + 60_000) {
-    return cachedAccessToken.token;
-  }
-
-  const assertion = await createAssertion(account);
-  const response = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-    // Bounded: a stalled Google OAuth must not hang the push job; the existing
-    // throw contract is preserved (caller records integration health).
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) throw new Error(`Firebase OAuth failed (${response.status})`);
-  const result = await response.json<{ access_token?: string; expires_in?: number }>();
-  if (!result.access_token) throw new Error('Firebase OAuth returned no access token');
-  cachedAccessToken = {
-    token: result.access_token,
-    expiresAt: Date.now() + Math.max(60, result.expires_in || 3600) * 1000,
-    projectId: account.project_id,
-  };
-  return result.access_token;
+  return fcmAccount(env) !== null;
 }
 
 /** Health probe: proves the service account can mint an FCM token (no push sent). */
 export async function probeFirebaseAccess(env: Env): Promise<void> {
-  const account = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const account = fcmAccount(env);
   if (!account) throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON not set');
-  await getAccessToken(account);
+  await googleAccessToken(account, FCM_SCOPE, 'Firebase');
 }
 
 export function decodePayload(payload: string): NativePushPayload | null {
@@ -180,7 +91,7 @@ function isDeadToken(status: number, responseText: string): boolean {
 }
 
 export async function sendNativePushToUser(env: Env, userId: string, payloadJson: string): Promise<void> {
-  const account = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const account = fcmAccount(env);
   const payload = decodePayload(payloadJson);
   if (!account || !payload) return;
 
@@ -191,7 +102,7 @@ export async function sendNativePushToUser(env: Env, userId: string, payloadJson
 
   let accessToken: string;
   try {
-    accessToken = await getAccessToken(account);
+    accessToken = await googleAccessToken(account, FCM_SCOPE, 'Firebase');
   } catch (error) {
     await recordIntegrationHealth(env, 'firebase', {
       ok: 0,

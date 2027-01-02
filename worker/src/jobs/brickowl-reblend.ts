@@ -2,6 +2,7 @@ import type { Env } from '../types';
 import { recomputeBlendedValues } from '../lib/market-sources';
 import { pricingWritesAllowed } from '../lib/pricing-budget';
 import { BRICKOWL_SOURCE } from './brickowl-prices';
+import { readSetting, settingUpsert } from '../lib/app-settings';
 
 // Priority lane for sets whose Brick Owl price is new or changed. The daily
 // import only re-blends owned and wishlisted sets; the catalogue-wide rotation
@@ -25,17 +26,6 @@ const MAX_LIMIT = 800;
 
 const sqliteNow = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-async function readSetting(db: D1Database, key: string): Promise<string> {
-  const row = await db.prepare('SELECT value FROM app_settings WHERE key=?').bind(key).first<{ value: string | null }>();
-  return row?.value || '';
-}
-
-function writeSetting(db: D1Database, key: string, value: string) {
-  return db.prepare(`INSERT INTO app_settings (key, value, updated_at)
-    VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`).bind(key, value);
-}
-
 export async function runBrickOwlReblend(
   env: Env,
   options: { limit?: number } = {},
@@ -45,11 +35,11 @@ export async function runBrickOwlReblend(
   const db = env.DB;
   if (!(await pricingWritesAllowed(db))) return { candidates: 0, recomputed: 0, passComplete: false, paused: true };
 
-  const [since, cursor, passStartedStored] = await Promise.all([
+  const [since, cursor, passStartedStored] = (await Promise.all([
     readSetting(db, BO_REBLEND_SINCE_KEY),
     readSetting(db, BO_REBLEND_CURSOR_KEY),
     readSetting(db, BO_REBLEND_PASS_KEY),
-  ]);
+  ])).map((v) => v || '');
   // A fresh pass (no cursor) starts now; a pass in progress keeps its start.
   const passStarted = cursor && passStartedStored ? passStartedStored : sqliteNow();
 
@@ -66,13 +56,13 @@ export async function runBrickOwlReblend(
   const passComplete = setNums.length < limit;
   await db.batch(passComplete
     ? [
-      writeSetting(db, BO_REBLEND_SINCE_KEY, passStarted),
-      writeSetting(db, BO_REBLEND_CURSOR_KEY, ''),
-      writeSetting(db, BO_REBLEND_PASS_KEY, ''),
+      settingUpsert(db, BO_REBLEND_SINCE_KEY, passStarted),
+      settingUpsert(db, BO_REBLEND_CURSOR_KEY, ''),
+      settingUpsert(db, BO_REBLEND_PASS_KEY, ''),
     ]
     : [
-      writeSetting(db, BO_REBLEND_CURSOR_KEY, setNums[setNums.length - 1]),
-      writeSetting(db, BO_REBLEND_PASS_KEY, passStarted),
+      settingUpsert(db, BO_REBLEND_CURSOR_KEY, setNums[setNums.length - 1]),
+      settingUpsert(db, BO_REBLEND_PASS_KEY, passStarted),
     ]);
   return { candidates: setNums.length, recomputed, passComplete };
 }

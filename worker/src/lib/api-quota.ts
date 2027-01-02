@@ -336,7 +336,6 @@ export function packBatch(requestedLimit: number, budget: number, profile: PackP
 // retry or an unreserved call still books its own unit.
 // ---------------------------------------------------------------------------
 
-export const BRICKLINK_HARD_DAILY_LIMIT = 5000;
 export const BRICKLINK_ROLLING_CAP = 4000;
 const BL_HOUR_SERVICE = 'bricklink@hour';
 export const BRICKLINK_ROLLING_LABEL = 'bricklink (last 24h)';

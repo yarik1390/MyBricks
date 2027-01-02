@@ -6,6 +6,7 @@ import { sourceEnabled } from '../lib/source-config';
 import { runPriceChartingTriage, type TriageResult } from './pricecharting-triage';
 import { reportStep } from '../lib/job-progress';
 import { namesAgree } from '../lib/pricecharting-identity';
+import { writeSetting } from '../lib/app-settings';
 
 // ---------------------------------------------------------------------------
 // PriceCharting bulk LEGO CSV import (Legendary tier).
@@ -175,10 +176,7 @@ export interface BulkResult {
 async function persistBulk(env: Env, result: BulkResult): Promise<BulkResult> {
   const out = { ...result, finished_at: result.finished_at ?? new Date().toISOString() };
   try {
-    await env.DB.prepare(
-      `INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
-       ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=datetime('now')`,
-    ).bind(PROGRESS_KEY, JSON.stringify(out)).run();
+    await writeSetting(env.DB, PROGRESS_KEY, JSON.stringify(out));
   } catch { /* non-fatal */ }
   return out;
 }

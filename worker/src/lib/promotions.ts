@@ -66,9 +66,6 @@ export function promoLooksForeign(p: { market?: string | null; currency?: string
   return false;
 }
 
-/** The US pages, kept for callers that predate per-country stores. */
-export const PROMO_PAGES = promoPages('US');
-
 export const PROMO_SCHEMA = {
   type: 'object',
   properties: {

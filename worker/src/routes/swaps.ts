@@ -6,6 +6,7 @@ import { findContactDetails } from '../lib/contact-details';
 import { sendAdminEmail } from '../lib/resend';
 import { escapeHtml } from '../lib/alert-email';
 import { appBaseUrl } from '../lib/app-url';
+import { countHit, windowStart } from '../lib/rate-limit';
 
 // Swap matching (mounted at /api/swaps). Collectors who switch swaps on (and
 // have a public handle) are matched when one has a set up for swap that the
@@ -481,14 +482,7 @@ app.post('/requests/:id/messages', async (c) => {
   if (kinds.length && req.row.status === 'pending') return c.json(contactError(kinds, 'pending'), 400);
   if (kinds.length && !confirm_contact) return c.json(contactError(kinds, 'accepted'), 400);
 
-  const hour = new Date();
-  hour.setMinutes(0, 0, 0);
-  const rl = await c.env.DB.prepare(
-    `INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count) VALUES (?, 'swap_messages', ?, 1)
-     ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-     RETURNING hit_count`,
-  ).bind(userId, hour.toISOString()).first<{ hit_count: number }>();
-  if ((rl?.hit_count || 0) > MESSAGES_PER_HOUR) return c.json({ error: 'You are sending messages too fast. Try again later.' }, 429);
+  if ((await countHit(c.env.DB, userId, 'swap_messages', windowStart('hour'))) > MESSAGES_PER_HOUR) return c.json({ error: 'You are sending messages too fast. Try again later.' }, 429);
   const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM swap_messages WHERE swap_id = ?').bind(req.row.id).first<{ n: number }>();
   if ((count?.n || 0) >= MAX_MESSAGES_PER_SWAP) return c.json({ error: 'This chat is full. Start a new swap request to keep talking.' }, 429);
 

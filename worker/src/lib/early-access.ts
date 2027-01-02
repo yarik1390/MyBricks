@@ -12,3 +12,18 @@ export function earlyAccessPro(env: { EARLY_ACCESS_PRO?: string } | undefined): 
 export function hasProAccess(env: { EARLY_ACCESS_PRO?: string } | undefined, isSupporter: unknown): boolean {
   return earlyAccessPro(env) || !!isSupporter;
 }
+
+/**
+ * hasProAccess for a user id. Skips the user_prefs read during early access;
+ * a failed read counts as not Pro.
+ */
+export async function userHasProAccess(
+  env: { DB: D1Database; EARLY_ACCESS_PRO?: string },
+  userId: string,
+): Promise<boolean> {
+  if (!userId) return false;
+  if (earlyAccessPro(env)) return true;
+  const pref = await env.DB.prepare('SELECT is_supporter FROM user_prefs WHERE user_id=?')
+    .bind(userId).first<{ is_supporter: number }>().catch(() => null);
+  return !!pref?.is_supporter;
+}

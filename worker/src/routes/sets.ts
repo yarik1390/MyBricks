@@ -30,9 +30,10 @@ import {
   buildAmazonSpecialLink,
   getFreshAmazonOffer,
 } from '../lib/amazon';
-import { hasProAccess } from '../lib/early-access';
+import { userHasProAccess } from '../lib/early-access';
 import { aiAccess, byokSuggested } from '../lib/ai-access';
 import { legoLocalMarket, readLegoLocalPrice } from '../lib/lego-local-price';
+import { countHit, windowStart } from '../lib/rate-limit';
 
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -992,20 +993,12 @@ app.post('/:setnum/listing-draft', requireMember, async (c) => {
   if (!set) return c.json({ error: 'Set not found' }, 404);
 
   // Rate limit the SERVER-key path only (BYOK bypasses) so a user can't loop the
-  // shared OpenAI key for free — mirrors /advisor, /scan, /revalue. Atomic
-  // increment+read (RETURNING) closes the read-after-write race.
+  // shared AI key for free, like /advisor, /scan and /revalue.
   // BYOK-first: past the AI trial, drafts come from the free models only.
   const access = await aiAccess(c.env, userId, 'listing', !!(c.req.header('X-Gemini-Key') || c.req.header('X-OpenAI-Key')));
   if (!c.req.header('X-Gemini-Key') && !c.req.header('X-OpenAI-Key')) {
     const LISTING_DRAFT_DAILY_LIMIT = 30;
-    const dws = new Date(); dws.setHours(0, 0, 0, 0);
-    const rl = await c.env.DB.prepare(`
-      INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-      VALUES (?, 'listing-draft', ?, 1)
-      ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-      RETURNING hit_count
-    `).bind(userId, dws.toISOString()).first<{ hit_count: number }>();
-    if ((rl?.hit_count ?? 0) > LISTING_DRAFT_DAILY_LIMIT) {
+    if ((await countHit(c.env.DB, userId, 'listing-draft', windowStart('day'))) > LISTING_DRAFT_DAILY_LIMIT) {
       return c.json({ error: `Rate limit: ${LISTING_DRAFT_DAILY_LIMIT} listing drafts per day. Add your own Gemini or OpenAI key in Settings for unlimited access.`, ...byokSuggested('listing', access) }, 429);
     }
   }
@@ -1025,25 +1018,8 @@ app.post('/:setnum/revalue', requireMember, async (c) => {
   const setnum = c.req.param('setnum');
 
   // Rate limiting: 5/hr for free users, 25/hr for supporters.
-  const pref = await c.env.DB.prepare(
-    'SELECT is_supporter FROM user_prefs WHERE user_id=?'
-  ).bind(userId).first<{ is_supporter: number }>();
-  const REVALUE_LIMIT = hasProAccess(c.env, pref?.is_supporter) ? 25 : 5;
-
-  const windowStart = new Date();
-  windowStart.setMinutes(0, 0, 0);
-  const ws = windowStart.toISOString();
-
-  // Atomic increment+read (RETURNING) so two concurrent requests can't both slip
-  // past the cap (the old increment-then-separate-SELECT had a check-after-write race).
-  const rl = await c.env.DB.prepare(`
-    INSERT INTO rate_limits (user_id, endpoint, window_start, hit_count)
-    VALUES (?, 'revalue', ?, 1)
-    ON CONFLICT (user_id, endpoint, window_start) DO UPDATE SET hit_count = rate_limits.hit_count + 1
-    RETURNING hit_count
-  `).bind(userId, ws).first<{ hit_count: number }>();
-
-  if ((rl?.hit_count ?? 0) > REVALUE_LIMIT) {
+  const REVALUE_LIMIT = (await userHasProAccess(c.env, userId)) ? 25 : 5;
+  if ((await countHit(c.env.DB, userId, 'revalue', windowStart('hour'))) > REVALUE_LIMIT) {
     return c.json({ error: `Rate limit: ${REVALUE_LIMIT} revaluations per hour.` }, 429);
   }
 

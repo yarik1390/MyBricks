@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Env, Variables } from '../types';
 import { holdsLifetime, moveLedger, recordPartnerRevenueEvent } from '../lib/partner-revenue';
+import { timingSafeEqual } from '../lib/encoding';
 
 // RevenueCat webhook — the authoritative source of truth for the supporter
 // entitlement. RevenueCat sends server-to-server events (Google Play / Apple
@@ -37,20 +38,6 @@ const CHARGE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'NON_RENEWING_PURCHASE'])
 
 // SDK-made ids for people who were not signed in: they have no account here.
 const isAccount = (id: unknown): id is string => typeof id === 'string' && !!id && !id.startsWith('$RCAnonymousID');
-
-// Constant-time string compare — a plain !== short-circuits on the first
-// differing byte, which leaks prefix-match timing to an attacker probing the
-// shared webhook secret. XOR-accumulating over the full length doesn't.
-// (Only the length is still observable, which is standard and acceptable.)
-function timingSafeEqual(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];
-  return diff === 0;
-}
 
 app.post('/webhook', async (c) => {
   const expected = c.env.REVENUECAT_WEBHOOK_AUTH;

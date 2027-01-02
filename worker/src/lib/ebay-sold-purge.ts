@@ -1,5 +1,6 @@
 import type { Env } from '../types';
 import { recomputeBlendedValues } from './market-sources';
+import { writeSetting } from './app-settings';
 
 // One-time removal of the old eBay SOLD prices (Iaroslav, 2026-12-31).
 //
@@ -20,9 +21,7 @@ const DONE_KEY = 'ebay_sold_purged_v1';
 const SIDE_DONE_KEY = 'ebay_sold_history_purged_v1';
 
 async function markDone(env: Env, key: string): Promise<void> {
-  await env.DB.prepare(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
-    .bind(key, new Date().toISOString()).run();
+  await writeSetting(env.DB, key, new Date().toISOString());
 }
 const EBAY_METHODS = `('ebay_rss', 'ebay_sold')`;
 

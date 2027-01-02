@@ -3,6 +3,7 @@ import { MODELS } from './llm';
 import { openCodexConfigured } from './opencodex';
 import { blockedIntegrations } from './integration-health';
 import { WORKERS_AI_SCAN_MODEL, workersAiConfigured } from './workers-ai';
+import { writeSetting } from './app-settings';
 
 // ---------------------------------------------------------------------------
 // Admin-tunable LLM routing. One DB-backed row (app_settings['llm_routing'])
@@ -290,10 +291,7 @@ export async function saveLlmRoutes(env: Env, incoming: unknown): Promise<Record
   const merged = mergeAll(
     incoming && typeof incoming === 'object' ? (incoming as Record<string, unknown>) : {},
   );
-  await env.DB.prepare(
-    `INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
-     ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=datetime('now')`,
-  ).bind(SETTINGS_KEY, JSON.stringify(merged)).run();
+  await writeSetting(env.DB, SETTINGS_KEY, JSON.stringify(merged));
   memo = merged;
   memoAt = Date.now();
   return merged;

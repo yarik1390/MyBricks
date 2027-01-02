@@ -28,6 +28,7 @@ import type { Env } from '../types';
 import { fetchTracked } from '../lib/http';
 import { withD1Retry } from '../lib/d1-retry';
 import { fetchGzip } from './import-catalog';
+import { readSetting, writeSetting } from '../lib/app-settings';
 
 const CDN = 'https://cdn.rebrickable.com/media/downloads';
 export const PART_IMG_PREFIX = 'https://cdn.rebrickable.com/media/parts/';
@@ -175,16 +176,6 @@ async function fileVersions(env: Env): Promise<string | null> {
     out.push(`${f}:${resp.headers.get('last-modified') || resp.headers.get('etag') || ''}`);
   }
   return out.join('|');
-}
-
-async function readSetting(db: D1Database, key: string): Promise<string | null> {
-  const row = await db.prepare('SELECT value FROM app_settings WHERE key=?').bind(key).first<{ value: string }>();
-  return row?.value ?? null;
-}
-
-async function writeSetting(db: D1Database, key: string, value: string) {
-  await db.prepare(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`).bind(key, value).run();
 }
 
 async function runInBatches(db: D1Database, stmts: D1PreparedStatement[], size = 100) {

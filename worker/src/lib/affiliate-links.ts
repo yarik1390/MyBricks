@@ -23,8 +23,6 @@
 
 import type { Env } from '../types';
 
-export const AFFILIATE_STORES = ['lego', 'ebay', 'walmart', 'target', 'bricklink', 'brickowl'] as const;
-
 export interface AffiliatePublicConfig {
   web: boolean;
   android: boolean;

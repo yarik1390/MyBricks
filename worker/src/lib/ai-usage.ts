@@ -216,25 +216,6 @@ function buildSpendStatus(totalUsd: number, freeCalls: number, paidCalls: number
   };
 }
 
-// Lightweight single-query today's-spend status — used by the cron for a post-run
-// anomaly log and by the weekly Pricing Sentinel. Fails open to a zeroed status.
-export async function getAiSpendStatus(env: Env): Promise<AiSpendStatus> {
-  const day = aiUsageDay();
-  try {
-    const row = await env.DB.prepare(`
-      SELECT
-        COALESCE(SUM(cost_usd), 0) AS total_usd,
-        COALESCE(SUM(CASE WHEN model LIKE '%:free' THEN calls ELSE 0 END), 0) AS free_calls,
-        COALESCE(SUM(CASE WHEN model LIKE '%:free' THEN 0 ELSE calls END), 0) AS paid_calls
-      FROM ai_usage WHERE day = ?1
-    `).bind(day).first<{ total_usd: number; free_calls: number; paid_calls: number }>();
-    return buildSpendStatus(Number(row?.total_usd || 0), Number(row?.free_calls || 0), Number(row?.paid_calls || 0), day);
-  } catch (e) {
-    console.warn('[ai-usage] spend read failed:', (e as Error).message);
-    return buildSpendStatus(0, 0, 0, day);
-  }
-}
-
 // Full report for the admin AI-usage panel: today's per-model rows + a 7-day
 // daily-total trend + the anomaly status. Fails open to an empty report.
 export async function getAiUsageReport(env: Env, days = 7): Promise<AiUsageReport> {
