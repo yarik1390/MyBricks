@@ -381,11 +381,6 @@ export async function applyUiDictionary() {
   return !!uiDict;
 }
 
-/** True when the active language has an exact-match dictionary loaded. */
-export function hasUiDictionary() {
-  return !!uiDict;
-}
-
 let observer = null;
 let pending = null;
 // Subtrees awaiting a pass, accumulated ACROSS observer batches. This has to

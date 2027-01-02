@@ -134,18 +134,6 @@ export function showSheet(html) {
   focusSheetContent(sheet);
 }
 
-/** Swap the open sheet's content for a shimmer while async work runs. */
-export function sheetLoading(label = "Working…") {
-  const sheet = $("#sheet");
-  if (!sheet || !sheet.classList.contains("show")) return;
-  sheet.innerHTML = `<div class="sheet-handle"></div>
-    <h2 class="u-serif-h" style="margin:0 4px 14px;">${escapeHtml(label)}</h2>
-    <div class="skel line" style="width:80%;margin:0 4px 10px;"></div>
-    <div class="skel line" style="width:60%;margin:0 4px 10px;"></div>
-    <div class="skel" style="height:44px;margin:8px 4px 0;"></div>`;
-  focusSheetContent(sheet);
-}
-
 export function hideSheet() {
   const sheet = $("#sheet");
   const backdrop = $("#sheetBackdrop");

@@ -735,12 +735,6 @@
     ]
   },
   {
-    "text": "Architect",
-    "files": [
-      "lib/kids-xp.js"
-    ]
-  },
-  {
     "text": "Architecture",
     "files": [
       "views/catalog.js"
@@ -3526,12 +3520,6 @@
     ]
   },
   {
-    "text": "First Brick!",
-    "files": [
-      "lib/kids-xp.js"
-    ]
-  },
-  {
     "text": "First for LEGO stock and stores (monthly pool expires), fallback for Coming soon and promotions, last for Brickset (it answers HTTP 520); rotating key pool.",
     "files": [
       "views/me-admin-config.js"
@@ -3914,12 +3902,6 @@
     "text": "Grade from a photo",
     "files": [
       "components/copies.js"
-    ]
-  },
-  {
-    "text": "Grand Master",
-    "files": [
-      "lib/kids-xp.js"
     ]
   },
   {
@@ -4520,12 +4502,6 @@
     ]
   },
   {
-    "text": "Junior Builder",
-    "files": [
-      "lib/kids-xp.js"
-    ]
-  },
-  {
     "text": "Keep contact details out until the swap is accepted. Use the chat to agree on the swap first.",
     "files": [
       "views/swaps.js"
@@ -4779,12 +4755,6 @@
     "text": "Legendary",
     "files": [
       "runtime-exact"
-    ]
-  },
-  {
-    "text": "Legendary!",
-    "files": [
-      "lib/kids-xp.js"
     ]
   },
   {
@@ -5095,18 +5065,6 @@
     ]
   },
   {
-    "text": "Mark read",
-    "files": [
-      "views/portfolio.js"
-    ]
-  },
-  {
-    "text": "Mark this alert read",
-    "files": [
-      "views/portfolio.js"
-    ]
-  },
-  {
     "text": "Mark this swap as done?",
     "files": [
       "views/swaps.js"
@@ -5203,12 +5161,6 @@
     "text": "Marvel Super Heroes",
     "files": [
       "views/catalog.js"
-    ]
-  },
-  {
-    "text": "Master Builder",
-    "files": [
-      "lib/kids-xp.js"
     ]
   },
   {
@@ -10984,12 +10936,6 @@
     "text": "Working",
     "files": [
       "views/me-admin.js"
-    ]
-  },
-  {
-    "text": "Working…",
-    "files": [
-      "components/sheet.js"
     ]
   },
   {

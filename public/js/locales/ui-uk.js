@@ -362,7 +362,6 @@ export const ui = {
   "Appreciated": "Оцінено",
   "Approve": "Схвалити",
   "Approved community content will appear on set detail pages.": "Схвалений контент спільноти з'явиться на сторінках деталей набору.",
-  "Architect": "Архітектор",
   "Architecture": "Архітектура",
   "As an Amazon Associate, Brickvault earns from qualifying purchases.": "Як учасник партнерської програми Amazon, Brickvault отримує винагороду за відповідні покупки.",
   "As of": "Станом на",
@@ -652,7 +651,6 @@ export const ui = {
   "Finding the series…": "Пошук серії…",
   "Firebase returned an invalid device token": "Firebase повернув недійсний токен пристрою",
   "Firecrawl scraping": "Скрапінг Firecrawl",
-  "First Brick!": "Перша цеглинка!",
   "First seen": "Уперше помічено",
   "Five numbers, five different jobs": "П'ять чисел, п'ять різних завдань",
   "Fix submitted for approval": "Виправлення надіслано на розгляд",
@@ -705,7 +703,6 @@ export const ui = {
   "Google Sheets connected successfully!": "Google Таблиці успішно підключено!",
   "Google Sheets is disabled until OAuth is configured.": "Google Sheets вимкнено, доки не налаштовано OAuth.",
   "Got it": "Зрозуміло",
-  "Grand Master": "Великий майстер",
   "Grant supporter": "Надати статус прихильника",
   "Grant supporter status above, then refresh this list.": "Надайте статус прихильника вище, потім оновіть цей список.",
   "Granting supporter status...": "Надання статусу прихильника...",
@@ -775,7 +772,6 @@ export const ui = {
   "Investor insights: sell/buy signals, top movers, retirement radar": "Аналітика інвестора: сигнали продажу/купівлі, лідери руху, радар зняття з виробництва",
   "JPEG/PNG/WebP, max 4 MB. Photos appear once approved.": "JPEG/PNG/WebP, макс. 4 МБ. Фото з'являються після схвалення.",
   "Job": "Завдання",
-  "Junior Builder": "Юний будівник",
   "Keep monitoring; retry a smaller batch if needed.": "Продовжуйте спостерігати; за потреби повторіть з меншою партією.",
   "Keep your spreadsheet \"BricksVault Vault\" in sync in the background.": "Синхронізуйте таблицю «BricksVault Vault» у фоновому режимі.",
   "Kept outside fair value, forecasts, history, alerts, and portfolio totals.": "Не входить у справедливу вартість, прогнози, історію, сповіщення та підсумки портфеля.",
@@ -803,7 +799,6 @@ export const ui = {
   "Legacy signal": "Старий сигнал",
   "Legacy single-value data is shown until the latest sold comps refresh this set.": "Показано застарілі дані з одним значенням, доки останні продані аналоги не оновлять цей набір.",
   "Legendary": "Легендарний",
-  "Legendary!": "Легендарно!",
   "Let's make it yours — a few quick choices so the app feels right from the first tap.": "Зробімо це вашим — кілька швидких виборів, щоб застосунок здавався правильним з першого дотику.",
   "Light": "Світла",
   "Likely soon": "Ймовірно, скоро",
@@ -827,8 +822,6 @@ export const ui = {
   "Main": "Головне",
   "Main navigation": "Основна навігація",
   "Many minifigs — strong parts-out potential": "Багато мініфігурок — сильний потенціал розбору на деталі",
-  "Mark read": "Позначити прочитаним",
-  "Mark this alert read": "Позначити це сповіщення прочитаним",
   "Market": "Ринок",
   "Market Value": "Ринкова вартість",
   "Market forecast": "Ринковий прогноз",
@@ -840,7 +833,6 @@ export const ui = {
   "Market value": "Ринкова вартість",
   "Marks current valuations stale so the pricing crons re-price every set.": "Позначає поточні оцінки застарілими, щоб цінові завдання переоцінили кожен набір.",
   "Marvel Super Heroes": "Marvel Super Heroes",
-  "Master Builder": "Майстер-будівник",
   "Master LEGO set and minifig catalog import.": "Основний імпорт каталогу наборів і мініфігурок LEGO.",
   "Matching the barcode against blind-box data.": "Звіряємо штрихкод з даними «сліпих коробок».",
   "Matching the box art…": "Звіряємо оформлення коробки…",
@@ -1593,7 +1585,6 @@ ui["Syncing..."] = "Синхронізація…";
 ui["Syncing…"] = "Синхронізація…";
 ui["Testing…"] = "Перевірка…";
 ui["Uploading…"] = "Завантаження…";
-ui["Working…"] = "Обробка…";
 ui["⏳ You have"] = "⏳ У вас";
 ui["📷 Add photo"] = "📷 Додати фото";
 ui["🔥 RISK"] = "🔥 РИЗИК";
