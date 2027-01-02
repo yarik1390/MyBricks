@@ -1579,7 +1579,7 @@ ui["— Ready for offline text advice."] = "— オフラインのテキスト�
 Object.assign(ui, {
   "Connecting…": "接続中…",
   "Saving…": "保存中…",
-  "Submitting…": "送信中…", "Syncing...": "同期中…", "Syncing…": "同期中…", "Testing…": "テスト中…", "Uploading…": "アップロード中…",
+  "Submitting…": "送信中…", "Syncing...": "同期中…", "Syncing…": "同期中…", "Testing…": "テスト中…", "Uploading…": "アップロード中…", "Working…": "処理中…",
   "🧒 Kids mode uses its own bright, playful colors — you can switch modes in Settings to choose a different look.": "🧒 キッズモードでは明るく楽しい専用カラーを使います。設定でモードを切り替えると別の見た目を選べます。",
   "🧱 Add to vault · +10 XP": "🧱 コレクションに追加 · +10 XP",
 });

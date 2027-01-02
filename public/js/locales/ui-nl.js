@@ -1579,7 +1579,7 @@ ui["— Ready for offline text advice."] = "— Klaar voor offline tekstadvies."
 Object.assign(ui, {
   "Connecting…": "Verbinden…",
   "Saving…": "Opslaan…",
-  "Submitting…": "Verzenden…", "Syncing...": "Synchroniseren…", "Syncing…": "Synchroniseren…", "Testing…": "Testen…", "Uploading…": "Uploaden…",
+  "Submitting…": "Verzenden…", "Syncing...": "Synchroniseren…", "Syncing…": "Synchroniseren…", "Testing…": "Testen…", "Uploading…": "Uploaden…", "Working…": "Verwerken…",
   "🧒 Kids mode uses its own bright, playful colors — you can switch modes in Settings to choose a different look.": "🧒 De kindermodus gebruikt eigen heldere, speelse kleuren; wissel in Instellingen van modus voor een andere uitstraling.",
   "🧱 Add to vault · +10 XP": "🧱 Toevoegen aan kluis · +10 XP",
 });

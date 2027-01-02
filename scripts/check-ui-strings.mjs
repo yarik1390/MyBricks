@@ -33,6 +33,7 @@ const required = [
   'needs key',
   'Submitting…',
   'Uploading…',
+  'Working…',
   'Saving…',
   'Testing…',
   'Syncing…',

@@ -1579,7 +1579,7 @@ ui["— Ready for offline text advice."] = "— 已可提供离线文本建议�
 Object.assign(ui, {
   "Connecting…": "正在连接…",
   "Saving…": "正在保存…",
-  "Submitting…": "正在提交…", "Syncing...": "正在同步…", "Syncing…": "正在同步…", "Testing…": "正在测试…", "Uploading…": "正在上传…",
+  "Submitting…": "正在提交…", "Syncing...": "正在同步…", "Syncing…": "正在同步…", "Testing…": "正在测试…", "Uploading…": "正在上传…", "Working…": "正在处理…",
   "🧒 Kids mode uses its own bright, playful colors — you can switch modes in Settings to choose a different look.": "🧒 儿童模式使用自己的明亮活泼配色；你可以在设置中切换模式以选择不同外观。",
   "🧱 Add to vault · +10 XP": "🧱 添加到收藏库 · +10 XP",
 });

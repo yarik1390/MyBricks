@@ -1579,7 +1579,7 @@ ui["— Ready for offline text advice."] = "— ऑफ़लाइन टेक�
 Object.assign(ui, {
   "Connecting…": "कनेक्ट हो रहा है…",
   "Saving…": "सहेजा जा रहा है…",
-  "Submitting…": "भेजा जा रहा है…", "Syncing...": "सिंक हो रहा है…", "Syncing…": "सिंक हो रहा है…", "Testing…": "जांच हो रही है…", "Uploading…": "अपलोड हो रहा है…",
+  "Submitting…": "भेजा जा रहा है…", "Syncing...": "सिंक हो रहा है…", "Syncing…": "सिंक हो रहा है…", "Testing…": "जांच हो रही है…", "Uploading…": "अपलोड हो रहा है…", "Working…": "प्रोसेस हो रहा है…",
   "🧒 Kids mode uses its own bright, playful colors — you can switch modes in Settings to choose a different look.": "🧒 किड्स मोड अपने चमकीले, खेलपूर्ण रंगों का उपयोग करता है; अलग रूप चुनने के लिए सेटिंग्स में मोड बदलें।",
   "🧱 Add to vault · +10 XP": "🧱 संग्रह में जोड़ें · +10 XP",
 });

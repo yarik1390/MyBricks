@@ -1579,7 +1579,7 @@ ui["— Ready for offline text advice."] = "— Bereit für Offline-Textberatung
 Object.assign(ui, {
   "Connecting…": "Wird verbunden…",
   "Saving…": "Wird gespeichert…",
-  "Submitting…": "Wird gesendet…", "Syncing...": "Wird synchronisiert…", "Syncing…": "Wird synchronisiert…", "Testing…": "Wird getestet…", "Uploading…": "Wird hochgeladen…",
+  "Submitting…": "Wird gesendet…", "Syncing...": "Wird synchronisiert…", "Syncing…": "Wird synchronisiert…", "Testing…": "Wird getestet…", "Uploading…": "Wird hochgeladen…", "Working…": "Wird verarbeitet…",
   "🧒 Kids mode uses its own bright, playful colors — you can switch modes in Settings to choose a different look.": "🧒 Der Kindermodus verwendet eigene helle, verspielte Farben — wechsle den Modus in den Einstellungen, um ein anderes Aussehen zu wählen.",
   "🧱 Add to vault · +10 XP": "🧱 Zum Tresor hinzufügen · +10 XP",
 });
