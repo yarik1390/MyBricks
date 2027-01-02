@@ -182,3 +182,44 @@ export function upsertDetailCache(store, { setNum, set, entry = null, ts, uid = 
   }
   return next;
 }
+
+// D1 read replication (worker/src/lib/d1-session.ts): every API response
+// carries X-D1-Bookmark, and a GET that sends the newest one back may read
+// from the nearest database copy while still seeing the user's own writes.
+// Bookmarks are fixed-width hex groups, so a string compare orders them.
+const D1_BOOKMARK_RE = /^[0-9a-f]{1,32}(?:-[0-9a-f]{1,32}){1,8}$/i;
+
+/**
+ * The newer of two D1 bookmarks; an invalid candidate never replaces a valid one.
+ * @param {string|null|undefined} current
+ * @param {string|null|undefined} candidate
+ * @returns {string}
+ */
+export function newerD1Bookmark(current, candidate) {
+  const cur = typeof current === 'string' && D1_BOOKMARK_RE.test(current) ? current : '';
+  const next = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!next || next.length > 256 || !D1_BOOKMARK_RE.test(next)) return cur;
+  return !cur || next > cur ? next : cur;
+}
+
+/**
+ * A resized copy of a product photo from our image proxy (/api/img, which
+ * Cloudflare resizes and keeps in R2). Accepts a raw CDN URL or an already
+ * proxied one (from any of our hosts) and rebuilds it on `base` with `&w=`.
+ * Anything that isn't one of our proxyable photos is returned unchanged.
+ * @param {string|null|undefined} url
+ * @param {number} width
+ * @param {string} base origin of the Worker, e.g. https://api.bricksvault.app
+ * @returns {string|null|undefined}
+ */
+export function sizedImageUrl(url, width, base) {
+  if (typeof url !== 'string' || !url || url.startsWith('data:')) return url;
+  let src = null;
+  if (/^https:\/\/(cdn\.rebrickable\.com|images\.brickset\.com|img\.bricklink\.com)\//.test(url)) {
+    src = url;
+  } else if (url.includes('/api/img?')) {
+    try { src = new URL(url, 'https://x.invalid').searchParams.get('u'); } catch { src = null; }
+  }
+  if (!src || !/^https:\/\//.test(src)) return url;
+  return `${base || ''}/api/img?u=${encodeURIComponent(src)}&w=${Math.round(width)}`;
+}

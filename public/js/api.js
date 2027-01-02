@@ -1,6 +1,11 @@
 import { state, invalidatePortfolio, earlyAccessPro } from './state.js';
 import { bvIDB, toast, track, fmtMoney } from './utils.js';
-import { jwtSub, holdingValue, isCredentialAuthFailure, isRepeatedSignup } from './lib/pure-core.js';
+import { jwtSub, holdingValue, isCredentialAuthFailure, isRepeatedSignup, newerD1Bookmark } from './lib/pure-core.js';
+
+// Newest database bookmark the API has returned (see newerD1Bookmark). Sent
+// back on reads so they can come from the nearest D1 copy and still include
+// this device's own writes.
+let d1Bookmark = '';
 import { t, tPlural } from './lib/i18n.js';
 import { getProviderCredential } from './lib/provider-credentials.js';
 import { confirmedMinifigHoldingResponse, mergeMinifigHolding, minifigHoldingsCSV, normalizeMinifigHolding } from './lib/minifig-holding.js';
@@ -1538,6 +1543,7 @@ export async function api(path, opts = {}) {
       ...(openaiKey ? { "X-OpenAI-Key": openaiKey } : {}),
       "X-Brickvault-Platform": platform,
       ...(attestation ? { "X-Brickvault-Attestation": attestation } : {}),
+      ...(d1Bookmark && (!opts.method || opts.method === 'GET') ? { "X-D1-Bookmark": d1Bookmark } : {}),
       ...(opts.headers || {}),
     },
     body: isRaw ? opts.rawBody : (opts.body ? JSON.stringify(opts.body) : undefined),
@@ -1606,6 +1612,7 @@ export async function api(path, opts = {}) {
   // Any HTTP response means the server is reachable — clear a stale offline
   // banner immediately (the one-shot manifest probe can race/stick at boot).
   try { window.dispatchEvent(new Event("bv:api-ok")); } catch { /* non-browser ctx */ }
+  d1Bookmark = newerD1Bookmark(d1Bookmark, r.headers?.get?.('X-D1-Bookmark'));
   assertRequestOwner();
 
   if (r.status === 401) {
