@@ -20,15 +20,22 @@ import { reportStep } from '../lib/job-progress';
 //   2. catalog/price_history_bulk type=set -> CSV keyed by boid, GBP, refreshed
 //      by Brick Owl once every 24h.
 //
-// What we store: one `brickowl_history` NEW signal per set in pricing_signals.
+// What we store: one `brickowl_history` signal per set and condition in
+// pricing_signals (new_sealed from the `_new` columns, used_complete from the
+// `_used` columns).
 // Brick Owl confirmed (email 2026-12-30) that the 6-month and 2-year averages
 // are completed sales on Brick Owl, cancelled orders excluded, and that the API
 // has no count of sales (current_* = listings now; *_qty_average = quantity-
 // weighted price). So the 6-month average is a `sold` signal that valuation-v3
 // weighs down as an uncounted sale average (UNCOUNTED_SALE_SOURCES); the 2-year
 // average, used only when there is no 6-month one, stays `modeled` (old sales).
-// Used figures are not imported: their "used" bucket mixes complete and
-// incomplete copies.
+// Used (added 2027-01-02, Iaroslav "Так, додаємо"): Brick Owl's "used" bucket
+// does not say whether incomplete lots count, so we checked it against
+// PriceCharting on 2,663 sets with both complete-in-box and loose prices: the
+// used 6-month average is ~0.84x PriceCharting complete (p25 0.64, p75 1.04)
+// and ~1.8x loose, closer to complete on 73% of sets; used/new on Brick Owl is
+// 0.70 vs 0.59 for PriceCharting complete/new. So it feeds used_complete, with
+// the same uncounted-sale weighting as new.
 // ---------------------------------------------------------------------------
 
 const BASE = 'https://api.brickowl.com/v1';
@@ -40,8 +47,11 @@ const FALLBACK_GBP_USD = 1.27;
 // Re-stamp an unchanged price at most this often (freshness without daily writes).
 const RECONFIRM_DAYS = 5;
 // Values outside these multiples of a real retail price are held back for review.
-const MIN_RETAIL_RATIO = 0.2;
+// Used copies of cheap current sets can sell well under retail, hence the lower floor.
+const MIN_RETAIL_RATIO: Record<BrickOwlCondition, number> = { new_sealed: 0.2, used_complete: 0.1 };
 const MAX_RETAIL_RATIO = 12;
+
+export type BrickOwlCondition = 'new_sealed' | 'used_complete';
 
 export interface BrickOwlResult {
   at: string;
@@ -49,6 +59,7 @@ export interface BrickOwlResult {
   csvRows?: number;
   mapped?: number;
   staged?: number;
+  stagedUsed?: number;
   written?: number;
   ambiguous?: number;
   gbpUsd?: number;
@@ -142,38 +153,49 @@ export function mapBoidsToSets(idListJson: string): { map: Map<string, string>; 
   return { map, ambiguous };
 }
 
-export interface BrickOwlNewPrice {
+export interface BrickOwlPrice {
   setNum: string;
   boid: string;
+  condition: BrickOwlCondition;
   gbp: number;
   window: 'six_month' | 'two_year';
-  lotsNew: number | null;
+  lots: number | null;
 }
 
-/** New-condition price per set from the bulk CSV (columns read by header name). */
-export function extractNewPrices(csvText: string, boidToSet: Map<string, string>): { prices: BrickOwlNewPrice[]; rows: number } {
+const CSV_SUFFIX: Record<BrickOwlCondition, string> = { new_sealed: 'new', used_complete: 'used' };
+
+/**
+ * New and used price per set from the bulk CSV (columns read by header name):
+ * the 6-month average, else the 2-year one. A missing used column is not an
+ * error (new is the one we cannot do without).
+ */
+export function extractPrices(csvText: string, boidToSet: Map<string, string>): { prices: BrickOwlPrice[]; rows: number } {
   const csv = parseCsv(csvText);
   const header = (csv.shift() || []).map((h) => h.trim());
   const col = (name: string) => header.indexOf(name);
   const iBoid = col('boid');
-  const i6m = col('6months_average_new');
-  const i2y = col('2year_average_new');
-  const iLots = col('current_total_lots_new');
-  if (iBoid < 0 || (i6m < 0 && i2y < 0)) throw new Error(`Brick Owl price CSV: missing columns (got ${header.slice(0, 6).join(',')})`);
+  const cols = (Object.keys(CSV_SUFFIX) as BrickOwlCondition[]).map((condition) => ({
+    condition,
+    i6m: col(`6months_average_${CSV_SUFFIX[condition]}`),
+    i2y: col(`2year_average_${CSV_SUFFIX[condition]}`),
+    iLots: col(`current_total_lots_${CSV_SUFFIX[condition]}`),
+  }));
+  if (iBoid < 0 || (cols[0].i6m < 0 && cols[0].i2y < 0)) throw new Error(`Brick Owl price CSV: missing columns (got ${header.slice(0, 6).join(',')})`);
   const num = (row: string[], i: number): number | null => {
     if (i < 0 || row[i] == null || row[i] === '') return null;
     const n = Number(String(row[i]).replace(/,/g, ''));
     return Number.isFinite(n) && n > 0 ? n : null;
   };
-  const prices: BrickOwlNewPrice[] = [];
+  const prices: BrickOwlPrice[] = [];
   for (const row of csv) {
     const setNum = boidToSet.get(String(row[iBoid]));
     if (!setNum) continue;
-    const six = num(row, i6m);
-    const two = num(row, i2y);
-    const gbp = six ?? two;
-    if (!gbp) continue;
-    prices.push({ setNum, boid: String(row[iBoid]), gbp, window: six ? 'six_month' : 'two_year', lotsNew: num(row, iLots) });
+    for (const { condition, i6m, i2y, iLots } of cols) {
+      const six = num(row, i6m);
+      const gbp = six ?? num(row, i2y);
+      if (!gbp) continue;
+      prices.push({ setNum, boid: String(row[iBoid]), condition, gbp, window: six ? 'six_month' : 'two_year', lots: num(row, iLots) });
+    }
   }
   return { prices, rows: csv.length };
 }
@@ -212,19 +234,19 @@ export async function runBrickOwlPrices(env: Env, fetcher: Fetcher = fetch): Pro
     reportStep('Downloading Brick Owl set list', 1, 5);
     const { map, ambiguous } = mapBoidsToSets(await call(key, 'catalog/id_list', { type: 'Set', id_type: 'set_number' }, fetcher));
     reportStep('Downloading Brick Owl prices', 2, 5);
-    const { prices, rows } = extractNewPrices(await call(key, 'catalog/price_history_bulk', { type: 'set' }, fetcher), map);
+    const { prices, rows } = extractPrices(await call(key, 'catalog/price_history_bulk', { type: 'set' }, fetcher), map);
     const rate = await gbpToUsd(env);
 
     reportStep(`Loading ${prices.length.toLocaleString('en-US')} prices`, 3, 5);
-    await env.DB.prepare(`CREATE TABLE ${STAGE} (set_num TEXT PRIMARY KEY, boid TEXT, usd REAL, win TEXT, lots INTEGER)`).run();
+    await env.DB.prepare(`CREATE TABLE ${STAGE} (set_num TEXT NOT NULL, cond TEXT NOT NULL, boid TEXT, usd REAL, win TEXT, lots INTEGER, PRIMARY KEY (set_num, cond))`).run();
     // One JSON array per statement keeps us under D1's bind-parameter limit.
     const CHUNK = 800;
     for (let i = 0; i < prices.length; i += CHUNK) {
-      const chunk = prices.slice(i, i + CHUNK).map((p) => [p.setNum, p.boid, Math.round(p.gbp * rate * 100) / 100, p.window, p.lotsNew]);
+      const chunk = prices.slice(i, i + CHUNK).map((p) => [p.setNum, p.condition, p.boid, Math.round(p.gbp * rate * 100) / 100, p.window, p.lots]);
       await env.DB.prepare(`
-        INSERT OR IGNORE INTO ${STAGE} (set_num, boid, usd, win, lots)
+        INSERT OR IGNORE INTO ${STAGE} (set_num, cond, boid, usd, win, lots)
         SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]'), json_extract(value,'$[2]'),
-               json_extract(value,'$[3]'), json_extract(value,'$[4]')
+               json_extract(value,'$[3]'), json_extract(value,'$[4]'), json_extract(value,'$[5]')
         FROM json_each(?1)
       `).bind(JSON.stringify(chunk)).run();
     }
@@ -238,14 +260,14 @@ export async function runBrickOwlPrices(env: Env, fetcher: Fetcher = fetch): Pro
         currency, value, sample_count, sales_volume, source_observed_at, checked_at,
         match_status, flags_json, updated_at
       )
-      SELECT ls.set_num, '${BRICKOWL_SOURCE}', s.boid, 'brickowl', 'new_sealed',
+      SELECT ls.set_num, '${BRICKOWL_SOURCE}', s.boid, 'brickowl', s.cond,
              CASE WHEN s.win = 'six_month' THEN 'sold' ELSE 'modeled' END,
              'USD', s.usd, NULL, NULL, datetime('now'), datetime('now'),
-             CASE WHEN ${MSRP} IS NOT NULL AND (s.usd < ${MSRP} * ${MIN_RETAIL_RATIO} OR s.usd > ${MSRP} * ${MAX_RETAIL_RATIO})
+             CASE WHEN ${MSRP} IS NOT NULL AND (s.usd < ${MSRP} * (CASE s.cond WHEN 'used_complete' THEN ${MIN_RETAIL_RATIO.used_complete} ELSE ${MIN_RETAIL_RATIO.new_sealed} END) OR s.usd > ${MSRP} * ${MAX_RETAIL_RATIO})
                   THEN 'quarantined' ELSE 'verified' END,
              json_array(s.win), datetime('now')
       FROM ${STAGE} s JOIN lego_sets ls ON ls.set_num = s.set_num
-      WHERE s.usd >= 1
+      WHERE s.usd >= 1 AND s.cond IN ('new_sealed', 'used_complete')
       ON CONFLICT(set_num, source, condition) DO UPDATE SET
         source_item_id=excluded.source_item_id, signal_type=excluded.signal_type, value=excluded.value, sales_volume=excluded.sales_volume,
         source_observed_at=CASE WHEN pricing_signals.value IS NOT excluded.value THEN excluded.source_observed_at ELSE pricing_signals.source_observed_at END,
@@ -261,7 +283,7 @@ export async function runBrickOwlPrices(env: Env, fetcher: Fetcher = fetch): Pro
     // A set Brick Owl no longer prices must not keep an old figure forever.
     await env.DB.prepare(`
       DELETE FROM pricing_signals WHERE source='${BRICKOWL_SOURCE}'
-        AND set_num NOT IN (SELECT set_num FROM ${STAGE})
+        AND NOT EXISTS (SELECT 1 FROM ${STAGE} s WHERE s.set_num = pricing_signals.set_num AND s.cond = pricing_signals.condition)
     `).run();
 
     reportStep('Refreshing owned and wishlisted values', 5, 5);
@@ -273,7 +295,7 @@ export async function runBrickOwlPrices(env: Env, fetcher: Fetcher = fetch): Pro
     if (priority.length) await recomputeBlendedValues(env.DB, priority, { strict: true });
 
     await recordIntegrationAttempt(env, 'brickowl', true);
-    return persist(env, { at, ok: true, csvRows: rows, mapped: map.size, staged: prices.length, written, ambiguous, gbpUsd: Math.round(rate * 10000) / 10000 });
+    return persist(env, { at, ok: true, csvRows: rows, mapped: map.size, staged: prices.length, stagedUsed: prices.filter((p) => p.condition === 'used_complete').length, written, ambiguous, gbpUsd: Math.round(rate * 10000) / 10000 });
   } catch (e) {
     const msg = (e as Error)?.message || String(e);
     try { await recordIntegrationAttempt(env, 'brickowl', false, msg); } catch { /* ignore */ }

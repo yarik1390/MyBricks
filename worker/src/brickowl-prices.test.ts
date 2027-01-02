@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/vitest-pool-workers/types" />
 import { env } from 'cloudflare:test';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { extractNewPrices, mapBoidsToSets, parseCsv, runBrickOwlPrices, BRICKOWL_SOURCE } from './jobs/brickowl-prices';
+import { extractPrices, mapBoidsToSets, parseCsv, runBrickOwlPrices, BRICKOWL_SOURCE } from './jobs/brickowl-prices';
 import { valueMarketSignals } from './lib/market-sources';
 import { applyTestTables } from './test-schema';
 
@@ -39,14 +39,16 @@ describe('Brick Owl parsing', () => {
     expect(ambiguous).toBe(3);
   });
 
-  it('takes the 6-month new average, else the 2-year one, by header name', () => {
+  it('takes the 6-month average, else the 2-year one, for new and used, by header name', () => {
     const map = new Map([['100', '75192-1'], ['101', '10179-1'], ['102', '1-1']]);
     const csv = `${CSV_HEADER}\n100,12,610,600,400\n101,3,2500,,\n102,0,,,50\n999,1,5,5,5\n`;
-    const { prices, rows } = extractNewPrices(csv, map);
+    const { prices, rows } = extractPrices(csv, map);
     expect(rows).toBe(4);
     expect(prices).toEqual([
-      { setNum: '75192-1', boid: '100', gbp: 600, window: 'six_month', lotsNew: 12 },
-      { setNum: '10179-1', boid: '101', gbp: 2500, window: 'two_year', lotsNew: 3 },
+      { setNum: '75192-1', boid: '100', condition: 'new_sealed', gbp: 600, window: 'six_month', lots: 12 },
+      { setNum: '75192-1', boid: '100', condition: 'used_complete', gbp: 400, window: 'six_month', lots: null },
+      { setNum: '10179-1', boid: '101', condition: 'new_sealed', gbp: 2500, window: 'two_year', lots: 3 },
+      { setNum: '1-1', boid: '102', condition: 'used_complete', gbp: 50, window: 'six_month', lots: null },
     ]);
   });
 });
@@ -68,7 +70,7 @@ describe('runBrickOwlPrices', () => {
     expect(calls).toEqual([]);
   });
 
-  it('writes one modeled brickowl signal per matched set, in USD, and quarantines absurd values', async () => {
+  it('writes one brickowl signal per matched set and condition, in USD, and quarantines absurd values', async () => {
     const calls: string[] = [];
     const idList = { boids: { '100': ['75192-1'], '101': ['10179-1'], '102': ['30001-1'], '103': ['99999-1'] } };
     // 30001-1: £400 on a $3.99 polybag is held back; 99999-1 is not in our catalogue.
@@ -76,8 +78,14 @@ describe('runBrickOwlPrices', () => {
     const r = await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'k' }, fakeFetch(idList, csv, calls));
     expect(calls).toEqual(['/v1/catalog/id_list', '/v1/catalog/price_history_bulk']);
     expect(r.ok).toBe(true);
-    expect(r.staged).toBe(4);
-    const rows = (await db.prepare(`SELECT * FROM pricing_signals ORDER BY set_num`).all<any>()).results;
+    expect(r.staged).toBe(5);
+    expect(r.stagedUsed).toBe(1);
+    const all = (await db.prepare(`SELECT * FROM pricing_signals ORDER BY set_num`).all<any>()).results;
+    const used = all.filter((x) => x.condition === 'used_complete');
+    expect(used.map((x) => x.set_num)).toEqual(['75192-1']);
+    expect(used[0]).toMatchObject({ source: BRICKOWL_SOURCE, provider_family: 'brickowl', signal_type: 'sold', match_status: 'verified', sample_count: null });
+    expect(used[0].value).toBeCloseTo(400 * (r.gbpUsd as number), 0);
+    const rows = all.filter((x) => x.condition === 'new_sealed');
     expect(rows.map((x) => x.set_num)).toEqual(['10179-1', '30001-1', '75192-1']);
     for (const row of rows) {
       expect(row.source).toBe(BRICKOWL_SOURCE);
@@ -103,6 +111,22 @@ describe('runBrickOwlPrices', () => {
     await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'k' }, fakeFetch(idList, `${CSV_HEADER}\n100,1,600,600,\n`));
     const rows = (await db.prepare(`SELECT set_num FROM pricing_signals`).all<any>()).results;
     expect(rows.map((x) => x.set_num)).toEqual(['75192-1']);
+  });
+
+  it('drops a used price on its own when Brick Owl stops having one', async () => {
+    const idList = { boids: { '100': ['75192-1'] } };
+    await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'k' }, fakeFetch(idList, `${CSV_HEADER}\n100,1,600,600,400\n`));
+    await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'k' }, fakeFetch(idList, `${CSV_HEADER}\n100,1,600,600,\n`));
+    const rows = (await db.prepare(`SELECT condition FROM pricing_signals`).all<any>()).results;
+    expect(rows.map((x) => x.condition)).toEqual(['new_sealed']);
+  });
+
+  it('holds back a used price far below retail', async () => {
+    const idList = { boids: { '100': ['75192-1'] } };
+    // £40 used for an $850 set is under a tenth of retail.
+    await runBrickOwlPrices({ ...(env as any), BRICKOWL_API_KEY: 'k' }, fakeFetch(idList, `${CSV_HEADER}\n100,1,600,600,40\n`));
+    const row = await db.prepare(`SELECT match_status FROM pricing_signals WHERE condition='used_complete'`).first<any>();
+    expect(row.match_status).toBe('quarantined');
   });
 
   it('never prints the key in an error', async () => {
@@ -145,6 +169,14 @@ describe('Brick Owl in the blend', () => {
   it('keeps the 2-year average as modeled support only', () => {
     const twoYear = { ...bo, signal_type: 'modeled' as const, value: 150 };
     expect(valueMarketSignals('new_sealed', [bl(100), twoYear]).fair_value).toBe(100);
+  });
+
+  it('counts a used 6-month average the same way for used values', () => {
+    const used = { ...bo, condition: 'used_complete' as const, value: 80 };
+    const state = valueMarketSignals('used_complete', [used]);
+    expect(state.fair_value).toBe(80);
+    expect(state.confidence).toBe('low');
+    expect(state.sample_count).toBe(0);
   });
 
   it('still filters rows from the retired 2026 Brick Owl integration', () => {
