@@ -514,12 +514,16 @@ export default {
         await run('valuate-minifigs', () => runValuateMinifigs(env, { limit: 200 }));
         // Brickset year/theme/pieces for the value model (Rebrickable content may
         // not train models). Early in the UTC day so the shared Brickset budget
-        // has room; 30 calls a run, about four days per full pass.
-        await run('brickset-facts', () => runBricksetFacts(env, { maxCalls: 30 }), { timeoutMs: 8 * 60_000 });
+        // has room. A getSets year page takes ~28 s (first run 2027-01-02: 14
+        // calls in 6.5 min), so it gets a 10-minute budget here and at 05:30.
+        await run('brickset-facts', () => runBricksetFacts(env, { maxCalls: 30, budgetMs: 10 * 60_000 }), { timeoutMs: 12 * 60_000 });
         break;
       case '0 5 * * *': await run('valuate-minifigs', () => runValuateMinifigs(env, { limit: 200 })); break;
       case '0 6 * * *': await run('brickinsights-ratings', () => runBrickInsightsBackfill(env, { limit: 80 })); break;
-      case '30 5 * * *': await run('build-alts-index', () => indexMissingAlts(env, { limit: 120 })); break;
+      case '30 5 * * *':
+        await run('build-alts-index', () => indexMissingAlts(env, { limit: 120 }));
+        await run('brickset-facts', () => runBricksetFacts(env, { maxCalls: 30, budgetMs: 10 * 60_000 }), { timeoutMs: 12 * 60_000 });
+        break;
       // Scraping budget (2026-10-27): Brickset reads go direct first (free),
       // then Decodo/ZenRows (free monthly plans), then the Brickset API (Firecrawl
       // retired 2026-12-02), so the ~5,000
