@@ -19,7 +19,7 @@ export default {
           const text = u.includes('cdn.') ? '' : await r.text();
           const title = (text.match(/<title[^>]*>([^<]*)/i) || [])[1] || '';
           out.push({ url: u.replace('https://', ''), ua: ua ? 'set' : 'none', status: r.status, ms: Date.now() - t,
-            server: r.headers.get('server'), cfMitigated: r.headers.get('cf-mitigated'), title: title.trim(),
+            server: r.headers.get('server'), cfRay: r.headers.get('cf-ray'), date: r.headers.get('date'), pageRay: (text.match(/Ray ID:?\s*(?:<[^>]*>\s*)*([0-9a-f]{12,20})/i) || [])[1] || null, cfMitigated: r.headers.get('cf-mitigated'), title: title.trim(),
             body: title ? '' : text.slice(0, 80) });
         } catch (e) { out.push({ url: u, error: String(e) }); }
       }
