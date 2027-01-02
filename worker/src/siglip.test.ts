@@ -3,7 +3,7 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { collapseNearest, fuseCandidates, resetSiglipWarmForTests, siglipSecondOpinion, siglipWarm, warmBucket, SIGLIP_ACCEPT_MARGIN } from './lib/siglip';
-import { MAX_VIEWS_PER_SET, runSiglipBackfill, viewVectorId } from './jobs/siglip-backfill';
+import { IDLE_KEY, IDLE_RECHECK_MS, MAX_VIEWS_PER_SET, runSiglipBackfill, viewVectorId } from './jobs/siglip-backfill';
 import { applyTestTables } from './test-schema';
 
 const db = (env as any).DB as D1Database;
@@ -168,6 +168,27 @@ describe('siglip-backfill', () => {
 
     const g = fakes();
     expect((await runSiglipBackfill(g.env) as any).views).toMatchObject({ picked: 0 });
+  });
+
+  it('goes idle once nothing is left, until the catalog grows or 6 hours pass', async () => {
+    await applyTestTables(db, ['training_images', 'siglip_view_embeddings', 'app_settings']);
+    expect(await runSiglipBackfill(fakes().env)).toMatchObject({ picked: 5 });
+    // Nothing left in either pass: records the idle mark.
+    expect(await runSiglipBackfill(fakes().env)).toMatchObject({ picked: 0, views: { picked: 0 } });
+    expect(await db.prepare('SELECT value FROM app_settings WHERE key = ?').bind(IDLE_KEY).first('value')).toBeTruthy();
+    // Idle: no catalog scan at all.
+    const idle = fakes();
+    expect(await runSiglipBackfill(idle.env)).toMatchObject({ skipped: expect.stringMatching(/^idle/) });
+    expect(idle.calls).toEqual([]);
+    // A new set wakes it up.
+    await db.prepare("INSERT INTO lego_sets (set_num, name, year, image_url) VALUES ('S9-1', 'New', 2027, 'https://www.lego.com/cdn/S9.png')").run();
+    const woke = fakes();
+    expect(await runSiglipBackfill(woke.env)).toMatchObject({ picked: 1, embedded: 1 });
+    // So does the 6-hour recheck, even with the same catalog.
+    await runSiglipBackfill(fakes().env); // idle again
+    const mark = JSON.parse(String(await db.prepare('SELECT value FROM app_settings WHERE key = ?').bind(IDLE_KEY).first('value')));
+    await db.prepare('UPDATE app_settings SET value = ? WHERE key = ?').bind(JSON.stringify({ ...mark, at: Date.now() - IDLE_RECHECK_MS - 1 }), IDLE_KEY).run();
+    expect(await runSiglipBackfill(fakes().env)).toMatchObject({ picked: 0 });
   });
 
   it('skips cleanly without the bindings', async () => {

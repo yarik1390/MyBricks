@@ -84,6 +84,7 @@ import { setPricingV3ReadPercent } from './lib/market-sources';
 
 import { appBaseUrl, isAllowedOrigin } from './lib/app-url';
 import type { Env, Variables } from './types';
+import { d1Session, BOOKMARK_HEADER } from './lib/d1-session';
 
 export const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -94,8 +95,13 @@ export const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.use('*', cors({
   origin: (origin, c) => (origin && isAllowedOrigin(origin, c.env) ? origin : appBaseUrl(c.env)),
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization', 'X-Gemini-Key', 'X-OpenAI-Key', 'X-Brickvault-Platform', 'X-Brickvault-Attestation', 'Idempotency-Key', 'X-Request-Id', 'cf-turnstile-token', 'X-Turnstile-Reason'],
+  allowHeaders: ['Content-Type', 'Authorization', 'X-Gemini-Key', 'X-OpenAI-Key', 'X-Brickvault-Platform', 'X-Brickvault-Attestation', 'Idempotency-Key', 'X-Request-Id', 'cf-turnstile-token', 'X-Turnstile-Reason', BOOKMARK_HEADER],
+  exposeHeaders: [BOOKMARK_HEADER],
 }));
+
+// One D1 session per request: shared catalog reads from the nearest read
+// replica, the user's own data from the primary (lib/d1-session.ts).
+app.use('/api/*', d1Session);
 
 // Hono's CORS middleware adds response headers after `next()`. An unhandled
 // route error skips that return path, so repeat the origin policy here to make

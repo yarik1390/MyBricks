@@ -170,6 +170,11 @@ CREATE TABLE IF NOT EXISTS set_market_ext (
   -- ("No market price") until a real sale appears. See detectValueMovers.
   value_unstable_at TEXT
 );
+-- The withheld-values list (lib/value-withheld.ts) is reloaded by every isolate
+-- every 5 minutes: ~3,000 runs a day, and without this index each one scanned
+-- the whole table (29k rows, 54% of all D1 rows read on 2027-01-01). The
+-- partial index holds only the few flagged sets.
+CREATE INDEX IF NOT EXISTS idx_sme_value_unstable ON set_market_ext(set_num) WHERE value_unstable_at IS NOT NULL;
 
 -- Pricing Engine v3 keeps identity, normalized observations and condition-aware
 -- valuation outside lego_sets (which is already at D1's 100-column ceiling).

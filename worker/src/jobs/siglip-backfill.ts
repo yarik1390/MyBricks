@@ -1,5 +1,6 @@
 import type { Env } from '../types';
 import { SIGLIP_DIMENSIONS, siglipEmbed } from '../lib/siglip';
+import { readSetting, writeSetting } from '../lib/app-settings';
 
 /**
  * Every 10 minutes: embed catalog set photos with SigLIP (bricksvault-siglip
@@ -15,6 +16,26 @@ import { SIGLIP_DIMENSIONS, siglipEmbed } from '../lib/siglip';
  * Progress lives in siglip_view_embeddings.
  */
 export const MAX_VIEWS_PER_SET = 8;
+
+// Idle gate. Picking work means scanning the whole catalog twice (~58k rows for
+// the sets, ~97k for the extra views), and this runs every 10 minutes: 18M rows
+// read a day on 2027-01-01, nearly all of it finding nothing. Once a run finds
+// no work in either pass it records the catalog's high-water mark; later runs
+// skip the scans while that mark is unchanged, and look again every 6 hours
+// (failed images become retryable after 30 days, Brickset photo lists change).
+export const IDLE_KEY = 'siglip_backfill_idle';
+export const IDLE_RECHECK_MS = 6 * 3600_000;
+
+async function catalogMark(env: Env): Promise<string | null> {
+  try {
+    const r = await env.DB.prepare(
+      `SELECT (SELECT MAX(rowid) FROM lego_sets) AS s, (SELECT MAX(rowid) FROM training_images) AS t`,
+    ).first<{ s: number | null; t: number | null }>();
+    return `${r?.s ?? 0}:${r?.t ?? 0}`;
+  } catch {
+    return null; // no gate: run the full pass as before
+  }
+}
 
 /** Vectorize id for an extra view: set number plus a short hash of the URL (ids max 64 bytes). */
 export async function viewVectorId(setNum: string, url: string): Promise<string> {
@@ -39,6 +60,18 @@ export async function runSiglipBackfill(
   const batch = Math.min(opts.batch ?? 16, 32);
   const concurrency = opts.concurrency ?? 4;
   const deadline = Date.now() + (opts.budgetMs ?? 210_000);
+
+  const mark = await catalogMark(env);
+  let idleSince = 0;
+  if (mark) {
+    try {
+      const idle = JSON.parse((await readSetting(env.DB, IDLE_KEY)) || 'null') as { mark?: string; at?: number } | null;
+      if (idle?.mark === mark && Number(idle.at) > 0) {
+        idleSince = Number(idle.at);
+        if (Date.now() - idleSince < IDLE_RECHECK_MS) return { skipped: 'idle: nothing new to embed', idleSince: new Date(idleSince).toISOString() };
+      }
+    } catch { /* unreadable setting: run the full pass */ }
+  }
 
   const { results } = await env.DB.prepare(
     `SELECT s.set_num, s.image_url
@@ -79,6 +112,9 @@ export async function runSiglipBackfill(
     ? await embedViews(env, { limit: opts.viewLimit ?? 1500, batch, concurrency, deadline })
       .catch((e) => ({ error: String((e as Error)?.message || e).slice(0, 200) }))
     : null;
+  if (mark && results.length === 0 && views && 'picked' in views && views.picked === 0) {
+    await writeSetting(env.DB, IDLE_KEY, JSON.stringify({ mark, at: Date.now() })).catch(() => {});
+  }
   return { picked: results.length, embedded, noImage, failedBatches, stoppedEarly: next < chunks.length, ...(views ? { views } : {}) };
 }
 
