@@ -100,7 +100,7 @@ if (valueHits > keyHits) {
   for (const [setNo, boids] of pairs) for (const b of boids) addIds(b, [setNo]);
   console.log(`using set-number -> BOID direction; mapped ${setsByBoid.size} BOIDs`);
 }
-const pick = ['6months_average_new', '2year_average_new', 'current_average_new', '6months_average_used', 'current_total_lots_new', '6months_qty_average_new'];
+const pick = ['6months_average_new', '2year_average_new', 'current_average_new', '6months_average_used', 'current_total_lots_new', '6months_qty_average_new', '2year_average_used', '6months_qty_average_used', 'current_total_lots_used'];
 const bo = new Map(); // set_num -> { field: number }
 for (const r of csv) {
   const sets = setsByBoid.get(String(r[iBoid]));
@@ -144,5 +144,43 @@ for (const [name, x] of [...groups].sort((a, b) => b[1].sets - a[1].sets)) {
 }
 console.log(`GBP->USD ${GBP_USD}. Ratios use Brick Owl new 6-month average (2-year if no 6-month) vs our value / our sold anchor (BrickLink, PriceCharting or eBay new sold).`);
 console.table(table);
+// 4) Used prices: which of our used conditions does Brick Owl's "_used" match?
+// PriceCharting complete-in-box feeds used_complete, loose feeds loose. Ratios
+// and counts only; no per-set prices.
+const used = { bo6m: 0, bo2yOnly: 0, boUsedNoOtherSold: 0, boUsedNoUsedValue: 0,
+  boVsCib: [], boVsLoose: [], boVsBoNew: [], boVsOurUsed: [], cibVsPcNew: [], looseVsPcNew: [], boQtyVsAvg: [], boCloserToCib: 0, boCloserToLoose: 0, bothPairs: 0 };
+for (const s of ours) {
+  const v = bo.get(s.set_num);
+  if (!v) continue;
+  const u6 = v['6months_average_used'] > 0 ? v['6months_average_used'] * GBP_USD : 0;
+  const u2 = v['2year_average_used'] > 0 ? v['2year_average_used'] * GBP_USD : 0;
+  if (s.pc_cib > 0 && s.pc_new > 0) used.cibVsPcNew.push(s.pc_cib / s.pc_new);
+  if (s.pc_loose > 0 && s.pc_new > 0) used.looseVsPcNew.push(s.pc_loose / s.pc_new);
+  if (!u6) { if (u2) used.bo2yOnly++; continue; }
+  used.bo6m++;
+  if (!(s.used_sold_families > 0)) used.boUsedNoOtherSold++;
+  if (!(s.our_used > 0)) used.boUsedNoUsedValue++;
+  if (s.pc_cib > 0) used.boVsCib.push(u6 / s.pc_cib);
+  if (s.pc_loose > 0) used.boVsLoose.push(u6 / s.pc_loose);
+  if (s.pc_cib > 0 && s.pc_loose > 0) {
+    used.bothPairs++;
+    if (Math.abs(Math.log(u6 / s.pc_cib)) <= Math.abs(Math.log(u6 / s.pc_loose))) used.boCloserToCib++; else used.boCloserToLoose++;
+  }
+  if (v['6months_average_new'] > 0) used.boVsBoNew.push(v['6months_average_used'] / v['6months_average_new']);
+  if (s.our_used > 0) used.boVsOurUsed.push(u6 / s.our_used);
+  if (v['6months_qty_average_used'] > 0) used.boQtyVsAvg.push(v['6months_qty_average_used'] / v['6months_average_used']);
+}
+const q = (arr) => ({ n: arr.length, p25: pct(arr, 0.25), median: pct(arr, 0.5), p75: pct(arr, 0.75) });
+console.log(`USED: sets with BO used 6m avg ${used.bo6m}; 2y only ${used.bo2yOnly}; of the 6m sets, without any other used sold family ${used.boUsedNoOtherSold}, without a used value now ${used.boUsedNoUsedValue}`);
+console.log(`USED: of ${used.bothPairs} sets with PC CIB and PC loose, BO used is closer to CIB on ${used.boCloserToCib}, to loose on ${used.boCloserToLoose}`);
+console.table({
+  'BO used / PC complete (CIB)': q(used.boVsCib),
+  'BO used / PC loose': q(used.boVsLoose),
+  'BO used / BO new (6m)': q(used.boVsBoNew),
+  'BO used / our used value': q(used.boVsOurUsed),
+  'PC CIB / PC new': q(used.cibVsPcNew),
+  'PC loose / PC new': q(used.looseVsPcNew),
+  'BO used qty-avg / avg': q(used.boQtyVsAvg),
+});
 const quota = await call('user/quota', {}).catch((e) => String(e.message));
 console.log('quota response shape:', (() => { try { return describe(JSON.parse(quota)); } catch { return 'text'; } })());
