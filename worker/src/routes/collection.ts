@@ -41,7 +41,11 @@ app.get('/', async (c) => {
   // Hash the final representation: metadata, confidence and minifig changes
   // must invalidate the validator, not just a partial sum of prices.
 
-  const { results } = await c.env.DB.prepare(`
+  // The holdings, their 90-day price history (for trend slopes) and the
+  // minifigure totals in ONE batch: one database round trip instead of three
+  // in a row, which saves ~2 transatlantic hops per Vault load from Europe.
+  const [mainRes, historyRows, figRes] = await c.env.DB.batch<any>([
+    c.env.DB.prepare(`
     SELECT
       uc.id, uc.set_num, uc.quantity, uc.condition, uc.purchase_price,
       uc.notes, uc.added_at, uc.purchased_at, uc.last_modified,
@@ -81,16 +85,32 @@ app.get('/', async (c) => {
     LEFT JOIN set_valuation_state svu ON svu.set_num=s.set_num AND svu.condition='used_complete'
     WHERE uc.user_id = ? AND uc.deleted_at IS NULL
     ORDER BY uc.added_at DESC
-  `).bind(userId).all<Record<string, unknown>>();
-
-  // Fetch past 90 days history for sets in collection to calculate slopes on-the-fly
-  const historyRows = await c.env.DB.prepare(`
+  `).bind(userId),
+    // Past 90 days of history for sets in the collection, for slopes on-the-fly.
+    c.env.DB.prepare(`
     SELECT set_num, snapshot_date, current_value
     FROM set_value_history
     WHERE set_num IN (SELECT set_num FROM user_collection WHERE user_id = ? AND deleted_at IS NULL)
       AND snapshot_date >= DATE('now', '-90 days')
     ORDER BY set_num, snapshot_date ASC
-  `).bind(userId).all<{ set_num: string; snapshot_date: string; current_value: number }>();
+  `).bind(userId),
+    c.env.DB.prepare(`
+    SELECT
+      COALESCE(SUM(COALESCE(m.current_value, CASE m.rarity
+        WHEN 'common' THEN 3.50
+        WHEN 'uncommon' THEN 7.50
+        WHEN 'rare' THEN 18.00
+        WHEN 'legendary' THEN 50.00
+        ELSE 3.50
+      END) * um.quantity), 0) as fig_value,
+      CAST(COUNT(um.fig_num) AS INTEGER) as fig_count
+    FROM user_minifigs um
+    JOIN minifigs m ON m.fig_num = um.fig_num
+    WHERE um.user_id = ?
+  `).bind(userId),
+  ]);
+  const results = (mainRes.results ?? []) as Record<string, unknown>[];
+
 
   const historyBySet: Record<string, Array<{ x: number; y: number }>> = {};
   if (historyRows.results) {
@@ -183,20 +203,7 @@ app.get('/', async (c) => {
   const totalPaid  = items.reduce((s, r) => s + (Number(r.purchase_price) || 0) * Number(r.quantity), 0);
   const minifigCount = items.reduce((s, r) => s + (Number(r.minifigs) || 0) * Number(r.quantity), 0);
   const count = items.length;
-  const minifigsStats = await c.env.DB.prepare(`
-    SELECT
-      COALESCE(SUM(COALESCE(m.current_value, CASE m.rarity
-        WHEN 'common' THEN 3.50
-        WHEN 'uncommon' THEN 7.50
-        WHEN 'rare' THEN 18.00
-        WHEN 'legendary' THEN 50.00
-        ELSE 3.50
-      END) * um.quantity), 0) as fig_value,
-      CAST(COUNT(um.fig_num) AS INTEGER) as fig_count
-    FROM user_minifigs um
-    JOIN minifigs m ON m.fig_num = um.fig_num
-    WHERE um.user_id = ?
-  `).bind(userId).first<{ fig_value: number; fig_count: number }>();
+  const minifigsStats = (figRes.results?.[0] ?? null) as { fig_value: number; fig_count: number } | null;
 
   const figValue = minifigsStats?.fig_value || 0;
   const figCount = minifigsStats?.fig_count || 0;
