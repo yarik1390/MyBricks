@@ -66,7 +66,7 @@ export const PROCESS_REGISTRY: Record<string, ProcessInfo> = {
   // --- Catalog ---
   'weekly-import-sets': { label: 'Import sets', description: 'Daily Rebrickable catalog import for LEGO sets (download file; only new or changed sets are written).', schedule: 'Daily 04:00 UTC', group: 'Catalog' },
   'weekly-import-figs': { label: 'Import minifigs', description: 'Daily Rebrickable catalog import for minifigures (download file).', schedule: 'Daily 04:00 UTC', group: 'Catalog' },
-  'brickset-facts': { label: 'Brickset set facts', description: 'Year, theme, subtheme and piece count of every set from Brickset’s API, year by year (30 calls a run, a full pass in about four days). The value model learns from these, never from Rebrickable data, whose terms forbid training models on it.', schedule: 'Daily 01:00 UTC', group: 'Catalog' },
+  'brickset-facts': { label: 'Brickset set facts', description: 'Year, theme, subtheme and piece count of every set from Brickset’s API, year by year (two runs a day, up to 30 calls each within the shared Brickset budget; a full pass takes about a week). The value model learns from these, never from Rebrickable data, whose terms forbid training models on it.', schedule: 'Daily 01:00 & 05:30 UTC', group: 'Catalog' },
   'rebrickable-inventories': { label: 'Parts and minifig lists', description: 'Each set’s parts and minifigures from Rebrickable’s download files (their API refuses our server). Does nothing until a file changes; a big first fill continues over several runs.', schedule: 'Hourly :55 UTC', group: 'Catalog' },
   'upcoming-refresh': { label: 'Upcoming sets', description: 'Scrapes upcoming / coming-soon LEGO sets for the release feed.', schedule: 'Daily 15:00 UTC', group: 'Catalog' },
 
