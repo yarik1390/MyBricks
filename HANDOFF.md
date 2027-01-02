@@ -65,7 +65,7 @@ notes in this file.
 
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
-| Claude | claude/project-thread-dg6c4f | Code-quality cleanup: worker shared helpers (encoding, google-oauth, rate-limit, app-settings, userHasProAccess), dead exports; frontend part waits for the Play rollout | 2027-01-02 | working |
+| Claude | claude/project-thread-dg6c4f | Code-quality cleanup part 2: unused web exports + their ui-* dictionary keys (public/). Worker part shipped in #305 | 2027-01-02 | ready; merge held until the Play production rollout starts (a public/ merge uploads a new internal build) |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
