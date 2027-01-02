@@ -69,7 +69,7 @@ describe('bol.com store prices', () => {
     const row = await bolStoreRow(env, '75192-1', 'BE', fetcher);
     expect(row).toMatchObject({ store: 'bol', label: 'bol', price: 49.5, currency: 'EUR', in_stock: null, sponsored: true });
     expect(row?.url.startsWith('https://partner.bol.com/click/click?s=9&url=')).toBe(true);
-    expect(calls.filter((u) => u.includes('login.bol.com'))).toHaveLength(1);
+    expect(calls.filter((u) => new URL(u).hostname === 'login.bol.com')).toHaveLength(1);
     expect(await bolStoreRow(env, '75192-1', 'FR', fetcher)).toBeNull();
   });
 });
