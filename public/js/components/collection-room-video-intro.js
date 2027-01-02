@@ -218,4 +218,3 @@ export function startRoomVideoIntro(stage, options = {}) {
   };
 }
 
-export const ROOM_VIDEO_INTRO_ASSETS = { poster: POSTER_SRC, video: VIDEO_SRC };

@@ -2,12 +2,11 @@ import { markValuesFresh, setSyncState, syncSlotHTML, reachErrorHTML } from '../
 import { vaultNavigation, setNavBadge, resetPageFab, syncCollectorChrome } from '../components/collector-shell.js';
 import { routeMetaFor } from '../route-meta.js';
 import { SHELF_SCAN_ENABLED } from '../lib/scan-features.js';
-import { $, $$, haptic, escapeHtml, toast, undoToast, fmtMoney, daysAgo, prefersReducedMotion, themeHue, getExchangeRate, CURRENCY_SYMBOLS, ratesUnavailable, bvIDB, SEARCH_DEBOUNCE_MS, recordPortfolioMilestone, publicOrigin, celebrate, fmtPct, advisorEnabled, fmtDateUpdated, parseUTCDate } from '../utils.js';
+import { $, $$, haptic, escapeHtml, toast, undoToast, fmtMoney, prefersReducedMotion, themeHue, getExchangeRate, CURRENCY_SYMBOLS, ratesUnavailable, bvIDB, SEARCH_DEBOUNCE_MS, recordPortfolioMilestone, publicOrigin, celebrate, fmtPct, advisorEnabled, fmtDateUpdated, parseUTCDate } from '../utils.js';
 import { displayValueOf, nextRetiring, formatMoneyIn, distinctHues } from '../lib/pure.js';
 import { state, invalidatePortfolio, markSetOwned } from '../state.js';
 import { api, getSessionUserId, isGuestMode, getSessionOwnerSnapshot } from '../api.js';
 import { shareContent } from '../lib/native-share.js';
-import { I } from '../icons.js';
 import { confirmSheet, promptSheet } from '../components/sheet.js';
 import { openLegalSheet } from '../components/legal-sheet.js';
 import { getModePref } from '../theme.js';
@@ -886,22 +885,6 @@ function emptyVaultHTML() {
 /* ============================================================
    Alerts (shared with the Wishlist view)
    ============================================================ */
-export function spikeAlertCardHTML(a, { dismiss = false } = {}) {
-  const gain = a.purchase_price && a.current_value
-    ? (a.current_value - (a.purchase_price || 0)) / (a.purchase_price || 1) : 0;
-  return `
-    <div class="alert-card spike-alert" data-set="${escapeHtml(a.set_num || "")}">
-      ${dismiss && a.id ? `<button class="alert-dismiss" data-alert-id="${escapeHtml(String(a.id))}" aria-label="Mark this alert read" title="Mark read">✓</button>` : ""}
-      <div class="ah">${I.dollar()}${escapeHtml(tPlural('alerts.sellOpportunity', daysAgo(a.triggered_at)))}</div>
-      <div style="font-weight:600;">${escapeHtml(a.set_name || a.name || "")}</div>
-      <div style="font-size:13px;margin-top:4px;">
-        ${escapeHtml(t('bvVault.alertSpikeSub', { price: fmtMoney(a.current_value), paid: fmtMoney(a.purchase_price || 0) }))}
-        <span style="color:var(--up);font-weight:700;">${escapeHtml(t('bvVault.spikeGain', { pct: `+${fmtPct(Math.abs(gain))}` }))}</span>
-      </div>
-      <a href="#/set/${encodeURIComponent(a.set_num || "")}" class="btn-secondary" style="display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:13px;padding:6px 14px;text-decoration:none;">${escapeHtml(t('bvVault.considerSelling'))}${I.arrowR()}</a>
-    </div>`;
-}
-
 export function refreshNavBadge() {
   const alerts = state.wishlistAlerts || [];
   const spikes = alerts.filter(a => a.alert_type === 'spike').length;

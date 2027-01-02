@@ -599,11 +599,6 @@ export function drawSparkline(container, data, opts = {}) {
   container.addEventListener("touchend", onLeave);
 }
 
-export function brickTile(set) {
-  const h = setHue(set);
-  return `<div class="brick-tile" style="--h:${h};"></div>`;
-}
-
 // Route Rebrickable-hosted images through our /api/img mirror (R2 + edge
 // cache). Logged-in API responses arrive already rewritten server-side; this
 // covers GUEST-mode data (localStorage snapshots hold raw CDN URLs). Any other
