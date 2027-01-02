@@ -66,7 +66,6 @@ notes in this file.
 | Agent | Branch | Area / files | Started | Status |
 |-------|--------|--------------|---------|--------|
 | Claude | claude/project-thread-dg6c4f | Code-quality cleanup: worker shared helpers (encoding, google-oauth, rate-limit, app-settings, userHasProAccess), dead exports; frontend part waits for the Play rollout | 2027-01-02 | working |
-| Claude | claude/project-thread-sfyp8e | Speed: D1 read replication (lib/d1-session.ts, index.ts middleware), set_market_ext partial index, siglip-backfill idle gate, deploy step for replication | 2027-01-02 | working |
 | Codex | codex/pricing-audit-20261212 (#259, draft) | Pricing audit | 2026-12-12 | on hold for the owner. #257 already shipped the portfolio-consistency work. Rebase on v670 before continuing: valuation-v3, market-sources and holding-basis changed. |
 
 Old draft PRs #1, #2 (scanner OCR/CLIP experiments) and #31 (public
@@ -80,6 +79,7 @@ reviving or closing them.
 
 ## Recently shipped (newest first, keep about 10)
 
+- #307 (worker only, live v683): D1 read replication ON (deploy keeps it `auto`; repo var `D1_READ_REPLICATION=disabled` is the kill switch) + per-request D1 sessions (`lib/d1-session.ts`: shared/anonymous GETs from replicas, user data + writes from primary, `X-D1-Bookmark` response header). Next, after the Play rollout: `public/js/api.js` echoes `X-D1-Bookmark` so every GET can use replicas. Also `idx_sme_value_unstable` (54% of D1 reads) and a siglip-backfill idle gate.
 - Rebrickable Terms (2027-01-01, worker only): #300 no MOC images stored/served. Next PR: value model trains only on Brickset year/theme/subtheme/pieces (`brickset_facts`, filled by `brickset-facts` daily 01:00, 30 Brickset calls, year-by-year paging; training skips until 200 rows); server `image-prewarm` removed (no bulk Rebrickable image downloads, `/api/img` caches on view); `siglip-backfill` embeds Brickset copies of Rebrickable photos; SigLIP notebook downloads from Brickset. Rebrickable's Terms 5.4 + AI Policy forbid training any model on its content.
 - #297 (v683): Scan is the raised centre button of the bottom bar (opens the barcode camera); no floating button on Vault/Minifigs.
 - #290 (2027-01-01, worker only): Rebrickable's firewall refuses api/v3 from Workers, so set parts, set minifigs and minifig details come from the download files. `rebrickable-inventories` (hourly :55, 7 HEADs when unchanged) streams `inventory_parts.csv.gz` into `rb_set_inventories` (JSON per set, hash-compared, 6,000 sets/run, resumable) + `rb_parts`/`rb_colors`/`rb_part_images`; `/api/sets/:num/parts` reads it and copies into `set_parts` on first open. Search/lookup/import no longer call the API; catalog imports run daily. Alternates (MOCs) still need the API. Check with `pricing-check` mode `sql`, file `rebrickable-inventories.sql`.
