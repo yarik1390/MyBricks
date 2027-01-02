@@ -35,9 +35,9 @@ jobs:
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" | jq -r '.result[0].uuid')
           SQL="SELECT set_num, category, retired, year, blended_value, blended_confidence,
                       COALESCE(NULLIF(bl_new_value,0), NULLIF(pc_new_value,0), NULLIF(ebay_new_value,0)) AS sold_anchor,
-                      (SELECT value FROM pricing_signals p WHERE p.set_num=ls.set_num AND p.provider_family='pricecharting' AND p.condition='new_sealed' AND p.match_status='verified' LIMIT 1) AS pc_new,
-                      (SELECT value FROM pricing_signals p WHERE p.set_num=ls.set_num AND p.provider_family='pricecharting' AND p.condition='used_complete' AND p.match_status='verified' LIMIT 1) AS pc_cib,
-                      (SELECT value FROM pricing_signals p WHERE p.set_num=ls.set_num AND p.provider_family='pricecharting' AND p.condition='loose' AND p.match_status='verified' LIMIT 1) AS pc_loose,
+                      (SELECT value FROM pricing_signals p WHERE p.set_num=ls.set_num AND p.source='pricecharting' AND p.condition='new_sealed' AND p.match_status='verified' LIMIT 1) AS pc_new,
+                      (SELECT value FROM pricing_signals p WHERE p.set_num=ls.set_num AND p.source='pricecharting' AND p.condition='used_complete' AND p.match_status='verified' LIMIT 1) AS pc_cib,
+                      (SELECT value FROM pricing_signals p WHERE p.set_num=ls.set_num AND p.source='pricecharting' AND p.condition='loose' AND p.match_status='verified' LIMIT 1) AS pc_loose,
                       (SELECT fair_value FROM set_valuation_state v WHERE v.set_num=ls.set_num AND v.condition='used_complete') AS our_used,
                       (SELECT COUNT(DISTINCT provider_family) FROM pricing_signals p WHERE p.set_num=ls.set_num AND p.condition IN ('used_complete','loose')
                          AND p.signal_type='sold' AND p.match_status IN ('verified','manual')) AS used_sold_families
