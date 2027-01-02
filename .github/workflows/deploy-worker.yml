@@ -103,6 +103,32 @@ jobs:
         working-directory: worker
         run: sed -i "s/REPLACE_WITH_YOUR_D1_DATABASE_ID/${DB_ID}/" wrangler.toml
 
+      # D1 read replication: copies of the database in every region, read
+      # through the Sessions API (worker/src/lib/d1-session.ts), so shared
+      # catalog reads stop crossing to the US West primary. No extra cost
+      # (billing stays per row read/written). Kill switch: set the repository
+      # variable D1_READ_REPLICATION=disabled. Never fails the deploy: without
+      # replication every session simply reads from the primary.
+      - name: Keep D1 read replication in the wanted mode
+        continue-on-error: true
+        env:
+          WANT_MODE: ${{ vars.D1_READ_REPLICATION || 'auto' }}
+        run: |
+          set -uo pipefail
+          URL="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}"
+          CUR=$(curl -s "$URL" -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" | jq -r '.result.read_replication.mode // "unknown"')
+          echo "D1 read replication: ${CUR} (wanted: ${WANT_MODE})"
+          if [ "$CUR" != "$WANT_MODE" ]; then
+            RESP=$(curl -s -X PUT "$URL" -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data "{\"read_replication\":{\"mode\":\"${WANT_MODE}\"}}")
+            if [ "$(jq -r '.success' <<<"$RESP")" = "true" ]; then
+              echo "D1 read replication now: $(jq -r '.result.read_replication.mode // "?"' <<<"$RESP")"
+            else
+              echo "::warning::Could not set D1 read replication (the API token may need D1 Edit): $(jq -c '.errors' <<<"$RESP" | head -c 400)"
+            fi
+          fi
+
       - name: Create or find KV namespace, R2 bucket, and optionally Analytics Engine
         working-directory: worker
         env:
@@ -402,6 +428,7 @@ jobs:
           CREATE INDEX IF NOT EXISTS idx_bl_mf_norm ON bricklink_minifigs(norm_name);
           CREATE INDEX IF NOT EXISTS idx_mvh_fig ON minifig_value_history(fig_num, snapshot_date);
           CREATE INDEX IF NOT EXISTS idx_lego_deal_signal ON lego_sets(deal_signal);
+          CREATE INDEX IF NOT EXISTS idx_sme_value_unstable ON set_market_ext(set_num) WHERE value_unstable_at IS NOT NULL;
           SQL
           d1_exec --file "$RUNNER_TEMP/legacy_ddl.sql" >/dev/null
           echo "Legacy DDL applied"
