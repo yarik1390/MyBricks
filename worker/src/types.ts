@@ -49,6 +49,12 @@ export interface Env {
   BRICKSET_API_KEY: string;
   /** Brick Owl API key (daily whole-catalogue price import, jobs/brickowl-prices.ts). */
   BRICKOWL_API_KEY?: string;
+  /** bol.com Marketing Catalog API (Compare stores, NL/BE; lib/bol.ts). "1" turns it on once the secrets exist. */
+  BOL_ENABLED?: string;
+  BOL_CLIENT_ID?: string;
+  BOL_CLIENT_SECRET?: string;
+  /** bol affiliate deep-link template with {url} ([vars], public). Empty = untagged links. */
+  BOL_LINK_TEMPLATE?: string;
   /** Set to "0" for an emergency rollback; enabled for ordinary shared scans by default. */
   BRICKOGNIZE_ENABLED?: string;
   EBAY_APP_ID?: string;

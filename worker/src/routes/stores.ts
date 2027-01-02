@@ -6,6 +6,7 @@ import { STORES, STORE_LABEL, STORE_OFFER_MAX_AGE_DAYS, storeSearchUrl } from '.
 import { checkSetStores, storeScrapersAvailable } from '../jobs/store-offers';
 import { bricklinkDisplayable, displayRetail } from '../lib/market-sources';
 import { plausibleAskValue } from '../lib/valuation';
+import { bolCountry, bolEnabled, bolStoreRow } from '../lib/bol';
 import { legoLocalMarket, legoLocalStale, legoLocalUrl, readLegoLocalPrice, refreshLegoLocalPrice } from '../lib/lego-local-price';
 
 // Compare stores (mounted at /api/stores). Public and identical for every
@@ -26,6 +27,7 @@ import { legoLocalMarket, legoLocalStale, legoLocalUrl, readLegoLocalPrice, refr
 //                                 when its price is over a day old ('lego_local'
 //                                 cap), then return the same body as the GET.
 // ?market=FR on both: LEGO.com's row uses lego.com/fr-fr's own euro price.
+// ?market=NL|BE: a bol.com row (euros, read live, lib/bol.ts) when BOL_ENABLED.
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 // `currency` is set only on a local LEGO.com row (price in that currency, not USD).
@@ -34,7 +36,8 @@ const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 // `us_price` marks LEGO.com's US list price shown to a member outside the US
 // (no local price held yet, or the local page could not be read): its stock is
 // left unknown, since US stock says nothing about lego.com/fr-fr.
-export interface StoreRow { store: string; label: string; price: number; in_stock: boolean | null; url: string; checked_at: string; currency?: string; us_price?: boolean }
+// `sponsored` marks a link that already carries an affiliate id (bol.com).
+export interface StoreRow { store: string; label: string; price: number; in_stock: boolean | null; url: string; checked_at: string; currency?: string; us_price?: boolean; sponsored?: boolean }
 
 export interface MarketRow { store: 'ebay' | 'bricklink'; label: string; kind: 'ask' | 'sold'; price: number; count: number | null; checked_at: string; url: string }
 
@@ -44,6 +47,9 @@ const EBAY_ASK_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 // The GET is edge-cached for 30 minutes; a BrickLink figure must still be inside
 // its 24h display window when the last cached copy is served.
 const EDGE_TTL_SECONDS = 1800;
+// bol.com's price is read live and must match bol.com (lib/bol.ts), so an
+// NL/BE answer carrying it is cached for 5 minutes only.
+const BOL_EDGE_TTL_SECONDS = 300;
 
 const ageMs = (ts: string | null | undefined, now: number) => {
   const t = Date.parse(String(ts || '').replace(' ', 'T') + (String(ts || '').includes('Z') ? '' : 'Z'));
@@ -111,6 +117,9 @@ async function storesBody(env: Env, setNum: string, marketRaw?: string | null) {
       WHERE set_num = ? AND checked_at >= datetime('now', ?)`,
   ).bind(setNum, `-${STORE_OFFER_MAX_AGE_DAYS} days`).all<{ store: string; price: number; in_stock: number; url: string | null; checked_at: string }>()
     .catch(() => ({ results: [] as { store: string; price: number; in_stock: number; url: string | null; checked_at: string }[] }));
+  // bol.com for NL/BE shoppers: read live, never stored (lib/bol.ts).
+  const bol = await bolStoreRow(env, setNum, marketRaw).catch(() => null);
+  if (bol) offers.push(bol);
   const fresh = new Map((results || []).map((r) => [r.store, r]));
   for (const r of results || []) {
     if (!(Number(r.price) > 0)) continue;
@@ -154,7 +163,7 @@ async function storesBody(env: Env, setNum: string, marketRaw?: string | null) {
   };
 }
 
-app.get('/:setnum', (c) => edgeCached(c, EDGE_TTL_SECONDS, async () => {
+app.get('/:setnum', (c) => edgeCached(c, bolEnabled(c.env) && bolCountry(c.req.query('market')) ? BOL_EDGE_TTL_SECONDS : EDGE_TTL_SECONDS, async () => {
   const body = await storesBody(c.env, c.req.param('setnum') || '', c.req.query('market'));
   return body ? c.json(body) : c.json({ error: 'Not found' }, 404);
 }));
